@@ -127,6 +127,8 @@ struct App {
     map_site: Option<String>,
     map_spot: (f64, f64, f64),
     map_spot_for: String,
+    /// the machine classes the picked site's recipe places itself (a variant of one shows as the game's own there)
+    map_recipe: BTreeSet<String>,
     map_search: String,
     // the Controls page
     sheet: usize,
@@ -192,6 +194,7 @@ pub fn run(o: Opts) -> Res<()> {
         map_site: None,
         map_spot: (0.0, 0.0, 0.0),
         map_spot_for: String::new(),
+        map_recipe: BTreeSet::new(),
         map_search: String::new(),
         sheet,
         update: None,
@@ -1326,6 +1329,7 @@ impl App {
         let site_id = self.map_site.clone().unwrap_or_default();
         if self.map_spot_for != site_id && !site_id.is_empty() {
             let text = crate::spawns::site_text(&game, &on, &site_id).map(|x| x.0).unwrap_or_default();
+            self.map_recipe = crate::spawns::recipe_classes(&text);
             let (x, z, yaw) = crate::spawns::start_spot(&text);
             let n = spawns.iter().filter(|s| s.site == site_id).count() as f64;
             // beside the start, a little apart from each other
@@ -1424,6 +1428,10 @@ impl App {
                                 ui.add(egui::DragValue::new(&mut self.map_spot.2).speed(1.0).range(-360.0..=360.0).suffix(" deg"));
                             });
                             ui.label(type_("Metres on the map; it starts beside where you start. Move it if it lands in a tree.", 11.5).color(MUTED));
+                            if !m.kind.is_empty() && self.map_recipe.contains(&m.class) {
+                                ui.add(egui::Label::new(RichText::new(format!("This map places its own {} itself, and there an added {} shows as the game's own {}. Pick another map for it, or another kind of machine.",
+                                    m.class.replace('_', " "), m.name, m.class.replace('_', " "))).size(13.0).color(RED)).wrap());
+                            }
                             ui.add_space(6.0);
                             if big_button(ui, "ADD TO MAP", INK, CARD, !site_id.is_empty()) {
                                 add = Some(crate::spawns::Spawn { site: site_id.clone(), class: m.class.clone(), kind: m.kind.clone(), file: m.file.clone(),
@@ -1453,7 +1461,7 @@ impl App {
                         }
                         if !spawns.is_empty() {
                             ui.add_space(6.0);
-                            ui.label(type_("A save made on a map before a machine was added may not show it: start that map again if it is missing (?).", 11.5).color(MUTED));
+                            ui.label(type_("They stand near where you start on that map, from the next time the game starts. A saved game keeps them too: the map builds every machine, then puts back the saved ones.", 11.5).color(MUTED));
                         }
                     });
                 });

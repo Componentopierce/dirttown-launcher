@@ -2,7 +2,7 @@
 
 A small launcher that puts mods into **Dirt Town** (Steam) for you. You need the game and this launcher. Nothing else.
 
-![The start page](docs/start_page.png)
+![The launcher: pick your game, set up the mods, play](docs/launcher.gif)
 
 ## For players: set up in three clicks
 

@@ -47,6 +47,10 @@ Only add mods from people you trust. A mod can carry code that runs inside your 
 
 Want to make one? See [MODDING.md](MODDING.md).
 
+## How it's made
+
+Reverse engineered and built with Claude Code, all headless, with my decompiler [redec](https://github.com/Componentopierce/redec) and test runs in hidden copies of the game. Notes: [docs/PIPELINE.md](docs/PIPELINE.md).
+
 ## Building from source
 
 You need Rust (stable, MSVC toolchain) on Windows.

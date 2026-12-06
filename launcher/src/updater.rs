@@ -1,0 +1,233 @@
+//! The launcher's self-updater (2026-12-06, the user: "push an auto updater as well for loader once its downloaded so
+//! when I update players don't have to redownload the loader").
+//!
+//! On start (unless switched off under Settings) it reads GitHub's "latest release" of this repo: one HTTPS GET, no
+//! account, nothing sent but the request. Nothing downloads until the player presses UPDATE. Then:
+//!   - the mods: the release's `.dtpack` asset, when it is not the pack already beside the launcher, is downloaded
+//!     beside the launcher, checked against the SHA-256 GitHub gives for it (the asset's `digest`), and set up with
+//!     the Start page's own SET UP MODS step. Older packs beside the launcher are removed only after that worked.
+//!   - the launcher: the `DirtTownLauncher.exe` asset, checked the same way, is swapped in: the running exe is renamed
+//!     to `.old`, the new one put in its place, and started; the `.old` file goes at the next start.
+//! A download goes to a `.part` file first; a failure or CANCEL removes it and leaves everything as it was.
+//! For tests: DT_LAUNCHER_UPDATE_URL=<url of a releases/latest-shaped JSON> stands in for GitHub (http works too).
+
+use crate::core::{Progress, Res, PACK_EXT};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub const LATEST: &str = "https://api.github.com/repos/Componentopierce/dirttown-launcher/releases/latest";
+pub const EXE_ASSET: &str = "DirtTownLauncher.exe";
+
+#[derive(Clone, Debug)]
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+    /// lower-case hex SHA-256, from the API's "digest": "sha256:<hex>"
+    pub sha256: Option<String>,
+}
+#[derive(Clone, Debug)]
+pub struct Release {
+    pub tag: String,
+    pub version: (u32, u32, u32),
+    pub name: String,
+    pub launcher: Option<Asset>,
+    /// the mods pack, when this release carries one that is not the pack beside the launcher already
+    pub pack: Option<Asset>,
+}
+impl Release {
+    pub fn version_text(&self) -> String {
+        format!("{}.{}.{}", self.version.0, self.version.1, self.version.2)
+    }
+    /// The launcher is newer than this one.
+    pub fn newer_launcher(&self) -> bool {
+        self.launcher.is_some() && self.version > own_version()
+    }
+    pub fn anything(&self) -> bool {
+        self.newer_launcher() || self.pack.is_some()
+    }
+}
+
+pub fn own_version() -> (u32, u32, u32) {
+    parse_version(env!("CARGO_PKG_VERSION")).unwrap_or((0, 0, 0))
+}
+/// "v1.3.1" or "1.3.1" (anything after a '-' or '+' is ignored)
+pub fn parse_version(t: &str) -> Option<(u32, u32, u32)> {
+    let t = t.trim().trim_start_matches(['v', 'V']);
+    let t = t.split(['-', '+']).next()?;
+    let mut it = t.split('.').map(|x| x.parse::<u32>().ok());
+    Some((it.next()??, it.next().flatten().unwrap_or(0), it.next().flatten().unwrap_or(0)))
+}
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(10)).timeout_read(std::time::Duration::from_secs(60)).build()
+}
+fn ua() -> String {
+    format!("DirtTownLauncher/{}", env!("CARGO_PKG_VERSION"))
+}
+fn latest_url() -> String {
+    std::env::var("DT_LAUNCHER_UPDATE_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| LATEST.to_string())
+}
+
+/// The folder the launcher runs from (where the pack and the exe are swapped).
+pub fn exe_dir() -> Res<PathBuf> {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).ok_or_else(|| "the launcher's own folder is not known".to_string())
+}
+
+/// Reads the latest release. `packs_here`: (file name, size) of the packs already beside the launcher, so a pack
+/// asset of the same name and size is not offered again.
+pub fn check(packs_here: &[(String, u64)]) -> Res<Release> {
+    let r = agent().get(&latest_url()).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call()
+        .map_err(|x| format!("the update check did not reach GitHub ({x})"))?;
+    let v: serde_json::Value = serde_json::from_reader(r.into_reader()).map_err(|x| format!("GitHub's answer did not read ({x})"))?;
+    let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let version = parse_version(&tag).ok_or_else(|| format!("the latest release's tag \"{tag}\" is not a version"))?;
+    let mut launcher = None;
+    let mut pack = None;
+    for a in v.get("assets").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
+        let name = a.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let url = a.get("browser_download_url").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let size = a.get("size").and_then(|x| x.as_u64()).unwrap_or(0);
+        let sha256 = a.get("digest").and_then(|x| x.as_str()).and_then(|d| d.strip_prefix("sha256:")).map(|h| h.to_ascii_lowercase());
+        let asset = Asset { name: name.clone(), url, size, sha256 };
+        if name.eq_ignore_ascii_case(EXE_ASSET) {
+            launcher = Some(asset);
+        } else if name.to_ascii_lowercase().ends_with(&format!(".{PACK_EXT}")) && !packs_here.iter().any(|(n, s)| n.eq_ignore_ascii_case(&name) && *s == size) {
+            pack = Some(asset);
+        }
+    }
+    Ok(Release { tag, version, name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(), launcher, pack })
+}
+
+/// Downloads `a` to `to` through `to.part`, checking its size and SHA-256 (refused when GitHub gave no digest).
+/// A failure or `cancel` removes the part file and leaves `to` untouched.
+pub fn download(a: &Asset, to: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<()> {
+    let want = a.sha256.clone().ok_or_else(|| format!("{}: GitHub gave no SHA-256 for it, so it is not downloaded", a.name))?;
+    let part = to.with_extension(format!("{}.part", to.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default()));
+    let r = (|| -> Res<()> {
+        let resp = agent().get(&a.url).set("User-Agent", &ua()).set("Accept", "application/octet-stream").call()
+            .map_err(|x| format!("{}: the download did not start ({x})", a.name))?;
+        let mut rd = resp.into_reader();
+        let mut f = fs::File::create(&part).map_err(|x| format!("{}: {x}", part.display()))?;
+        let mut h = Sha256::new();
+        let mut buf = vec![0u8; 1 << 20];
+        let mut n: u64 = 0;
+        pr.total.store(a.size.max(1), Ordering::Relaxed);
+        pr.done.store(0, Ordering::Relaxed);
+        pr.say(&format!("downloading {}", a.name));
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("Update cancelled: nothing was changed.".into());
+            }
+            let k = rd.read(&mut buf).map_err(|x| format!("{}: the download broke off ({x})", a.name))?;
+            if k == 0 {
+                break;
+            }
+            f.write_all(&buf[..k]).map_err(|x| format!("{}: {x}", part.display()))?;
+            h.update(&buf[..k]);
+            n += k as u64;
+            pr.done.store(n, Ordering::Relaxed);
+        }
+        f.flush().map_err(|x| format!("{}: {x}", part.display()))?;
+        drop(f);
+        if a.size != 0 && n != a.size {
+            return Err(format!("{}: {n} bytes came, GitHub says {}; nothing was changed", a.name, a.size));
+        }
+        let got = crate::core::hex(&h.finalize());
+        if got != want {
+            return Err(format!("{}: its SHA-256 is not the one GitHub gives ({got} against {want}); nothing was changed", a.name));
+        }
+        fs::rename(&part, to).map_err(|x| format!("{}: {x}", to.display()))
+    })();
+    if r.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    r
+}
+
+/// Puts a downloaded launcher in place of the running one: the running exe becomes `<name>.old` (Windows lets a
+/// running exe be renamed, not overwritten), the new one takes its name. If the second step fails the first is undone.
+pub fn swap_exe(new_exe: &Path) -> Res<PathBuf> {
+    let me = std::env::current_exe().map_err(|x| format!("the launcher's own path is not known ({x})"))?;
+    let old = me.with_extension("exe.old");
+    let _ = fs::remove_file(&old);
+    fs::rename(&me, &old).map_err(|x| format!("the running launcher could not be set aside ({x}); nothing was changed"))?;
+    if let Err(x) = fs::rename(new_exe, &me) {
+        let _ = fs::rename(&old, &me);
+        return Err(format!("the new launcher could not be put in place ({x}); the old one is back"));
+    }
+    Ok(me)
+}
+
+/// At start: removes the `.old` launcher a finished update left (it may still be held for a moment by the old one).
+pub fn tidy_old() {
+    if let Ok(me) = std::env::current_exe() {
+        let old = me.with_extension("exe.old");
+        for _ in 0..20 {
+            if !old.exists() || fs::remove_file(&old).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    }
+}
+
+/// The packs beside the launcher, as (file name, size).
+pub fn packs_here() -> Vec<(String, u64)> {
+    crate::core::bundled_packs().into_iter()
+        .filter_map(|p| Some((p.file_name()?.to_string_lossy().to_string(), fs::metadata(&p).ok()?.len())))
+        .collect()
+}
+
+/// The whole update the UPDATE button runs (also `DirtTownLauncher update` for tests): the pack first (downloaded,
+/// checked, set up with SET UP MODS' own step; older packs beside the launcher removed after), then the launcher
+/// (downloaded, checked, swapped in). Returns what was done and whether the launcher must restart.
+pub fn run(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBool) -> Res<(String, bool)> {
+    let dir = exe_dir()?;
+    let mut said = Vec::new();
+    if let Some(p) = &rel.pack {
+        let game = game.ok_or("pick your game on the Start page first, then press UPDATE")?;
+        if crate::core::game_running(game) {
+            return Err("Close the game first, then press UPDATE: the mods are set up with the game closed.".into());
+        }
+        let to = dir.join(&p.name);
+        download(p, &to, pr, cancel)?;
+        let st = crate::core::game_state(game);
+        pr.say("setting up the new mods");
+        let r = crate::core::easy_setup(game, Some(&to), &st, pr);
+        match r {
+            Ok(s) => {
+                said.push(format!("mods updated ({s})"));
+                for old in crate::core::bundled_packs() {
+                    if old != to && old.parent() == Some(dir.as_path()) {
+                        let _ = fs::remove_file(&old);
+                    }
+                }
+            }
+            Err(x) => {
+                // the new pack stays beside the launcher; the mods are as SET UP MODS left them (it checks first)
+                return Err(format!("The new mods pack downloaded but could not be set up: {x}"));
+            }
+        }
+    }
+    let mut restart = false;
+    if rel.newer_launcher() {
+        let a = rel.launcher.as_ref().unwrap();
+        let tmp = dir.join(format!("{EXE_ASSET}.new"));
+        download(a, &tmp, pr, cancel)?;
+        if cancel.load(Ordering::Relaxed) {
+            let _ = fs::remove_file(&tmp);
+            return Err("Update cancelled: nothing was changed.".into());
+        }
+        swap_exe(&tmp)?;
+        said.push(format!("launcher {} is in place", rel.version_text()));
+        restart = true;
+    }
+    if said.is_empty() {
+        return Ok(("Nothing to update.".into(), false));
+    }
+    Ok((format!("Updated to {}: {}.", rel.tag, said.join("; ")), restart))
+}

@@ -130,6 +130,12 @@ struct App {
     map_search: String,
     // the Controls page
     sheet: usize,
+    // the self-updater (2026-12-06): the latest release when it offers something, LATER pressed, a running update
+    update: Option<crate::updater::Release>,
+    update_rx: Option<Receiver<Res<crate::updater::Release>>>,
+    update_later: bool,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    restart: Arc<std::sync::atomic::AtomicBool>,
 }
 
 struct MapsData {
@@ -188,7 +194,22 @@ pub fn run(o: Opts) -> Res<()> {
         map_spot_for: String::new(),
         map_search: String::new(),
         sheet,
+        update: None,
+        update_rx: None,
+        update_later: false,
+        cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
+    // the update check: one HTTPS GET to GitHub on a worker thread, unless switched off (or a picture run, unless a
+    // test URL is given)
+    let test_url = std::env::var_os("DT_LAUNCHER_UPDATE_URL").is_some();
+    if app.cfg.update_check != Some(false) && (app.shot.is_none() || test_url) {
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::updater::check(&crate::updater::packs_here()));
+        });
+        app.update_rx = Some(rx);
+    }
     if let Some(p) = o.pack {
         app.open_pack(p);
     }
@@ -698,6 +719,7 @@ impl App {
             banner_title(ui, if ready { "YOU'RE ALL SET" } else { "LET'S GET YOU DIGGING" });
             ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
             ui.add_space(16.0);
+            self.update_banner(ui);
             // ---------------- 1. the game
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -748,10 +770,8 @@ impl App {
                 step_head(ui, "2", if ready { "Play" } else { "Get the mods ready" }, ready);
                 ui.add_space(6.0);
                 if !st.stock() {
-                    ui.label(RichText::new(match st.updated_to() {
-                        Some(b) => format!("Steam updated the game (build {b}). These mods were made for an older build, so the game runs without them until a new launcher comes. You can still play."),
-                        None => "The game's files are not the ones these mods were made for. In Steam: right-click the game, Properties, Installed Files, \"Verify integrity of game files\", then come back.".to_string(),
-                    }).color(RED));
+                    // plain words, with the branch and the build Steam reports (2026-12-06: staging-branch players)
+                    ui.add(egui::Label::new(RichText::new(st.wrong_build_help()).size(15.0).color(RED)).wrap());
                     ui.add_space(6.0);
                     if big_button(ui, "PLAY WITHOUT MODS", AMBER, INK, !busy) {
                         let r = play(&game);
@@ -1145,6 +1165,49 @@ impl App {
             self.picked = Some(rows[match what { 1 => i - 1, 2 => i + 1, _ => i }].0.clone());
             self.save_rows(rows);
         }
+    }
+
+    /// The update ticket on the Start page: what the new release brings, UPDATE and LATER. Nothing downloads before
+    /// UPDATE (updater.rs).
+    fn update_banner(&mut self, ui: &mut egui::Ui) {
+        let Some(u) = self.update.clone() else { return };
+        if self.update_later {
+            return;
+        }
+        let busy = self.job.is_some();
+        paper(ui, TICKET, |ui| {
+            ui.set_width(ui.available_width());
+            let head = if u.newer_launcher() { format!("Update {} ready", u.version_text()) } else { "New mods ready".to_string() };
+            step_head(ui, "", &head, false);
+            let mut what = Vec::new();
+            if let Some(p) = &u.pack {
+                what.push(format!("the mods pack ({})", mb(p.size)));
+            }
+            if u.newer_launcher() {
+                what.push(format!("launcher {} ({}; it restarts itself)", u.version_text(), mb(u.launcher.as_ref().map_or(0, |a| a.size))));
+            }
+            ui.label(type_(format!("{} brings {}. Close the game first.", if u.name.is_empty() { &u.tag } else { &u.name }, what.join(" and ")), 13.5).color(INK));
+            ui.add_space(6.0);
+            // test switch: DT_LAUNCHER_PRESS_UPDATE=<file> presses UPDATE once if that file is there (and deletes it)
+            let test_press = !busy && std::env::var_os("DT_LAUNCHER_PRESS_UPDATE").map(PathBuf::from).map_or(false, |f| f.is_file() && std::fs::remove_file(&f).is_ok());
+            ui.horizontal(|ui| {
+                if big_button(ui, "UPDATE", AMBER, INK, !busy) || test_press {
+                    self.cancel.store(false, Ordering::Relaxed);
+                    self.restart.store(false, Ordering::Relaxed);
+                    let (cancel, restart, game) = (self.cancel.clone(), self.restart.clone(), self.game.clone());
+                    self.run_job("Updating", move |pr| {
+                        let (said, again) = crate::updater::run(&u, game.as_deref(), pr, &cancel)?;
+                        restart.store(again, Ordering::Relaxed);
+                        Ok(said)
+                    });
+                }
+                ui.add_space(10.0);
+                if ui.add_enabled(!busy, egui::Button::new("LATER")).clicked() {
+                    self.update_later = true;
+                }
+            });
+        });
+        ui.add_space(16.0);
     }
 
     /// Asks for a model; read on a worker thread unless it is the one already shown or coming.
@@ -1802,6 +1865,17 @@ impl App {
         let busy = self.job.is_some();
         card(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.label(RichText::new("UPDATES").size(12.0).color(MUTED));
+            let mut on = self.cfg.update_check != Some(false);
+            if ui.checkbox(&mut on, "Look for a new launcher and mods on GitHub when the launcher starts").changed() {
+                self.cfg.update_check = Some(on);
+                save_config(&self.cfg);
+            }
+            ui.label(type_("One request to GitHub at start. Nothing downloads until you press UPDATE on the Start page.", 12.5).color(MUTED));
+        });
+        ui.add_space(8.0);
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.label(RichText::new("GAME FOLDER").size(12.0).color(MUTED));
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.game_text).desired_width(360.0));
@@ -1941,9 +2015,26 @@ impl eframe::App for App {
                 self.loading = None;
             }
         }
+        if let Some(rx) = &self.update_rx {
+            if let Ok(r) = rx.try_recv() {
+                self.update = r.ok().filter(|u| u.anything());
+                self.update_rx = None;
+            }
+        }
         if let Some(j) = &self.job {
             if let Ok(r) = j.rx.try_recv() {
                 self.job = None;
+                if r.is_ok() && self.restart.load(Ordering::Relaxed) {
+                    // the new launcher is in place: start it and close this one
+                    // with the arguments it was started with (a .dtpack to open, or a test's --shot)
+                    if let Ok(me) = std::env::current_exe() {
+                        let _ = std::process::Command::new(me).args(std::env::args().skip(1)).spawn();
+                    }
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                if r.is_ok() {
+                    self.update = None;
+                }
                 self.say(r);
                 self.export_pick = None;
                 self.refresh();
@@ -1968,6 +2059,9 @@ impl eframe::App for App {
                 ui.horizontal(|ui| {
                     ui.label(type_(format!("{}: {what}", j.title), 14.0).color(AMBER));
                     ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(260.0).text(format!("{} of {}", mb(done), mb(total))));
+                    if j.title == "Updating" && ui.button(RichText::new("CANCEL").color(RED)).clicked() {
+                        self.cancel.store(true, Ordering::Relaxed);
+                    }
                 });
             } else if self.loading.is_some() && self.data.is_none() {
                 ui.label(RichText::new("Checking the game's files (hashing data.pack) ...").color(MUTED));
@@ -1995,7 +2089,7 @@ impl eframe::App for App {
         // a picture of the window, for the README: once the data is in and a few frames have been drawn
         if let Some(out) = self.shot.clone() {
             ctx.request_repaint();
-            let waiting = self.model_rx.is_some() || self.maps_rx.is_some() || (self.page == Page::Maps && self.maps.is_none() && self.game.is_some());
+            let waiting = self.model_rx.is_some() || self.maps_rx.is_some() || self.update_rx.is_some() || self.job.is_some() || (self.page == Page::Maps && self.maps.is_none() && self.game.is_some());
             if (self.data.is_some() || self.game.is_none()) && !waiting {
                 self.frames += 1;
             }

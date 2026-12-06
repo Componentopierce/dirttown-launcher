@@ -25,6 +25,10 @@ Installed Files > Verify integrity of game files**.
 
 After a Steam update, the mods switch themselves off and the game runs without them until a new release comes out.
 
+**The mods don't load?** They only work on Steam's normal branch. If you joined the staging or a beta branch, go back:
+in Steam, right-click Dirt Town, **Properties > Betas**, choose **None**, let it update, then open the launcher again.
+The launcher's Start page says so when it finds another build.
+
 ## What's in the launcher
 
 - **Library:** every mod in load order, switched on and off with a tick. A mod's machine turns in a 3D viewer

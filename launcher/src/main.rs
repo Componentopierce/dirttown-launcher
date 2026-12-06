@@ -26,7 +26,10 @@
 //! has: the full game when both are installed.
 //! For tests: DT_LAUNCHER_STEAM_ROOT=<folder> stands in for Steam's own folder, DT_LAUNCHER_CONFIG=<file> for the
 //! launcher's settings file.
-//! Network: only `servers` and `join` (servers.rs). 2026-11-25; two games 2026-12-04.
+//!       update [--check]            the self-updater (updater.rs): what the latest GitHub release offers, or fetch it
+//!                                   (the mods pack set up into --game, then the launcher swapped in)
+//! Network: `servers` and `join` (servers.rs, plain HTTP to a dtserver), and the update check (updater.rs, one HTTPS
+//! GET to GitHub at start unless switched off under Settings; downloads only when UPDATE is pressed). 2026-12-06.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod controls;
@@ -35,6 +38,7 @@ mod gui;
 mod locked;
 mod servers;
 mod spawns;
+mod updater;
 mod viewer;
 
 use core::*;
@@ -135,6 +139,26 @@ fn cli(args: &[String]) -> Res<()> {
                 Err(x) => println!("{f}: {x}"),
             }
         }
+        return Ok(());
+    }
+    if cmd == "update" {
+        let rel = updater::check(&updater::packs_here())?;
+        println!("latest release {} (version {}); this launcher {}", rel.tag, rel.version_text(), env!("CARGO_PKG_VERSION"));
+        if let Some(a) = &rel.launcher {
+            println!("  launcher {} bytes, sha256 {}{}", a.size, a.sha256.as_deref().unwrap_or("NONE"), if rel.newer_launcher() { "  NEWER" } else { "" });
+        }
+        if let Some(a) = &rel.pack {
+            println!("  mods pack {} ({} bytes), sha256 {}  NOT BESIDE THE LAUNCHER", a.name, a.size, a.sha256.as_deref().unwrap_or("NONE"));
+        }
+        if has("--check") || !rel.anything() {
+            println!("{}", if rel.anything() { "an update is there" } else { "up to date" });
+            return Ok(());
+        }
+        let game = resolve_game(opt("--game")).ok();
+        let pr = Progress::default();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let (said, restart) = updater::run(&rel, game.as_deref(), &pr, &cancel)?;
+        println!("{said}{}", if restart { " Start the launcher again to use the new one." } else { "" });
         return Ok(());
     }
     if cmd == "controls-md" {
@@ -323,6 +347,7 @@ fn cli(args: &[String]) -> Res<()> {
 }
 
 fn main() {
+    updater::tidy_old(); // the .old launcher a finished self-update left
     let args: Vec<String> = std::env::args().skip(1).collect();
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let dropped = args.len() == 1 && args[0].to_lowercase().ends_with(".dtpack") && Path::new(&args[0]).is_file();

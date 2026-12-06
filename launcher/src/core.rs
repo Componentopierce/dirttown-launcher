@@ -1,6 +1,6 @@
 //! Everything the launcher does to files, with no window: finding the game, the build check, the sideloader, the mod
 //! list and load order, share packs (.dtpack), restoring stock. The window (gui.rs) and the command line (main.rs)
-//! both call into here. Nothing in this file opens a network connection. 2026-11-25, game build 26690600.
+//! both call into here. Nothing in this file opens a network connection (updater.rs and servers.rs do). 2026-11-25, game build 26690600.
 //! 2026-12-04: two games are known, the demo (build 26690600) and the full game (build 27140130), in the table GAMES.
 //! Which one a folder holds is worked out from the exe's SHA-256 (its size, steam_appid.txt and the folder's name are
 //! the quick look before the hash, and the guess when the exe is no stock exe). On the full game the launcher writes
@@ -270,6 +270,17 @@ fn steam_build_of(game: &Path, g: &KnownGame) -> Option<u64> {
     vdf_value(&t, "buildid")?.parse().ok()
 }
 
+/// The Steam branch of this folder's install ("BetaKey" in the app manifest), when it is not the normal one.
+/// 2026-12-06: players on the staging branch found the mods off ("they work if you are not on the staging branch").
+fn steam_beta_of(game: &Path, g: &KnownGame) -> Option<String> {
+    let common = game.parent()?;
+    if !common.file_name()?.to_string_lossy().eq_ignore_ascii_case("common") {
+        return None;
+    }
+    let t = fs::read_to_string(common.parent()?.join(format!("appmanifest_{}.acf", g.app_id))).ok()?;
+    vdf_value(&t, "BetaKey").map(|b| b.trim().to_string()).filter(|b| !b.is_empty() && !b.eq_ignore_ascii_case("public"))
+}
+
 /// The quick look at a folder, nothing hashed: which game it seems to hold, and what said so. The exe's size first
 /// (the two stock exes differ in size), then a test copy's steam_appid.txt, then the folder's name.
 pub fn guess_game(game: &Path) -> Option<(&'static KnownGame, &'static str)> {
@@ -332,6 +343,8 @@ pub struct GameState {
     pub told_by: &'static str,
     /// the build Steam's manifest names for this folder, when it is a Steam install of `game`
     pub steam_build: Option<u64>,
+    /// the Steam branch the game is on (the manifest's "BetaKey", e.g. "staging"); None on the normal branch
+    pub steam_beta: Option<String>,
     pub exe: FileState,
     /// against the stock pack of `game`
     pub pack: FileState,
@@ -357,6 +370,19 @@ impl GameState {
         match (self.game, self.steam_build) {
             (Some(g), Some(b)) if b != g.build && !self.stock() => Some(b),
             _ => None,
+        }
+    }
+    /// What to do when the game's files are not the build the mods are for, in plain words (2026-12-06). A player on
+    /// the staging or a beta branch is told how to go back to the normal one; Steam's build id is shown when known.
+    pub fn wrong_build_help(&self) -> String {
+        let want = self.game.map_or_else(known_builds, |g| g.build.to_string());
+        let back = "In Steam: right-click Dirt Town, Properties, Betas, choose None, let it update, then open the launcher again.";
+        match (&self.steam_beta, self.steam_build) {
+            (Some(beta), b) => format!("Your game is on Steam's \"{beta}\" branch{}. The mods only work on the normal branch (build {want}). {back}",
+                b.map_or(String::new(), |b| format!(" (build {b})"))),
+            (None, Some(b)) if self.game.map_or(false, |g| g.build != b) => format!(
+                "Your game is on a different Steam build ({b}; these mods are for {want}), maybe the staging or beta branch. The mods only work on the normal branch. {back} If Steam updated the game for everyone, the mods stay off until a new launcher comes out; you can still play."),
+            _ => format!("The game's files are not the build these mods are for ({want}). On the staging or a beta branch? {back} Otherwise: Properties, Installed Files, \"Verify integrity of game files\", then open the launcher again."),
         }
     }
     /// The game files, in one line: which game and build, stock or not and why.
@@ -442,6 +468,7 @@ pub fn game_state(game: &Path) -> GameState {
         sure: by_hash.is_some(),
         told_by,
         steam_build: g.and_then(|g| steam_build_of(game, g)),
+        steam_beta: g.and_then(|g| steam_beta_of(game, g)),
         exe,
         pack,
         exe_orig: game.join("dirttown.exe.orig").is_file(),
@@ -920,7 +947,7 @@ pub fn last_start(game: &Path) -> Option<LastStart> {
 pub fn preflight(game: &Path, st: &GameState, mods: &[ModEntry]) -> Vec<(String, String)> {
     let mut out = Vec::new();
     if !st.stock() {
-        out.push((String::new(), format!("{}. The sideloader only works on the stock files of a build it knows ({}) and stands down otherwise.", st.files_line(), known_builds())));
+        out.push((String::new(), format!("{}. The sideloader only works on the stock files of a build it knows ({}) and stands down otherwise. {}", st.files_line(), known_builds(), st.wrong_build_help())));
     }
     if let Some(g) = st.stock_game() {
         if !sideloader_knows(g) {
@@ -1420,6 +1447,9 @@ pub struct Config {
     /// the name put on exported packs; empty unless the person types one
     #[serde(default)]
     pub author: String,
+    /// look for a new release on GitHub when the launcher starts (None: yes, the default)
+    #[serde(default)]
+    pub update_check: Option<bool>,
 }
 fn config_path() -> Option<PathBuf> {
     // for tests: a settings file of their own, so the person's is neither read nor written

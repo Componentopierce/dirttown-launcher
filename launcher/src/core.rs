@@ -1358,7 +1358,11 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
             }
             // locked: everything but the card, the picture and plug-in DLLs goes into one container, written to a
             // temporary file beside the pack (encrypted, never plain) and then stored in the zip as mods/<id>/mod.dtenc
-            let (files, inner): (Vec<(String, PathBuf)>, Vec<(String, PathBuf)>) = if lock {
+            // a mod that carries a plug-in stays plain even in a locked pack (2026-12-06, v1.3.3): the plug-in reads its
+            // own settings and sounds (dt_*.toml, *.wav, md500e/, skycrane/) from its folder on disk, so in mod.dtenc
+            // they would be invisible to it and its modules would stay off. The DLL is plain anyway.
+            let plain_mod = !m.card.plugins.is_empty();
+            let (files, inner): (Vec<(String, PathBuf)>, Vec<(String, PathBuf)>) = if lock && !plain_mod {
                 files.into_iter().partition(|(r, _)| r == "mod.toml" || r == "preview.png" || m.card.plugins.contains(r))
             } else {
                 (files, Vec::new())
@@ -1396,11 +1400,17 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
                 if [EXE, PACK, "dirttown.exe.orig", "data.pack.orig"].iter().any(|g| low.ends_with(g)) {
                     return Err(format!("{}/{rel} is a game file; a pack never carries the game", m.id));
                 }
-                if p.parent().map_or(false, |d| d.ends_with(crate::locked::FILE_NAME) || d.ancestors().any(|a| a.ends_with(crate::locked::FILE_NAME))) {
+                let in_container = p.ancestors().skip(1).any(|a| a.file_name().map_or(false, |n| n.eq_ignore_ascii_case(crate::locked::FILE_NAME)));
+                if in_container && !(lock && plain_mod) {
                     return Err(format!("{}/{rel}: a locked mod's file cannot go into a plain pack", m.id)); // never reached: checked above
                 }
                 zw.start_file(format!("mods/{}/{rel}", m.id), opts).map_err(e(&rel))?;
-                let mut f = File::open(&p).map_err(e(&rel))?;
+                // a plug-in mod installed from an older locked pack: its files come out of its container, in memory
+                let mut f: Box<dyn Read> = if in_container {
+                    Box::new(io::Cursor::new(crate::locked::read(&p).map_err(e(&rel))?))
+                } else {
+                    Box::new(File::open(&p).map_err(e(&rel))?)
+                };
                 let mut h = Sha256::new();
                 let mut buf = vec![0u8; 1 << 16];
                 let mut n = 0u64;

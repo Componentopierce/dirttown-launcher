@@ -37,7 +37,7 @@ If one of these is yours and you want the credit changed or the mod taken down, 
 | Peterbilt 379 | Farming Simulator 25 mod: Peterbilt 379 Pack v1.2.1.0 by Elk Creek Manufacturing / Rockin S Ranch, with the dump body of the Kenworth T800 Dump Truck by Daddy Rory (4MR) |
 | Volvo L90 | Farming Simulator 25 mods: Volvo L90H wheel loader and Dirtdevil99's edit of it |
 
-The sites in the pack (Feature Yard, Flower Quarries, Coupler Yard and others) place copies of these machines and
+The sites in the pack (Feature Yard, Flower Quarries and others) place copies of these machines and
 share their credits.
 
 ## Other

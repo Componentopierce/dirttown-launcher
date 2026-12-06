@@ -1,0 +1,186 @@
+# Dirt Town controls
+
+One sheet per kind of machine, keyboard and controller. The controller column is the "operator" layout the launcher's mods are tested with (left stick drives, triggers the arm, bed or blade, bumpers the bucket or the blade's tilt, right stick the camera). The keyboard column is the game's own keys plus the mod tools' keys. The launcher shows the same sheets on its Controls page.
+
+## Everywhere
+
+In every seat and on foot.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Get in, get out (use) | F | X |
+| Look around | Mouse, arrow keys | Right stick |
+| Chase or cab view | C | Right stick click |
+| Look behind (hold) | V | Left stick click |
+| Respawn (the recovery costs $100) | Backspace | Back |
+| Menu | Esc | Start |
+| The wheel: everything with no button of its own | - | Y, point with the right stick, A picks, B closes |
+| Grade grid | G | Wheel |
+| Debug dump / record take | F8 / F9 | - |
+
+The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own.
+
+## Excavators
+
+Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 220X, Cat M314.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Bucket out / in, in a straight line | X / Z | Left stick up / down |
+| Bucket up / down, in a straight line | Up / Down | Right stick up / down |
+| Curl / dump | Left / Right, or left / right mouse button | Right stick left / right |
+| Swing; steer while driving | A / D | Left stick left / right |
+| Drive forward / back | W / S | RT / LT |
+| Tiltrotator tilt | Q / E | Hold LB + right stick |
+| Tiltrotator turn | [ / ] | Hold LB + right stick |
+| Tiltrotator straight again | `\` | LB + A |
+| Thumb (and the game's tiltrotator, when fitted) | Left Shift + Up / Down | B + left stick |
+| Tiltrotator tongs close / open | Left Alt + Up / Down | B + RT / LT |
+| Swap the tool (quick coupler) | T, or F7 | Hold Y, press B |
+| Grade hold on / off | J | A |
+| Simple controls on / off | F2 | Hold Y, left stick click |
+| Range / warning light / horn / attachment lock | 1-9 / L / M / U | Wheel |
+
+Simple controls are on when you sit in. F2 switches to the game's own: W / S stick out / in, A / D swing, Up / Down boom, Left Shift + W / S / A / D tracks. On the pad: left stick arm and swing, right stick boom and bucket, RT / LT right and left track forward, RB / LB back.
+
+Logging heads: F6 grip, F10 saw (hold), F11 let go. Pad: hold Y, then RB grip, RT saw (hold), LB let go.
+
+Kubota rotor bucket: [ / ] turn, ; / ' tilt, \ straight. Pad: hold Y, then d-pad left / right turn, up / down tilt, A straight.
+
+## Dozers and graders
+
+D4, D6N, D7, D8T, D355A, compact, Leitwolf, both graders, the track loader.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Forward / reverse | W / S | Left stick up / down |
+| Turn | A / D | Left stick left / right |
+| Blade up / down | Down / Up | LT / RT |
+| Blade tilt left / right (the track loader curls its bucket) | Left / Right, or left / right mouse button | LB / RB |
+| Blade angle: left end back / right end back | Q / E | D-pad left / right |
+| Blade pitch back / forward | Z / X | D-pad down / up |
+| Grade hold on / off | J | A |
+| Blade float | N | B |
+| Range / horn / attachment | 1-9 / M / T | Wheel |
+
+Leitwolf wings: [ fold, ] open, \ picks both, left or right. One wing: ; / ' left fold / open, - / = right. Tiller: Page Up raise, Delete (or Page Down) lower, Home follow or static, 0 all the way. Pad: hold Y, then LB / RB fold / open, left stick click picks the wing, d-pad up / down / left the tiller.
+
+## Wheel loaders and skid steers
+
+Medium, large and compact loaders, Volvo L90s, L580, Bobcat S590, 863.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Drive forward / reverse | W / S | Left stick up / down |
+| Steer | A / D | Left stick left / right |
+| Arm up / down | Down / Up | RT / LT |
+| Bucket curl / dump | Left / Right, or left / right mouse button | RB / LB |
+| Attachment lever (forks, tines) | E / Q | D-pad up / down |
+| Brake | Space | D-pad left |
+| Grade hold on / off (the arm keeps its height) | J | A |
+| Couple or set down the bucket or forks | T | B |
+| Quick coupler tool step | F7 | Hold Y, press B |
+| Range / switch attachment / warning light / horn / attachment lock | 1-9 / R / L / M / U | Wheel |
+
+The steering stays where you leave it at low speed, as the game's own steering does.
+
+## Tractors and rollers
+
+Tractors, and the tandem, padfoot and monodrum rollers (tractors to the game).
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Drive forward / reverse | W / S | Left stick up / down |
+| Steer | A / D | Left stick left / right |
+| Rear hitch up / down | Down / Up | RT / LT |
+| Front loader bucket curl / dump | Left / Right | RB / LB |
+| Work the front loader instead of the hitch (hold) | Left Alt | D-pad right |
+| Rear hydraulics lever (outlets, a tipping trailer) | O / I | Hold d-pad right + right stick left / right |
+| Brake, park brake | Space | D-pad left |
+| Attachment lever (forks, tines, plow angle) | E / Q | D-pad up / down |
+| Float (plow), roller vibration on / off | N | A |
+| Hitch or unhitch a trailer or plow in reach | T | B |
+| Range / horn / hitch / diff lock / attachment lock | 1-9 / M / K / B / U | Wheel |
+
+## Pickups and small trucks
+
+F-350, E-Series, K10, BRM, Mule, mixer truck, hooklift, Bandvagn.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Drive / brake, then reverse | W / S | Left stick up / down |
+| Steer | A / D | Left stick left / right |
+| Bed (tipper) up / down; hooklift arm out / in | Down / Up | RT / LT |
+| Hooklift bed slide | Left / Right | RB / LB |
+| Winch in / out | X / Z | Hold d-pad right + right stick back / forward |
+| Handbrake | Space | D-pad left |
+| Attachment lever | E / Q | D-pad up / down |
+| Horn / lift axle | M / H | Wheel |
+
+The mixer truck's drum: not tested which control turns it.
+
+## Dump trucks and haulers
+
+Hauler, Cat 637K scraper, TA230, Kenworth T800, Peterbilt 379s.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Drive forward / reverse | W / S | Left stick up / down |
+| Steer | A / D | Left stick left / right |
+| Bed up (dump) / down | Down / Up | RT / LT |
+| Brake | Space | D-pad left |
+| Tarp open / close (T800-body trucks) | F4 | Hold Y, press B |
+| Range / warning light / horn | 1-9 / L / M | Wheel |
+
+Cat 637K: hold bed up with the bowl down while driving to cut, tip to empty.
+
+## Helicopters
+
+Skycrane, MD 500 (mod tools).
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Fly forward / back | W / S | Left stick up / down |
+| Turn | A / D | Left stick left / right |
+| Climb, lift off | Page Up, or Space | RT |
+| Descend, set down | Page Down, or Ctrl | LT |
+| Line out / in | X / Z | RB / LB |
+| Hook the rock under the belly / drop it | H | D-pad down |
+| MD 500 acro mode (then LB / RB are the pedals) | F3 | D-pad up |
+
+No Y needed on the pad for these.
+
+## Dirt bike and snowmobile
+
+CRF450R, the game's bike, snowmobile.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Throttle / brake | W / S | Left stick up / down |
+| Steer | A / D | Left stick left / right |
+| Lean forward / back | Up / Down | D-pad up / down |
+| Brake | Space | D-pad left |
+
+On foot, Q calls the bike to you.
+
+## On foot
+
+Walking the site with the tool belt.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Walk | W / A / S / D | Left stick |
+| Run (hold) | Left Shift | - |
+| Jump | Space | A |
+| Use (get in, pick up) | F | X |
+| Work the tool in hand | Left mouse button | B |
+| Swap tool (spray colour, flag colour, ...) | Tab | LB |
+| Tool belt next / previous; pick a tool | 1-8 | RT / LT |
+| Trailer jack leg down / up | X / Z | RB / LT |
+| Mark height (grade sticks) | Up / Down | D-pad up / down |
+| Stick mode, or the next thing Use takes | Left / Right | D-pad left / right |
+| Call the bike | Q | Wheel |
+| Fire the charges | G | Wheel |
+
+The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one.
+

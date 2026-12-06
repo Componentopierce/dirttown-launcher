@@ -2,7 +2,7 @@
 
 A small launcher that puts mods into **Dirt Town** (Steam) for you. You need the game and this launcher. Nothing else.
 
-![The launcher: pick your game, set up the mods, play](docs/launcher.gif)
+![The launcher, then the game starting with the mods](docs/launcher.gif)
 
 ## For players: set up in three clicks
 
@@ -36,7 +36,7 @@ On the start page, under **3. Your own mods**:
 
 Added mods are switched on. Turn them off or change their order under **Library**, which shows each mod's picture.
 
-**See every machine in the pack: [the mods gallery](docs/MODS.md).**
+**See every map, feature and machine in the pack: [the mods gallery](docs/MODS.md).**
 
 ![The library](docs/library.png)
 

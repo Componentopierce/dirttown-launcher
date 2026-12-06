@@ -1,7 +1,22 @@
 # The mods
 
-Every machine in the pack, as it looks in the game. Pictures of the maps, bobbleheads, helicopters and snow are on
-the way.
+Everything in the pack, as it looks in the game.
+
+## Maps
+
+<table>
+<tr><td align="center"><img src="previews/flower_quarries.jpg" width="240"><br><b>Flower Quarries</b></td><td align="center"><img src="previews/feature_yard.jpg" width="240"><br><b>Feature Yard</b></td><td align="center"><img src="previews/amber_creek.jpg" width="240"><br><b>Amber Creek</b></td></tr>
+<tr><td align="center"><img src="previews/ski_town.jpg" width="240"><br><b>Ski Town</b></td><td align="center"><img src="previews/flower_works.jpg" width="240"><br><b>Flower Works</b></td><td align="center"><img src="previews/ironwood_valley.jpg" width="240"><br><b>Ironwood Valley</b></td></tr>
+<tr><td align="center"><img src="previews/snow_plow.jpg" width="240"><br><b>Snow Plow</b></td><td align="center"><img src="previews/dirtbike_track.jpg" width="240"><br><b>Dirt Bike Track</b></td><td align="center"><img src="previews/unlock_excavator.jpg" width="240"><br><b>Flower Hill (demo)</b></td></tr>
+</table>
+
+## Features
+
+<table>
+<tr><td align="center"><img src="previews/dt_tools.jpg" width="240"><br><b>Helicopters (Skycrane, MD 500)</b></td><td align="center"><img src="previews/bobblehead.jpg" width="240"><br><b>Bobbleheads on the dozers</b></td><td align="center"><img src="previews/groomed_snow.jpg" width="240"><br><b>Groomed snow</b></td></tr>
+</table>
+
+## Machines
 
 <table>
 <tr><td align="center"><img src="previews/bobcat863.jpg" width="240"><br><b>Bobcat 863</b></td><td align="center"><img src="previews/brm_gloth4.jpg" width="240"><br><b>BRM Gloth 4</b></td><td align="center"><img src="previews/cat_637k.jpg" width="240"><br><b>Cat 637K scraper</b></td></tr>

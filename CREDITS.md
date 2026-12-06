@@ -44,6 +44,7 @@ share their credits.
 
 | What | Source |
 |---|---|
+| Houses on Amber Creek, Ski Town and Ironwood Valley | City Kit (Suburban) by Kenney (kenney.nl), CC0 |
 | Demo machine meshes | Dirt Town Demo by Skyturns |
 | Outfit fabrics | ReSkate cosmetics |
 | Real engine sounds | A recording of a Cat 140M cold start |

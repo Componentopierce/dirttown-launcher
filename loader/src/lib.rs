@@ -367,14 +367,53 @@ struct Patch {
     new: String,
 }
 
+/// Where a mod's file comes from: a loose file in its folder, or an entry of its locked container (mod.dtenc,
+/// 2026-12-06), which is decrypted into memory when the game asks for it and never written anywhere.
+pub enum Src {
+    Disk(PathBuf),
+    Enc { c: usize, i: usize },
+}
+
 pub struct State {
     pub base: usize,
     pub game: PathBuf,
-    /// pack-relative name -> the file on disk, from the last mod in the load order that carries it
-    pub files: HashMap<String, PathBuf>,
+    /// pack-relative name -> where it comes from, from the last mod in the load order that carries it
+    pub files: HashMap<String, Src>,
+    /// the loaded mods' locked containers (Src::Enc's c indexes this), with the mod id each belongs to
+    pub containers: Vec<(String, dtcrypt::Container)>,
     /// folder (pack-relative, "" the root) -> names mods put in it
     pub children: HashMap<String, BTreeSet<String>>,
     seen: Mutex<BTreeSet<String>>,
+}
+impl State {
+    /// The bytes of a mod's file, read from disk or decrypted in memory.
+    pub fn bytes(&self, rel: &str) -> Option<Vec<u8>> {
+        match self.files.get(rel)? {
+            Src::Disk(p) => std::fs::read(p).ok(),
+            Src::Enc { c, i } => match self.containers[*c].1.read(*i) {
+                Ok(b) => Some(b),
+                Err(e) => {
+                    log_once(&format!("enc:{rel}"), &format!("override: {rel} could not be decrypted from {}'s mod.dtenc ({e}); the pack's copy is used", self.containers[*c].0));
+                    None
+                }
+            },
+        }
+    }
+    /// The file on disk, for a mod file that is a loose file.
+    pub fn disk(&self, rel: &str) -> Option<&PathBuf> {
+        match self.files.get(rel)? {
+            Src::Disk(p) => Some(p),
+            Src::Enc { .. } => None,
+        }
+    }
+    /// For the log: where a mod file comes from.
+    pub fn whence(&self, rel: &str) -> String {
+        match self.files.get(rel) {
+            Some(Src::Disk(p)) => p.strip_prefix(&self.game).unwrap_or(p).display().to_string(),
+            Some(Src::Enc { c, .. }) => format!("{} (locked, in memory)", self.containers[*c].0),
+            None => String::new(),
+        }
+    }
 }
 pub static STATE: OnceLock<State> = OnceLock::new();
 /// One line for the mod menu: build check and patches.
@@ -397,7 +436,7 @@ fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
         let p = e.path();
         if p.is_dir() {
             walk(&p, &r, out);
-        } else if !(rel.is_empty() && name == "mod.toml") {
+        } else if !(rel.is_empty() && (name == "mod.toml" || name == dtcrypt::FILE_NAME)) {
             out.push((r, p));
         }
     }
@@ -501,7 +540,8 @@ unsafe fn init() {
         log("mods: no loadorder.toml: every folder in mods, in alphabetical order");
         ids = all;
     }
-    let mut files: HashMap<String, PathBuf> = HashMap::new();
+    let mut files: HashMap<String, Src> = HashMap::new();
+    let mut containers: Vec<(String, dtcrypt::Container)> = Vec::new();
     let mut owners: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut groups: BTreeSet<String> = BTreeSet::new();
     let mut loaded = 0;
@@ -521,8 +561,24 @@ unsafe fn init() {
         }
         let mut list = Vec::new();
         walk(&dir, "", &mut list);
+        // a locked mod (2026-12-06): its game files are in mods\<id>\mod.dtenc, read into memory only. A build
+        // without the key, a container made with another key, or a damaged one: the mod does not load at all.
+        let enc = dir.join(dtcrypt::FILE_NAME);
+        let mut locked: Option<dtcrypt::Container> = None;
+        if enc.is_file() {
+            match dtcrypt::Container::open(&enc) {
+                Ok(c) => locked = Some(c),
+                Err(e) => {
+                    log(&format!("mods: {id} is locked and was not loaded: {e}"));
+                    issue(id, format!("{id} was not loaded: {e}"));
+                    continue;
+                }
+            }
+        }
         // a mod that came from a pack has its file list in mods\.installed: a file gone or of another size is said
-        if let Some(inst) = std::fs::read_to_string(mods_dir.join(".installed").join(format!("{id}.toml"))).ok().and_then(|t| toml::from_str::<Installed>(&t).ok()) {
+        // (a locked mod's container checks itself: every file is authenticated as it is decrypted)
+        if locked.is_some() {
+        } else if let Some(inst) = std::fs::read_to_string(mods_dir.join(".installed").join(format!("{id}.toml"))).ok().and_then(|t| toml::from_str::<Installed>(&t).ok()) {
             let have: HashMap<&str, &PathBuf> = list.iter().map(|(r, p)| (r.as_str(), p)).collect();
             let (mut gone, mut resized, mut first) = (0, 0, String::new());
             for f in inst.file.iter().filter(|f| f.path != "mod.toml") {
@@ -541,12 +597,28 @@ unsafe fn init() {
         }
         list.retain(|(_, p)| !plugins.iter().any(|(_, q)| q == p)); // a plug-in DLL is code, not a game file
         cards.push((id.clone(), mt.clone()));
-        log(&format!("mods: {id} {} ({} files{})", mt.version, list.len(),
+        let n_locked = locked.as_ref().map_or(0, |c| c.entries.len());
+        log(&format!("mods: {id} {} ({} files{}{})", mt.version, list.len() + n_locked,
+                     if locked.is_some() { format!(", {n_locked} of them locked in mod.dtenc") } else { String::new() },
                      if mt.needs_patches.is_empty() { String::new() } else { format!(", needs {}", mt.needs_patches.join(" ")) }));
         groups.extend(mt.needs_patches);
         for (rel, p) in list {
             owners.entry(rel.clone()).or_default().push(id.clone());
-            files.insert(rel, p);
+            files.insert(rel, Src::Disk(p));
+        }
+        if let Some(c) = locked {
+            let ci = containers.len();
+            for (i, e) in c.entries.iter().enumerate() {
+                if e.path == "mod.toml" || mt.plugins.contains(&e.path) {
+                    continue;
+                }
+                let o = owners.entry(e.path.clone()).or_default();
+                if o.last() != Some(id) {
+                    o.push(id.clone());
+                }
+                files.insert(e.path.clone(), Src::Enc { c: ci, i });
+            }
+            containers.push((id.clone(), c));
         }
         loaded += 1;
         loaded_ids.push(id.clone());
@@ -661,7 +733,10 @@ unsafe fn init() {
         }
     }
 
-    let _ = STATE.set(State { base, game: game.clone(), files, children, seen: Mutex::new(BTreeSet::new()) });
+    if !containers.is_empty() {
+        log(&format!("locked: {} mod(s) from locked packs, served from memory: {}", containers.len(), containers.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(", ")));
+    }
+    let _ = STATE.set(State { base, game: game.clone(), files, containers, children, seen: Mutex::new(BTreeSet::new()) });
 
     // 4. the file overlay
     match hooks(base) {
@@ -787,11 +862,11 @@ unsafe fn g_delete(p: *mut u8, n: usize) {
     f(p, n)
 }
 impl GStr {
-    unsafe fn bytes(&self) -> &[u8] {
+    pub(crate) unsafe fn bytes(&self) -> &[u8] {
         std::slice::from_raw_parts(self.ptr, self.len)
     }
     /// Builds a string in place (it points into itself when short, so it must not move afterwards).
-    unsafe fn init(place: *mut GStr, s: &[u8]) {
+    pub(crate) unsafe fn init(place: *mut GStr, s: &[u8]) {
         let buf = (&raw mut (*place).buf) as *mut u8;
         let p = if s.len() < 16 {
             buf
@@ -805,7 +880,12 @@ impl GStr {
         (*place).ptr = p;
         (*place).len = s.len();
     }
-    unsafe fn drop_in_place(place: *mut GStr) {
+    /// Puts `s` into a string the game made (frees its old text first).
+    pub(crate) unsafe fn assign(place: *mut GStr, s: &[u8]) {
+        GStr::drop_in_place(place);
+        GStr::init(place, s);
+    }
+    pub(crate) unsafe fn drop_in_place(place: *mut GStr) {
         let buf = (&raw mut (*place).buf) as *mut u8;
         if (*place).ptr != buf && !(*place).ptr.is_null() {
             g_delete((*place).ptr, *(buf as *const usize) + 1);
@@ -866,7 +946,19 @@ unsafe extern "system" fn h_read(path: *const GStr, out: *mut GStr) -> usize {
     trace("read", path);
     let orig: FnPathOut = std::mem::transmute(T_READ);
     if let (Some(st), Some(rel)) = (STATE.get(), rel_of(path)) {
-        if let Some(file) = st.files.get(&rel) {
+        if let Some(Src::Enc { .. }) = st.files.get(&rel) {
+            // a locked mod's file: decrypted into memory and put straight into the game's string, no file involved
+            if let Some(b) = st.bytes(&rel) {
+                GStr::assign(out, &b);
+                SERVED.fetch_add(1, Ordering::Relaxed);
+                if let Ok(mut seen) = st.seen.lock() {
+                    if seen.insert(rel.clone()) {
+                        log(&format!("override: {rel} <- {} ({} bytes)", st.whence(&rel), b.len()));
+                    }
+                }
+                return 1;
+            }
+        } else if let Some(file) = st.disk(&rel) {
             // a path outside <exe dir>/data: the game's own reader takes it from disk
             let mut p = std::mem::MaybeUninit::<GStr>::uninit();
             GStr::init(p.as_mut_ptr(), file.to_string_lossy().replace('\\', "/").as_bytes());
@@ -999,7 +1091,7 @@ unsafe fn breaker_init(base: usize) -> Vec<String> {
             format!("scraper: off ({})", if s.is_none() { "no loaded mod carries scraper/scraper.toml" } else { "enabled = false" }),
         ];
     }
-    let wav = st.files.get("breaker/dt_breaker.wav").map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let wav = st.disk("breaker/dt_breaker.wav").map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
     let wav = if wav.len() < 290 && wav.is_ascii() { wav } else { String::new() };
     hammer::sl_setup(base, wav.as_bytes());
     let hook = (base + hammer::SL_HOOK) as *mut u8;

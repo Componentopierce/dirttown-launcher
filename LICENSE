@@ -1,0 +1,37 @@
+This repository holds two kinds of things under two different terms.
+
+1. THE CODE: MIT License
+
+The source code in this repository (the launcher in launcher/, the sideloader in loader/, the breaker/ code, the
+dtcrypt/ crate, the scripts and the build files) is released under the MIT License:
+
+Copyright (c) 2026 the dirttown-launcher authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+2. THE MODS: all rights reserved
+
+The mod packs released with the launcher (.dtpack files on the releases page) and everything in them, including the
+maps, models, textures, shaders, sounds, settings files and plug-in DLLs, are NOT covered by the MIT License above.
+All rights are reserved by their authors. Some mods are built from other people's work; their own authors keep
+their rights, and the launcher shows each such mod's source.
+
+You may download the packs and play them in Dirt Town through the official launcher. You may not extract, copy,
+re-upload or redistribute the mods or any file from them, in whole or in part, on the Steam Workshop, on mod sites or
+anywhere else, and you may not remove or get around the packs' encryption to do so.
+
+The encryption key for locked packs is not part of this repository and is not covered by the MIT License. Builds
+made from this source can run the game and plain mods, but not the locked official packs.
+
+Dirt Town is the property of its developer. This project is not made or endorsed by them.

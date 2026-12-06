@@ -1,0 +1,211 @@
+//! The Controls page (2026-12-06): one sheet per kind of machine, keyboard and controller side by side.
+//! Controller: the "operator" layout of docs/PAD_CHEAT_SHEET.md (full game build 27140130, pressed by a virtual pad in
+//! a test copy on 2026-12-05). Keyboard: the game's own defaults (data.pack `bindings.toml`) and the mod tools' keys
+//! (mods/dt_tools: dt_simple, dt_heli, dt_logging, dt_rigid, dt_rotor, dt_coupler; mods/ski_town wings).
+//! The same text is written to docs/CONTROLS.md by `DirtTownLauncher controls-md`.
+
+pub struct Sheet {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub covers: &'static str,
+    /// what it does, keyboard, controller
+    pub rows: &'static [(&'static str, &'static str, &'static str)],
+    pub notes: &'static [&'static str],
+}
+
+pub const SHEETS: &[Sheet] = &[
+    Sheet {
+        id: "everywhere",
+        title: "Everywhere",
+        covers: "In every seat and on foot",
+        rows: &[
+            ("Get in, get out (use)", "F", "X"),
+            ("Look around", "Mouse, arrow keys", "Right stick"),
+            ("Chase or cab view", "C", "Right stick click"),
+            ("Look behind (hold)", "V", "Left stick click"),
+            ("Respawn (the recovery costs $100)", "Backspace", "Back"),
+            ("Menu", "Esc", "Start"),
+            ("The wheel: everything with no button of its own", "-", "Y, point with the right stick, A picks, B closes"),
+            ("Grade grid", "G", "Wheel"),
+            ("Debug dump / record take", "F8 / F9", "-"),
+        ],
+        notes: &["The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own."],
+    },
+    Sheet {
+        id: "excavator",
+        title: "Excavators",
+        covers: "Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 220X, Cat M314",
+        rows: &[
+            ("Bucket out / in, in a straight line", "X / Z", "Left stick up / down"),
+            ("Bucket up / down, in a straight line", "Up / Down", "Right stick up / down"),
+            ("Curl / dump", "Left / Right, or left / right mouse button", "Right stick left / right"),
+            ("Swing; steer while driving", "A / D", "Left stick left / right"),
+            ("Drive forward / back", "W / S", "RT / LT"),
+            ("Tiltrotator tilt", "Q / E", "Hold LB + right stick"),
+            ("Tiltrotator turn", "[ / ]", "Hold LB + right stick"),
+            ("Tiltrotator straight again", "\\", "LB + A"),
+            ("Thumb (and the game's tiltrotator, when fitted)", "Left Shift + Up / Down", "B + left stick"),
+            ("Tiltrotator tongs close / open", "Left Alt + Up / Down", "B + RT / LT"),
+            ("Swap the tool (quick coupler)", "T, or F7", "Hold Y, press B"),
+            ("Grade hold on / off", "J", "A"),
+            ("Simple controls on / off", "F2", "Hold Y, left stick click"),
+            ("Range / warning light / horn / attachment lock", "1-9 / L / M / U", "Wheel"),
+        ],
+        notes: &[
+            "Simple controls are on when you sit in. F2 switches to the game's own: W / S stick out / in, A / D swing, Up / Down boom, Left Shift + W / S / A / D tracks. On the pad: left stick arm and swing, right stick boom and bucket, RT / LT right and left track forward, RB / LB back.",
+            "Logging heads: F6 grip, F10 saw (hold), F11 let go. Pad: hold Y, then RB grip, RT saw (hold), LB let go.",
+            "Kubota rotor bucket: [ / ] turn, ; / ' tilt, \\ straight. Pad: hold Y, then d-pad left / right turn, up / down tilt, A straight.",
+        ],
+    },
+    Sheet {
+        id: "dozer",
+        title: "Dozers and graders",
+        covers: "D4, D6N, D7, D8T, D355A, compact, Leitwolf, both graders, the track loader",
+        rows: &[
+            ("Forward / reverse", "W / S", "Left stick up / down"),
+            ("Turn", "A / D", "Left stick left / right"),
+            ("Blade up / down", "Down / Up", "LT / RT"),
+            ("Blade tilt left / right (the track loader curls its bucket)", "Left / Right, or left / right mouse button", "LB / RB"),
+            ("Blade angle: left end back / right end back", "Q / E", "D-pad left / right"),
+            ("Blade pitch back / forward", "Z / X", "D-pad down / up"),
+            ("Grade hold on / off", "J", "A"),
+            ("Blade float", "N", "B"),
+            ("Range / horn / attachment", "1-9 / M / T", "Wheel"),
+        ],
+        notes: &[
+            "Leitwolf wings: [ fold, ] open, \\ picks both, left or right. One wing: ; / ' left fold / open, - / = right. Tiller: Page Up raise, Delete (or Page Down) lower, Home follow or static, 0 all the way. Pad: hold Y, then LB / RB fold / open, left stick click picks the wing, d-pad up / down / left the tiller.",
+        ],
+    },
+    Sheet {
+        id: "loader",
+        title: "Wheel loaders and skid steers",
+        covers: "Medium, large and compact loaders, Volvo L90s, L580, Bobcat S590, 863",
+        rows: &[
+            ("Drive forward / reverse", "W / S", "Left stick up / down"),
+            ("Steer", "A / D", "Left stick left / right"),
+            ("Arm up / down", "Down / Up", "RT / LT"),
+            ("Bucket curl / dump", "Left / Right, or left / right mouse button", "RB / LB"),
+            ("Attachment lever (forks, tines)", "E / Q", "D-pad up / down"),
+            ("Brake", "Space", "D-pad left"),
+            ("Grade hold on / off (the arm keeps its height)", "J", "A"),
+            ("Couple or set down the bucket or forks", "T", "B"),
+            ("Quick coupler tool step", "F7", "Hold Y, press B"),
+            ("Range / switch attachment / warning light / horn / attachment lock", "1-9 / R / L / M / U", "Wheel"),
+        ],
+        notes: &["The steering stays where you leave it at low speed, as the game's own steering does."],
+    },
+    Sheet {
+        id: "tractor",
+        title: "Tractors and rollers",
+        covers: "Tractors, and the tandem, padfoot and monodrum rollers (tractors to the game)",
+        rows: &[
+            ("Drive forward / reverse", "W / S", "Left stick up / down"),
+            ("Steer", "A / D", "Left stick left / right"),
+            ("Rear hitch up / down", "Down / Up", "RT / LT"),
+            ("Front loader bucket curl / dump", "Left / Right", "RB / LB"),
+            ("Work the front loader instead of the hitch (hold)", "Left Alt", "D-pad right"),
+            ("Rear hydraulics lever (outlets, a tipping trailer)", "O / I", "Hold d-pad right + right stick left / right"),
+            ("Brake, park brake", "Space", "D-pad left"),
+            ("Attachment lever (forks, tines, plow angle)", "E / Q", "D-pad up / down"),
+            ("Float (plow), roller vibration on / off", "N", "A"),
+            ("Hitch or unhitch a trailer or plow in reach", "T", "B"),
+            ("Range / horn / hitch / diff lock / attachment lock", "1-9 / M / K / B / U", "Wheel"),
+        ],
+        notes: &[],
+    },
+    Sheet {
+        id: "truck",
+        title: "Pickups and small trucks",
+        covers: "F-350, E-Series, K10, BRM, Mule, mixer truck, hooklift, Bandvagn",
+        rows: &[
+            ("Drive / brake, then reverse", "W / S", "Left stick up / down"),
+            ("Steer", "A / D", "Left stick left / right"),
+            ("Bed (tipper) up / down; hooklift arm out / in", "Down / Up", "RT / LT"),
+            ("Hooklift bed slide", "Left / Right", "RB / LB"),
+            ("Winch in / out", "X / Z", "Hold d-pad right + right stick back / forward"),
+            ("Handbrake", "Space", "D-pad left"),
+            ("Attachment lever", "E / Q", "D-pad up / down"),
+            ("Horn / lift axle", "M / H", "Wheel"),
+        ],
+        notes: &["The mixer truck's drum: not tested which control turns it."],
+    },
+    Sheet {
+        id: "hauler",
+        title: "Dump trucks and haulers",
+        covers: "Hauler, Cat 637K scraper, TA230, Kenworth T800, Peterbilt 379s",
+        rows: &[
+            ("Drive forward / reverse", "W / S", "Left stick up / down"),
+            ("Steer", "A / D", "Left stick left / right"),
+            ("Bed up (dump) / down", "Down / Up", "RT / LT"),
+            ("Brake", "Space", "D-pad left"),
+            ("Tarp open / close (T800-body trucks)", "F4", "Hold Y, press B"),
+            ("Range / warning light / horn", "1-9 / L / M", "Wheel"),
+        ],
+        notes: &["Cat 637K: hold bed up with the bowl down while driving to cut, tip to empty."],
+    },
+    Sheet {
+        id: "heli",
+        title: "Helicopters",
+        covers: "Skycrane, MD 500 (mod tools)",
+        rows: &[
+            ("Fly forward / back", "W / S", "Left stick up / down"),
+            ("Turn", "A / D", "Left stick left / right"),
+            ("Climb, lift off", "Page Up, or Space", "RT"),
+            ("Descend, set down", "Page Down, or Ctrl", "LT"),
+            ("Line out / in", "X / Z", "RB / LB"),
+            ("Hook the rock under the belly / drop it", "H", "D-pad down"),
+            ("MD 500 acro mode (then LB / RB are the pedals)", "F3", "D-pad up"),
+        ],
+        notes: &["No Y needed on the pad for these."],
+    },
+    Sheet {
+        id: "bike",
+        title: "Dirt bike and snowmobile",
+        covers: "CRF450R, the game's bike, snowmobile",
+        rows: &[
+            ("Throttle / brake", "W / S", "Left stick up / down"),
+            ("Steer", "A / D", "Left stick left / right"),
+            ("Lean forward / back", "Up / Down", "D-pad up / down"),
+            ("Brake", "Space", "D-pad left"),
+        ],
+        notes: &["On foot, Q calls the bike to you."],
+    },
+    Sheet {
+        id: "foot",
+        title: "On foot",
+        covers: "Walking the site with the tool belt",
+        rows: &[
+            ("Walk", "W / A / S / D", "Left stick"),
+            ("Run (hold)", "Left Shift", "-"),
+            ("Jump", "Space", "A"),
+            ("Use (get in, pick up)", "F", "X"),
+            ("Work the tool in hand", "Left mouse button", "B"),
+            ("Swap tool (spray colour, flag colour, ...)", "Tab", "LB"),
+            ("Tool belt next / previous; pick a tool", "1-8", "RT / LT"),
+            ("Trailer jack leg down / up", "X / Z", "RB / LT"),
+            ("Mark height (grade sticks)", "Up / Down", "D-pad up / down"),
+            ("Stick mode, or the next thing Use takes", "Left / Right", "D-pad left / right"),
+            ("Call the bike", "Q", "Wheel"),
+            ("Fire the charges", "G", "Wheel"),
+        ],
+        notes: &["The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one."],
+    },
+];
+
+/// The sheets as Markdown, for docs/CONTROLS.md on GitHub.
+pub fn markdown() -> String {
+    let mut s = String::from("# Dirt Town controls\n\nOne sheet per kind of machine, keyboard and controller. The controller column is the \"operator\" layout the launcher's mods are tested with (left stick drives, triggers the arm, bed or blade, bumpers the bucket or the blade's tilt, right stick the camera). The keyboard column is the game's own keys plus the mod tools' keys. The launcher shows the same sheets on its Controls page.\n\n");
+    for sh in SHEETS {
+        s.push_str(&format!("## {}\n\n{}.\n\n| What it does | Keyboard | Controller |\n|---|---|---|\n", sh.title, sh.covers));
+        for (what, key, pad) in sh.rows {
+            let esc = |t: &str| t.replace('|', "\\|");
+            let key = if key.contains('\\') && !key.contains(' ') { format!("`{key}`") } else { esc(key) };
+            s.push_str(&format!("| {} | {} | {} |\n", esc(what), key, esc(pad)));
+        }
+        for n in sh.notes {
+            s.push_str(&format!("\n{n}\n"));
+        }
+        s.push('\n');
+    }
+    s
+}

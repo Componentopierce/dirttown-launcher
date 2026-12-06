@@ -32,7 +32,7 @@ fn swap(path: &str, how: &str) -> Option<std::path::PathBuf> {
         return None;
     }
     let rel = format!("shaders/{}", p[dir.len()..].replace('\\', "/"));
-    let file = st.files.get(&rel)?;
+    let file = st.disk(&rel)?; // a locked mod's shader never comes this way: h_slurp serves it from memory
     if !file.is_file() {
         crate::log(&format!("override: {rel} is gone from {}; the stock shader is used", file.display()));
         return None;
@@ -162,6 +162,54 @@ pub(crate) unsafe fn point(base: usize, dlls: &[&str], name: &str, hook: usize, 
     true
 }
 
+// ------------------------------------------------------------------ locked shaders (2026-12-06)
+// The full game reads a shader with one function, 0x12e47e0 in build 27140130: std::string *read(std::string *out,
+// const std::string *path), an ifstream (in|binary) read whole into `out`, which it constructs (its two callers,
+// 0x12e5100 and 0x12e5230, make the shader from the result). A locked mod's shader is put into `out` from memory here,
+// so the decrypted shader never touches a file. Found by signature; on the demo locked shaders are not served.
+const SLURP_SIG: [crate::sig::Sig; 1] = [crate::sig::Sig {
+    name: "shader read_whole",
+    rva: 0x12e47e0,
+    delta: 0,
+    pat: "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec 08 04 00 00 0f 11 b4 24 e0 03 00 00 0f 11 bc 24 f0 03 00 00 66 0f ef f6 48 89 cb",
+}];
+static mut T_SLURP: usize = 0;
+
+/// "shaders/<name>" for a path the game reads, when it lies in <game>\shaders\ (or is given relative to the game).
+fn shader_rel(path: &str) -> Option<String> {
+    let dir = DIR.get()?;
+    let p = path.replace('/', "\\");
+    let tail = if p.len() > dir.len() && p[..dir.len()].eq_ignore_ascii_case(dir) {
+        &p[dir.len()..]
+    } else if p.len() > 8 && p[..8].eq_ignore_ascii_case("shaders\\") {
+        &p[8..]
+    } else if p.len() > 10 && p[..10].eq_ignore_ascii_case(".\\shaders\\") {
+        &p[10..]
+    } else {
+        return None;
+    };
+    Some(format!("shaders/{}", tail.replace('\\', "/")))
+}
+
+unsafe extern "system" fn h_slurp(out: *mut crate::GStr, path: *const crate::GStr) -> *mut crate::GStr {
+    let orig: unsafe extern "system" fn(*mut crate::GStr, *const crate::GStr) -> *mut crate::GStr = std::mem::transmute(T_SLURP);
+    if let Some(st) = crate::STATE.get() {
+        let p = String::from_utf8_lossy((*path).bytes()).into_owned();
+        crate::log_once("slurp:first", &format!("shaders: the game's shader reader asked for {p} (first call)"));
+        if let Some(rel) = shader_rel(&p) {
+            if let Some(crate::Src::Enc { .. }) = st.files.get(&rel) {
+                if let Some(b) = st.bytes(&rel) {
+                    crate::GStr::init(out, &b);
+                    crate::SERVED.fetch_add(1, Ordering::Relaxed);
+                    crate::log_once(&format!("shader:{rel}"), &format!("override: {rel} <- {} ({} bytes, locked shader, from memory)", st.whence(&rel), b.len()));
+                    return out;
+                }
+            }
+        }
+    }
+    orig(out, path)
+}
+
 /// Called once at start-up, after the mods' file table is made. Returns the line for the log.
 pub unsafe fn init(base: usize) -> String {
     let Some(st) = crate::STATE.get() else { return "shaders: no file table".into() };
@@ -170,6 +218,34 @@ pub unsafe fn init(base: usize) -> String {
         return "shaders: no loaded mod carries a shaders/ file; the game's own shaders are used".into();
     }
     let _ = DIR.set(format!("{}\\shaders\\", st.game.display()));
+    let n_locked = st.files.iter().filter(|(k, v)| k.starts_with("shaders/") && matches!(v, crate::Src::Enc { .. })).count();
+    let mut locked_line = String::new();
+    if n_locked > 0 {
+        locked_line = if crate::build() != crate::BUILD_FULL {
+            crate::issue("", format!("{n_locked} locked shader(s) are not served on this build (only the full game's shader reader is known)"));
+            format!("; {n_locked} locked shader(s) NOT served on this build")
+        } else {
+            match crate::sig::resolve(base, &SLURP_SIG) {
+                Ok(r) => match crate::detour(base + r[0], h_slurp as *const () as usize) {
+                    Ok(t) => {
+                        T_SLURP = t;
+                        format!("; {n_locked} locked shader(s) served from memory through the shader reader {:#x}", r[0])
+                    }
+                    Err(e) => {
+                        crate::issue("", format!("the shader reader could not be hooked ({e}); locked shaders are not served"));
+                        format!("; locked shaders NOT served ({e})")
+                    }
+                },
+                Err(bad) => {
+                    crate::issue("", format!("the shader reader was not found ({}); locked shaders are not served", bad.join("; ")));
+                    format!("; locked shaders NOT served ({})", bad.join("; "))
+                }
+            }
+        };
+        if n_locked == n {
+            return format!("shaders: on{locked_line}");
+        }
+    }
     let crt = ["api-ms-win-crt-stdio", "ucrtbase", "msvcrt"];
     let mut on = Vec::new();
     if point(base, &crt, "_wfopen", h_wfopen as *const () as usize, &raw mut T_WFOPEN) {
@@ -188,7 +264,7 @@ pub unsafe fn init(base: usize) -> String {
         on.push("CreateFileA");
     }
     if on.is_empty() {
-        return format!("shaders: {n} loose shader file(s) in mods, but none of the exe's file-open imports was found; not served");
+        return format!("shaders: {} loose shader file(s) in mods, but none of the exe's file-open imports was found; not served{locked_line}", n - n_locked);
     }
-    format!("shaders: on; {n} loose shader file(s) from mods are served in place of <game>\\shaders\\ (the exe's imports of {} go through the loader)", on.join(", "))
+    format!("shaders: on; {} loose shader file(s) from mods are served in place of <game>\\shaders\\ (the exe's imports of {} go through the loader){locked_line}", n - n_locked, on.join(", "))
 }

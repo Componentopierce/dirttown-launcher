@@ -19,6 +19,8 @@ pub struct Opts {
     pub pick: Option<String>,
     pub pack: Option<PathBuf>,
     pub shot: Option<PathBuf>,
+    /// --view yaw,pitch,zoom: the 3D view held still at that angle (degrees), for pictures
+    pub view: Option<Vec<f32>>,
 }
 
 // The game's start menu, as colours. The old names stay so every page takes them: CARD is paper, CREAM the ink text
@@ -45,6 +47,8 @@ enum Page {
     Start,
     Home,
     Library,
+    Maps,
+    Controls,
     Packs,
     Problems,
     Servers,
@@ -106,6 +110,33 @@ struct App {
     logo: Option<egui::TextureHandle>,
     // each mod's preview.png, read once when its row is first shown (None: it has none)
     previews: std::collections::HashMap<String, Option<egui::TextureHandle>>,
+    // the live 3D view (2026-12-06): one model at a time, read on a worker thread
+    renderer: crate::viewer::Renderer,
+    orbit: crate::viewer::Orbit,
+    view_fixed: bool,
+    model_key: String,
+    model: Option<Res<Arc<crate::viewer::Model>>>,
+    model_rx: Option<Receiver<(String, Res<crate::viewer::Model>)>>,
+    meshes: std::collections::HashMap<String, Vec<(String, PathBuf, Option<([f32; 3], [f32; 3])>)>>,
+    mesh_pick: (String, usize),
+    photo: bool,
+    // the Maps page (2026-12-06)
+    maps: Option<MapsData>,
+    maps_rx: Option<Receiver<MapsData>>,
+    map_machine: Option<String>,
+    map_site: Option<String>,
+    map_spot: (f64, f64, f64),
+    map_spot_for: String,
+    map_search: String,
+    // the Controls page
+    sheet: usize,
+}
+
+struct MapsData {
+    on: Vec<String>,
+    machines: Vec<crate::spawns::Machine>,
+    sites: Vec<crate::spawns::Site>,
+    spawns: Vec<crate::spawns::Spawn>,
 }
 
 pub fn run(o: Opts) -> Res<()> {
@@ -115,6 +146,8 @@ pub fn run(o: Opts) -> Res<()> {
     let game = o.game.clone().or_else(|| default_game(&cfg).ok().flatten().map(|x| x.0));
     let page = match o.page.as_deref() {
         Some("library") => Page::Library,
+        Some("maps") => Page::Maps,
+        Some("controls") => Page::Controls,
         Some("packs") => Page::Packs,
         Some("problems") => Page::Problems,
         Some("settings") => Page::Settings,
@@ -123,6 +156,9 @@ pub fn run(o: Opts) -> Res<()> {
         _ if o.pack.is_some() => Page::Packs,
         _ => Page::Start,
     };
+    let view = o.view.clone();
+    let sheet = if page == Page::Controls { o.pick.as_deref().and_then(|p| crate::controls::SHEETS.iter().position(|s| s.id == p)).unwrap_or(0) } else { 0 };
+    let map_machine = if page == Page::Maps { o.pick.clone() } else { None };
     let mut app = App {
         game_text: game.as_ref().map(|g| g.display().to_string()).unwrap_or_default(),
         game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), picked: o.pick, search: String::new(),
@@ -132,6 +168,26 @@ pub fn run(o: Opts) -> Res<()> {
         bundled: bundled_packs().into_iter().map(|p| { let m = read_pack(&p); (p, m) }).collect(),
         logo: None,
         previews: std::collections::HashMap::new(),
+        renderer: Default::default(),
+        orbit: match &view {
+            Some(v) => crate::viewer::Orbit { yaw: v.first().copied().unwrap_or(45.0).to_radians(), pitch: v.get(1).copied().unwrap_or(22.0).to_radians(), zoom: v.get(2).copied().unwrap_or(1.0), spin: false },
+            None => Default::default(),
+        },
+        view_fixed: view.is_some(),
+        model_key: String::new(),
+        model: None,
+        model_rx: None,
+        meshes: std::collections::HashMap::new(),
+        mesh_pick: (String::new(), 0),
+        photo: false,
+        maps: None,
+        maps_rx: None,
+        map_machine,
+        map_site: None,
+        map_spot: (0.0, 0.0, 0.0),
+        map_spot_for: String::new(),
+        map_search: String::new(),
+        sheet,
     };
     if let Some(p) = o.pack {
         app.open_pack(p);
@@ -142,7 +198,8 @@ pub fn run(o: Opts) -> Res<()> {
         // a picture run (--shot) is a test: its window stays off the screen, takes no focus and shows no taskbar button
         viewport = viewport.with_position([-20000.0, -20000.0]).with_active(false).with_taskbar(false);
     }
-    let native = eframe::NativeOptions { viewport, ..Default::default() };
+    // a depth buffer for the 3D view; 4x multisampling smooths its edges
+    let native = eframe::NativeOptions { viewport, depth_buffer: 24, multisampling: 4, ..Default::default() };
     let font_game = app.game.clone().or_else(|| app.found.first().map(|f| f.path.clone()));
     eframe::run_native("Dirt Town Launcher", native, Box::new(move |cc| {
         let mut app = app;
@@ -259,6 +316,14 @@ fn png_image(bytes: &[u8]) -> Option<egui::ColorImage> {
         _ => return None,
     };
     Some(egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba))
+}
+
+/// The 3D view's paint: the machine's own colours where its config gives them.
+fn paint_of(look: Option<([f32; 3], [f32; 3])>) -> crate::viewer::Paint {
+    match look {
+        Some((paint, trim)) => crate::viewer::Paint { paint, trim },
+        None => Default::default(),
+    }
 }
 
 /// Bold text, the game's headings and buttons.
@@ -421,7 +486,7 @@ fn step_head(ui: &mut egui::Ui, n: &str, title: &str, done: bool) {
         let c = egui::pos2(rect.right() - 16.0, rect.top() + 13.0);
         p.line_segment([c + Vec2::new(-10.0, 0.0), c + Vec2::new(-3.0, 8.0)], Stroke::new(3.0, RED));
         p.line_segment([c + Vec2::new(-3.0, 8.0), c + Vec2::new(11.0, -11.0)], Stroke::new(3.0, RED));
-    } else {
+    } else if !n.is_empty() {
         p.text(egui::pos2(rect.right(), rect.top() + 14.0), egui::Align2::RIGHT_CENTER, format!("STEP {n}"), egui::FontId::new(13.0, egui::FontFamily::Monospace), MUTED);
     }
     p.line_segment([egui::pos2(rect.left(), rect.bottom() - 4.0), egui::pos2(rect.right(), rect.bottom() - 4.0)], Stroke::new(2.0, INK));
@@ -561,6 +626,8 @@ impl App {
                 (Page::Start, "Start".to_string()),
                 (Page::Home, "Home".to_string()),
                 (Page::Library, format!("Library   {n_on}")),
+                (Page::Maps, "Maps".to_string()),
+                (Page::Controls, "Controls".to_string()),
                 (Page::Packs, "Packs".to_string()),
                 (Page::Problems, if n_problems > 0 { format!("Problems   {n_problems}") } else { "Problems".to_string() }),
                 (Page::Servers, format!("Servers   {}", self.srv_list.len())),
@@ -586,6 +653,9 @@ impl App {
                     None => format!("knows builds {}", known_builds()),
                 };
                 ui.label(type_(format!("launcher {} / sideloader {SIDELOADER_VERSION} / {build}", env!("CARGO_PKG_VERSION")), 11.0).color(SIDE_MUTED));
+                // About (2026-12-06): the licence line, and whether this build opens locked packs
+                ui.label(type_(crate::core::ABOUT_BUILD, 11.0).color(SIDE_MUTED)).on_hover_text(crate::core::ABOUT_LICENCE);
+                ui.add(egui::Label::new(type_(crate::core::ABOUT_SHORT, 11.0).color(SIDE_MUTED)).wrap()).on_hover_text(crate::core::ABOUT_LICENCE);
             });
         });
     }
@@ -924,8 +994,38 @@ impl App {
                             std::fs::read(game.join("mods").join(&m.id).join("preview.png")).ok().and_then(|b| png_image(&b))
                                 .map(|img| ctx.load_texture(format!("preview_{}", m.id), img, egui::TextureOptions::LINEAR))
                         }).clone();
+                        let meshes = self.meshes.entry(m.id.clone()).or_insert_with(|| crate::spawns::mod_meshes(&game, &m.id)).clone();
+                        if self.mesh_pick.0 != m.id {
+                            self.mesh_pick = (m.id.clone(), 0);
+                            self.photo = false;
+                        }
                         egui::ScrollArea::vertical().id_source("detail").show(ui, |ui| {
-                            if let Some(t) = &tex {
+                            // a mesh the viewer cannot read (a newer format) falls back to the photo when there is one
+                            let unreadable = tex.is_some() && self.model_key.starts_with(&format!("mod:{}:", m.id)) && matches!(self.model, Some(Err(_)));
+                            if !meshes.is_empty() && !(self.photo && tex.is_some()) && !unreadable {
+                                let i = self.mesh_pick.1.min(meshes.len() - 1);
+                                let (name, path, look) = meshes[i].clone();
+                                let key = format!("mod:{}:{name}", m.id);
+                                self.want_model(key, move |k| {
+                                    let b = crate::locked::read(&path).map_err(|x| format!("{name}: {x}"))?;
+                                    crate::viewer::parse(&b, paint_of(look), k)
+                                });
+                                self.view_box(ui, Vec2::new(detail_w - 12.0, 250.0));
+                                ui.horizontal_wrapped(|ui| {
+                                    if meshes.len() > 1 {
+                                        for (k, (n, _, _)) in meshes.iter().enumerate().take(8) {
+                                            let label = n.trim_end_matches(".mesh").replace('_', " ").to_uppercase();
+                                            if ui.selectable_label(k == i, type_(label, 11.5)).clicked() {
+                                                self.mesh_pick.1 = k;
+                                            }
+                                        }
+                                    }
+                                    if tex.is_some() && ui.small_button(type_("PHOTO", 11.5)).clicked() {
+                                        self.photo = true;
+                                    }
+                                });
+                                ui.add_space(6.0);
+                            } else if let Some(t) = &tex {
                                 // a photo taped to the sheet: a white border, a slight shadow
                                 let w = detail_w - 24.0;
                                 let h = (w * t.size()[1] as f32 / t.size()[0].max(1) as f32).min(240.0);
@@ -934,6 +1034,9 @@ impl App {
                                 p.add(egui::epaint::Shadow { offset: Vec2::new(2.0, 3.0), blur: 6.0, spread: 0.0, color: Color32::from_black_alpha(70) }.as_shape(r, Rounding::same(1.0)));
                                 p.rect_filled(r, Rounding::same(1.0), Color32::from_rgb(0xfb, 0xf8, 0xf0));
                                 p.image(t.id(), r.shrink(6.0), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                                if !meshes.is_empty() && !unreadable && ui.small_button(type_("3D VIEW", 11.5)).clicked() {
+                                    self.photo = false;
+                                }
                                 ui.add_space(8.0);
                             }
                             ui.add(egui::Label::new(bold(m.card.name.to_uppercase(), 22.0).color(INK)).wrap());
@@ -993,6 +1096,13 @@ impl App {
                                     if trouble {
                                         chip(ui, "PROBLEM", RED);
                                     }
+                                    if let Some(x) = &m.locked {
+                                        // a locked mod (official pack); a public build cannot read it
+                                        match x {
+                                            None => chip(ui, "LOCKED", MUTED),
+                                            Some(why) => { chip(ui, "LOCKED: NEEDS THE OFFICIAL LAUNCHER", RED); ui.label("").on_hover_text(why.as_str()); }
+                                        }
+                                    }
                                     if let Some(l) = &loaded {
                                         let was = l.contains(&m.id);
                                         if m.on != was {
@@ -1038,6 +1148,356 @@ impl App {
             self.picked = Some(rows[match what { 1 => i - 1, 2 => i + 1, _ => i }].0.clone());
             self.save_rows(rows);
         }
+    }
+
+    /// Asks for a model; read on a worker thread unless it is the one already shown or coming.
+    fn want_model(&mut self, key: String, f: impl FnOnce(u64) -> Res<crate::viewer::Model> + Send + 'static) {
+        if self.model_key == key {
+            return;
+        }
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        key.hash(&mut h);
+        let k64 = h.finish() | 1;
+        self.model_key = key.clone();
+        self.model = None;
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let _ = tx.send((key, f(k64)));
+        });
+        self.model_rx = Some(rx);
+        if !self.view_fixed {
+            self.orbit = Default::default();
+        }
+    }
+    fn poll_model(&mut self) {
+        if let Some(rx) = &self.model_rx {
+            if let Ok((k, r)) = rx.try_recv() {
+                if k == self.model_key {
+                    self.model = Some(r.map(Arc::new));
+                }
+                self.model_rx = None;
+            }
+        }
+    }
+    /// The 3D view as a photo taped to the sheet: a white border, a slight shadow, the model turning on graph paper.
+    fn view_box(&mut self, ui: &mut egui::Ui, size: Vec2) {
+        self.poll_model();
+        let (outer, _) = ui.allocate_exact_size(size + Vec2::splat(12.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.add(egui::epaint::Shadow { offset: Vec2::new(2.0, 3.0), blur: 6.0, spread: 0.0, color: Color32::from_black_alpha(70) }.as_shape(outer, Rounding::same(1.0)));
+        p.rect_filled(outer, Rounding::same(1.0), Color32::from_rgb(0xfb, 0xf8, 0xf0));
+        let inner = outer.shrink(6.0);
+        let paper = Color32::from_rgb(0xf3, 0xec, 0xda);
+        let grid = Color32::from_rgba_unmultiplied(0x55, 0x70, 0x80, 22);
+        match &self.model {
+            Some(Ok(m)) => {
+                let m = m.clone();
+                let mut orbit = self.orbit;
+                let spin = ui.allocate_ui_at_rect(inner, |ui| crate::viewer::show(ui, &self.renderer, &m, &mut orbit, inner.size(), INK, paper, grid)).inner;
+                self.orbit = orbit;
+                if spin {
+                    ui.ctx().request_repaint();
+                }
+                let tris = if m.tris >= 1000 { format!("{}k", m.tris / 1000) } else { m.tris.to_string() };
+                ui.painter().text(inner.left_bottom() + Vec2::new(8.0, -6.0), egui::Align2::LEFT_BOTTOM,
+                    format!("{:.1} x {:.1} x {:.1} m   {tris} triangles", m.size[0], m.size[1], m.size[2]), egui::FontId::new(11.0, egui::FontFamily::Monospace), MUTED);
+                ui.painter().text(inner.right_top() + Vec2::new(-8.0, 6.0), egui::Align2::RIGHT_TOP, "DRAG TO TURN  /  WHEEL TO ZOOM", egui::FontId::new(10.5, egui::FontFamily::Monospace), MUTED);
+            }
+            Some(Err(x)) => {
+                ui.painter().rect_filled(inner, Rounding::same(1.0), paper);
+                ui.painter().text(inner.center(), egui::Align2::CENTER_CENTER, format!("No model to show: {x}"), egui::FontId::new(12.0, egui::FontFamily::Monospace), MUTED);
+            }
+            None => {
+                ui.painter().rect_filled(inner, Rounding::same(1.0), paper);
+                ui.painter().text(inner.center(), egui::Align2::CENTER_CENTER, "Reading the model ...", egui::FontId::new(13.0, egui::FontFamily::Monospace), MUTED);
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        }
+    }
+
+    fn load_maps(&mut self) {
+        let Some(game) = self.game.clone() else { return };
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let on = crate::spawns::on_mods(&game);
+            let sites = crate::spawns::sites(&game, &on);
+            let machines = crate::spawns::machines(&game, &on);
+            let spawns = crate::spawns::read_spawns(&game);
+            let _ = tx.send(MapsData { on, machines, sites, spawns });
+        });
+        self.maps_rx = Some(rx);
+    }
+
+    /// Put machines on any map (2026-12-06): pick a machine (seen live in 3D) and a map, add it; the list of what was
+    /// added, each with a remove button. Everything goes into the launcher's own mod, mods\my_spawns.
+    fn maps_page(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.clone() else { return };
+        if let Some(rx) = &self.maps_rx {
+            if let Ok(d) = rx.try_recv() {
+                self.maps = Some(d);
+                self.maps_rx = None;
+            }
+        }
+        if self.maps.is_none() && self.maps_rx.is_none() {
+            self.load_maps();
+        }
+        let sheet_h = ui.available_height() - 4.0;
+        let Some(d) = &self.maps else {
+            sheet(ui, CARD, false, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(bold("MACHINES ON MAPS", 26.0).color(INK));
+                ui.label(type_("Reading the machines and the maps ...", 14.0).color(MUTED));
+            });
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
+            return;
+        };
+        let machines = d.machines.clone();
+        let sites = d.sites.clone();
+        let spawns = d.spawns.clone();
+        let on = d.on.clone();
+        if self.map_machine.as_ref().map_or(true, |k| !machines.iter().any(|m| &m.key() == k)) {
+            self.map_machine = machines.iter().find(|m| !m.from.is_empty()).or(machines.first()).map(|m| m.key());
+        }
+        if self.map_site.as_ref().map_or(true, |k| !sites.iter().any(|s| &s.id == k)) {
+            self.map_site = sites.first().map(|s| s.id.clone());
+        }
+        let picked = self.map_machine.as_ref().and_then(|k| machines.iter().find(|m| &m.key() == k)).cloned();
+        let site_id = self.map_site.clone().unwrap_or_default();
+        if self.map_spot_for != site_id && !site_id.is_empty() {
+            let text = crate::spawns::site_text(&game, &on, &site_id).map(|x| x.0).unwrap_or_default();
+            let (x, z, yaw) = crate::spawns::start_spot(&text);
+            let n = spawns.iter().filter(|s| s.site == site_id).count() as f64;
+            // beside the start, a little apart from each other
+            self.map_spot = (x + 10.0 + 9.0 * n, z + 8.0, yaw);
+            self.map_spot_for = site_id.clone();
+        }
+        let mut add: Option<crate::spawns::Spawn> = None;
+        let mut remove: Option<usize> = None;
+        let needle = self.map_search.to_lowercase();
+        sheet(ui, CARD, false, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_height(sheet_h - 40.0);
+            ui.horizontal(|ui| {
+                ui.label(bold("MACHINES ON MAPS", 26.0).color(INK));
+                ui.label(type_(format!("{} machines, {} maps", machines.len(), sites.len()), 14.0).color(MUTED));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("OPEN FOLDER").clicked() {
+                        let p = game.join("mods").join(crate::spawns::SPAWN_MOD);
+                        open_in_explorer(if p.is_dir() { &p } else { &game });
+                    }
+                    ui.add(egui::TextEdit::singleline(&mut self.map_search).hint_text("search machines").desired_width(170.0));
+                });
+            });
+            let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
+            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
+            ui.label(type_("Pick a machine and a map, then ADD TO MAP. It goes into the launcher's own mod (mods\\my_spawns), loaded last; no other mod's files are touched.", 12.5).color(MUTED));
+            ui.add_space(4.0);
+            let h = ui.available_height();
+            ui.horizontal_top(|ui| {
+                // the machines, as the site register
+                ui.allocate_ui_with_layout(Vec2::new(300.0, h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                    egui::ScrollArea::vertical().id_source("map_machines").auto_shrink([false, false]).show(ui, |ui| {
+                        let mut last_class = String::new();
+                        for m in &machines {
+                            if !needle.is_empty() && !m.name.to_lowercase().contains(&needle) && !m.kind.contains(&needle) && !m.class.contains(&needle) {
+                                continue;
+                            }
+                            if m.class != last_class {
+                                last_class = m.class.clone();
+                                ui.add_space(6.0);
+                                ui.label(type_(last_class.replace('_', " ").to_uppercase(), 12.0).color(AMBER));
+                            }
+                            let on_it = Some(m.key()) == self.map_machine;
+                            let fr = egui::Frame::none().fill(if on_it { TICKET } else { Color32::TRANSPARENT }).inner_margin(egui::Margin::symmetric(6.0, 2.0));
+                            let resp = fr.show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(bold(m.name.to_uppercase(), 14.0).color(INK));
+                            }).response.interact(egui::Sense::click());
+                            let y = resp.rect.bottom();
+                            ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
+                            if resp.clicked() {
+                                self.map_machine = Some(m.key());
+                            }
+                            if resp.hovered() && !on_it {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
+                        }
+                    });
+                });
+                let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, h), egui::Sense::hover());
+                ui.painter().line_segment([r.center_top(), r.center_bottom()], Stroke::new(1.0, LINE));
+                ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                    egui::ScrollArea::vertical().id_source("map_right").auto_shrink([false, false]).show(ui, |ui| {
+                        let w = ui.available_width().min(560.0);
+                        if let Some(m) = &picked {
+                            let key = format!("machine:{}", m.key());
+                            let (g2, on2, m2) = (game.clone(), on.clone(), m.clone());
+                            self.want_model(key, move |k| {
+                                let b = crate::spawns::machine_mesh(&g2, &on2, &m2).ok_or_else(|| format!("{} is not in the mods or the game", m2.mesh))?;
+                                crate::viewer::parse(&b, paint_of(m2.paint), k)
+                            });
+                            self.view_box(ui, Vec2::new(w - 12.0, 190.0));
+                            ui.add_space(4.0);
+                            ui.label(bold(m.name.to_uppercase(), 20.0).color(INK));
+                            let from = if m.from.is_empty() { "the game".to_string() } else { format!("mod {}", m.from) };
+                            ui.label(type_(format!("{}{}  from {from}", m.class.replace('_', " "), if m.kind.is_empty() { String::new() } else { format!(" \"{}\"", m.kind) }), 12.5).color(MUTED));
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.label(bold("MAP", 15.0).color(INK));
+                                let cur = sites.iter().find(|s| s.id == site_id).map(|s| s.name.clone()).unwrap_or_default();
+                                egui::ComboBox::from_id_source("map_site").selected_text(cur).width(250.0).show_ui(ui, |ui| {
+                                    for s in &sites {
+                                        let from = if s.from.is_empty() { "the game".to_string() } else { s.from.clone() };
+                                        if ui.selectable_label(s.id == site_id, format!("{}   ({from})", s.name)).clicked() {
+                                            self.map_site = Some(s.id.clone());
+                                        }
+                                    }
+                                });
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label(type_("X", 13.0).color(MUTED));
+                                ui.add(egui::DragValue::new(&mut self.map_spot.0).speed(0.5).fixed_decimals(1));
+                                ui.label(type_("Z", 13.0).color(MUTED));
+                                ui.add(egui::DragValue::new(&mut self.map_spot.1).speed(0.5).fixed_decimals(1));
+                                ui.label(type_("FACING", 13.0).color(MUTED));
+                                ui.add(egui::DragValue::new(&mut self.map_spot.2).speed(1.0).range(-360.0..=360.0).suffix(" deg"));
+                            });
+                            ui.label(type_("Metres on the map; it starts beside where you start. Move it if it lands in a tree.", 11.5).color(MUTED));
+                            ui.add_space(6.0);
+                            if big_button(ui, "ADD TO MAP", INK, CARD, !site_id.is_empty()) {
+                                add = Some(crate::spawns::Spawn { site: site_id.clone(), class: m.class.clone(), kind: m.kind.clone(), file: m.file.clone(),
+                                    x: self.map_spot.0, z: self.map_spot.1, yaw_deg: self.map_spot.2, name: m.name.clone(), extra: m.extra.clone() });
+                            }
+                        }
+                        ui.add_space(14.0);
+                        step_head(ui, "", "Added to maps", false);
+                        if spawns.is_empty() {
+                            ui.label(type_("Nothing yet. Every map is as its own mod made it.", 13.0).color(MUTED));
+                        }
+                        let mut by_site: Vec<&str> = spawns.iter().map(|s| s.site.as_str()).collect();
+                        by_site.dedup();
+                        for (i, s) in spawns.iter().enumerate() {
+                            let site_name = sites.iter().find(|x| x.id == s.site).map(|x| x.name.clone()).unwrap_or_else(|| s.site.clone());
+                            ui.horizontal(|ui| {
+                                ui.label(bold(s.name.to_uppercase(), 14.0).color(INK));
+                                ui.label(type_(format!("on {site_name} at {:.0}, {:.0}", s.x, s.z), 12.5).color(MUTED));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.button(RichText::new("REMOVE").color(RED)).clicked() {
+                                        remove = Some(i);
+                                    }
+                                });
+                            });
+                            let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover());
+                            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0, LINE));
+                        }
+                        if !spawns.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(type_("A save made on a map before a machine was added may not show it: start that map again if it is missing (?).", 11.5).color(MUTED));
+                        }
+                    });
+                });
+            });
+        });
+        if add.is_some() || remove.is_some() {
+            let mut list = spawns.clone();
+            if let Some(s) = add {
+                list.push(s);
+            }
+            if let Some(i) = remove {
+                list.remove(i);
+            }
+            let r = crate::spawns::save_spawns(&game, &list, &machines);
+            if r.is_ok() {
+                self.map_spot_for.clear();
+                self.maps = None;
+                self.load_maps();
+            }
+            self.say(r);
+            self.reload_mods();
+        }
+    }
+
+    /// One sheet per kind of machine, keyboard and controller side by side (controls.rs).
+    fn controls_page(&mut self, ui: &mut egui::Ui) {
+        let sheets = crate::controls::SHEETS;
+        let sheet_h = ui.available_height() - 4.0;
+        sheet(ui, CARD, false, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_height(sheet_h - 40.0);
+            ui.horizontal(|ui| {
+                ui.label(bold("CONTROLS", 26.0).color(INK));
+                ui.label(type_("keyboard and controller, with the mods' own keys", 14.0).color(MUTED));
+            });
+            let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
+            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                for (i, s) in sheets.iter().enumerate() {
+                    let on = i == self.sheet;
+                    let b = egui::Button::new(bold(s.title.to_uppercase(), 13.5).color(if on { INK } else { MUTED })).fill(if on { TICKET } else { CARD_HI })
+                        .stroke(Stroke::new(if on { 1.6 } else { 1.0 }, if on { INK } else { LINE })).rounding(Rounding::same(2.0));
+                    if ui.add(b).clicked() {
+                        self.sheet = i;
+                    }
+                }
+            });
+            ui.add_space(8.0);
+            let sh = &sheets[self.sheet.min(sheets.len() - 1)];
+            egui::ScrollArea::vertical().id_source("controls").auto_shrink([false, false]).show(ui, |ui| {
+                paper(ui, TICKET, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(bold(sh.title.to_uppercase(), 24.0).color(INK));
+                    ui.label(type_(sh.covers, 12.5).color(MUTED));
+                    ui.add_space(8.0);
+                    let w = ui.available_width();
+                    let (cw, ck) = (w * 0.42, w * 0.27);
+                    let cap = |ui: &mut egui::Ui, t: &str, width: f32| {
+                        ui.allocate_ui_with_layout(Vec2::new(width, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.set_width(width);
+                            if t == "-" {
+                                ui.label(type_("-", 13.0).color(MUTED));
+                            } else {
+                                egui::Frame::none().fill(CARD).stroke(Stroke::new(1.0, INK)).rounding(Rounding::same(3.0)).inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                                    .show(ui, |ui| { ui.add(egui::Label::new(type_(t, 13.0).color(INK)).wrap()); });
+                            }
+                        });
+                    };
+                    ui.horizontal(|ui| {
+                        for (t, cwid) in [("WHAT IT DOES", cw), ("KEYBOARD", ck), ("CONTROLLER", 120.0)] {
+                            ui.allocate_ui_with_layout(Vec2::new(cwid, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.set_width(cwid);
+                                ui.label(type_(t, 12.0).color(AMBER));
+                            });
+                        }
+                    });
+                    for (what, key, pad) in sh.rows {
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(w, 1.0), egui::Sense::hover());
+                        ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0, LINE));
+                        ui.horizontal(|ui| {
+                            ui.allocate_ui_with_layout(Vec2::new(cw, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.set_width(cw);
+                                ui.add(egui::Label::new(RichText::new(*what).size(14.0).color(INK)).wrap());
+                            });
+                            cap(ui, key, ck);
+                            cap(ui, pad, (w - cw - ck - 16.0).max(80.0));
+                        });
+                    }
+                    if !sh.notes.is_empty() {
+                        ui.add_space(10.0);
+                        for n in sh.notes {
+                            ui.horizontal_top(|ui| {
+                                ui.label(bold("NOTE", 12.5).color(RED));
+                                ui.add(egui::Label::new(RichText::new(*n).size(13.0).color(CREAM)).wrap());
+                            });
+                            ui.add_space(4.0);
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                ui.label(type_("Controller: the operator layout (the launcher's pad set-up). The same sheets are on GitHub as docs/CONTROLS.md.", 11.5).color(MUTED));
+            });
+        });
     }
 
     fn packs(&mut self, ui: &mut egui::Ui) {
@@ -1186,6 +1646,13 @@ impl App {
                                  chosen.len(), mb(chosen.iter().map(|m| m.bytes).sum()), third));
                 let ids: Vec<String> = chosen.iter().map(|m| m.id.clone()).collect();
                 let plan = export_plan(&mods, &ids, self.with_game_files);
+                ui.label(RichText::new(if crate::core::export_locks() {
+                    "This official launcher writes a locked pack: each mod's files are encrypted and only open in the official launcher."
+                } else if chosen.iter().any(|m| m.locked.is_some()) {
+                    "Locked mods (from an official pack) can only go into a locked pack, which only the official launcher makes."
+                } else {
+                    "This launcher writes a plain pack (it has no key for locked packs)."
+                }).size(11.5).color(MUTED));
                 if let Err(x) = &plan {
                     ui.label(RichText::new(x).color(RED));
                 }
@@ -1517,6 +1984,8 @@ impl eframe::App for App {
             Page::Start => self.start(ui),
             Page::Home => self.home(ui),
             Page::Library => self.library(ui),
+            Page::Maps => self.maps_page(ui),
+            Page::Controls => self.controls_page(ui),
             Page::Packs => self.packs(ui),
             Page::Problems => self.problems_page(ui),
             Page::Servers => self.servers_page(ui),
@@ -1529,7 +1998,8 @@ impl eframe::App for App {
         // a picture of the window, for the README: once the data is in and a few frames have been drawn
         if let Some(out) = self.shot.clone() {
             ctx.request_repaint();
-            if self.data.is_some() || self.game.is_none() {
+            let waiting = self.model_rx.is_some() || self.maps_rx.is_some() || (self.page == Page::Maps && self.maps.is_none() && self.game.is_some());
+            if (self.data.is_some() || self.game.is_none()) && !waiting {
                 self.frames += 1;
             }
             if self.frames == 12 && !self.shot_asked {

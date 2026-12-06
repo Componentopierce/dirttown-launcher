@@ -14,9 +14,13 @@
 //!       remove-mod ID
 //!       inspect FILE                what a pack holds
 //!       import FILE [--only a,b] [--allow-plugins]
-//!       export FILE [--mods a,b] [--name N] [--author A] [--with-game-files]   default: every mod that is ON
+//!       export FILE [--mods a,b] [--name N] [--author A] [--with-game-files] [--plain]   default: every mod that is ON; an official build locks the pack unless --plain
 //!       play
-//!       gui [--page home|library|packs|problems|settings] [--pick ID] [--pack FILE] [--shot OUT.png]   the window, for pictures
+//!       gui [--page home|library|maps|controls|packs|problems|settings] [--pick ID] [--pack FILE] [--shot OUT.png]
+//!           [--view YAW,PITCH,ZOOM]  the window, for pictures; --view holds the 3D view still at that angle (degrees)
+//!       controls-md                 the Controls page as Markdown (docs/CONTROLS.md)
+//!       maps                        the machines and maps the Maps page offers, and what mods\my_spawns adds
+//!       map-add SITE CLASS/KIND [X Z YAW]   add a machine to a map (mods\my_spawns); map-remove N takes the Nth away
 //! --game DIR works for every command and either game (a Steam folder or a test copy): which game the folder holds
 //! is worked out from its exe. Without --game the game is the one in the launcher's settings, else the one Steam
 //! has: the full game when both are installed.
@@ -25,9 +29,13 @@
 //! Network: only `servers` and `join` (servers.rs). 2026-11-25; two games 2026-12-04.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod controls;
 mod core;
 mod gui;
+mod locked;
 mod servers;
+mod spawns;
+mod viewer;
 
 use core::*;
 use std::collections::BTreeMap;
@@ -82,7 +90,7 @@ fn games_cmd() -> Res<()> {
 }
 
 fn cli(args: &[String]) -> Res<()> {
-    let flags_with_value = ["--game", "--as", "--name", "--description", "--author", "--only", "--mods", "--page", "--pick", "--pack", "--shot"];
+    let flags_with_value = ["--game", "--as", "--name", "--description", "--author", "--only", "--mods", "--page", "--pick", "--pack", "--shot", "--view"];
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let has = |name: &str| args.iter().any(|a| a == name);
     let mut pos: Vec<String> = Vec::new();
@@ -110,6 +118,28 @@ fn cli(args: &[String]) -> Res<()> {
     }
     if cmd == "games" {
         return games_cmd();
+    }
+    if cmd == "mesh-check" {
+        // the 3D view's reader on mesh files: size, and parts far outside the middle of the model
+        for f in &pos {
+            let b = std::fs::read(f).map_err(|x| format!("{f}: {x}"))?;
+            match viewer::parse(&b, Default::default(), 1) {
+                Ok(m) => {
+                    println!("{f}: {:.1} x {:.1} x {:.1} m, {} parts", m.size[0], m.size[1], m.size[2], m.parts.len());
+                    if has("--parts") {
+                        for (n, lo, hi) in &m.parts {
+                            println!("  {n:32} {:6.1} {:6.1} {:6.1}  {:6.1} {:6.1} {:6.1}", lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
+                        }
+                    }
+                }
+                Err(x) => println!("{f}: {x}"),
+            }
+        }
+        return Ok(());
+    }
+    if cmd == "controls-md" {
+        print!("{}", controls::markdown());
+        return Ok(());
     }
     if cmd == "servers" {
         // dtserver servers: the addresses given, plus those that answer on this network
@@ -172,10 +202,43 @@ fn cli(args: &[String]) -> Res<()> {
                 return Err(x);
             }
         }
+        "maps" => {
+            let on = spawns::on_mods(&game);
+            for s in spawns::sites(&game, &on) {
+                println!("map {:24} {:28} {}", s.id, s.name, if s.from.is_empty() { "the game" } else { &s.from });
+            }
+            for m in spawns::machines(&game, &on) {
+                println!("machine {:36} {:40} {} {}", m.key(), m.name, if m.from.is_empty() { "the game" } else { &m.from }, m.file);
+            }
+            for (i, s) in spawns::read_spawns(&game).iter().enumerate() {
+                println!("added {i}: {}/{} on {} at {} {} {}", s.class, s.kind, s.site, s.x, s.z, s.yaw_deg);
+            }
+        }
+        "map-add" | "map-remove" => {
+            let on = spawns::on_mods(&game);
+            let machines = spawns::machines(&game, &on);
+            let mut list = spawns::read_spawns(&game);
+            if cmd == "map-add" {
+                let site = pos.first().ok_or("map-add SITE CLASS/KIND [X Z YAW]")?.clone();
+                let key = pos.get(1).ok_or("map-add SITE CLASS/KIND [X Z YAW]")?;
+                let m = machines.iter().find(|m| &m.key() == key || (m.kind.is_empty() && &m.class == key)).ok_or_else(|| format!("{key}: no such machine (see `maps`)"))?;
+                let (sx, sz, syaw) = spawns::start_spot(&spawns::site_text(&game, &on, &site)?.0);
+                let n = |i: usize, d: f64| pos.get(i).and_then(|x| x.parse::<f64>().ok()).unwrap_or(d);
+                list.push(spawns::Spawn { site, class: m.class.clone(), kind: m.kind.clone(), file: m.file.clone(), x: n(2, sx + 10.0), z: n(3, sz + 8.0), yaw_deg: n(4, syaw), name: m.name.clone(), extra: m.extra.clone() });
+            } else {
+                let i: usize = pos.first().and_then(|x| x.parse().ok()).ok_or("map-remove N")?;
+                if i >= list.len() {
+                    return Err(format!("there are {} added machines", list.len()));
+                }
+                list.remove(i);
+            }
+            println!("{}", spawns::save_spawns(&game, &list, &machines)?);
+        }
         "list" => {
             for m in list_mods(&game) {
-                println!("{:3} {:24} {:8} {:>5} files {:>8}  {}{}{}", if m.on { "ON" } else { "off" }, m.id, m.card.version, m.files, mb(m.bytes), m.card.name,
-                         if m.third_party() { "  [3rd party]" } else { "" }, if m.game_files { "  [game files]" } else { "" });
+                println!("{:3} {:24} {:8} {:>5} files {:>8}  {}{}{}{}", if m.on { "ON" } else { "off" }, m.id, m.card.version, m.files, mb(m.bytes), m.card.name,
+                         if m.third_party() { "  [3rd party]" } else { "" }, if m.game_files { "  [game files]" } else { "" },
+                         match &m.locked { None => String::new(), Some(None) => "  [locked]".into(), Some(Some(x)) => format!("  [locked, NOT readable: {x}]") });
             }
         }
         "enable" | "disable" => {
@@ -221,8 +284,10 @@ fn cli(args: &[String]) -> Res<()> {
                 None => list_mods(&game).into_iter().filter(|m| m.on).map(|m| m.id).collect(),
             };
             let name = opt("--name").unwrap_or_else(|| out.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+            crate::core::EXPORT_PLAIN.store(has("--plain"), std::sync::atomic::Ordering::Relaxed);
+            let locks = crate::core::export_locks();
             let rep = export_pack(&game, &ids, has("--with-game-files"), &out, &name, &opt("--author").unwrap_or_default(), &pr)?;
-            println!("pack written: {} ({}), {} mods, {} files, {} unpacked", out.display(), mb(rep.pack_bytes), rep.mods.len(), rep.files, mb(rep.bytes));
+            println!("{} pack written: {} ({}), {} mods, {} files, {} unpacked", if locks { "locked (format 2)" } else { "plain (format 1)" }, out.display(), mb(rep.pack_bytes), rep.mods.len(), rep.files, mb(rep.bytes));
             println!("third party work in it ({}): {}", rep.third_party.len(), if rep.third_party.is_empty() { "none".to_string() } else { rep.third_party.join(", ") });
             println!("left out, built from another game's own files: {}", if rep.left_out.is_empty() { "none".to_string() } else { rep.left_out.join(", ") });
         }
@@ -268,6 +333,7 @@ fn main() {
             pick: opt("--pick"),
             pack: if dropped { Some(PathBuf::from(&args[0])) } else { opt("--pack").map(PathBuf::from) },
             shot: opt("--shot").map(PathBuf::from),
+            view: opt("--view").map(|v| v.split(',').filter_map(|x| x.trim().parse::<f32>().ok()).collect()),
         };
         if let Err(x) = gui::run(o) {
             eprintln!("{x}");

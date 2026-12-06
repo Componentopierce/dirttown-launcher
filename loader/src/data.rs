@@ -71,8 +71,10 @@ pub fn pack_file(pack: &Path, name: &str) -> Option<Vec<u8>> {
 #[allow(dead_code)]
 pub fn game_file(name: &str) -> Option<Vec<u8>> {
     let st = crate::STATE.get()?;
-    if let Some(p) = st.files.get(name) {
-        return std::fs::read(p).ok();
+    if st.files.contains_key(name) {
+        if let Some(b) = st.bytes(name) {
+            return Some(b);
+        }
     }
     pack_file(&st.game.join("data.pack"), name)
 }

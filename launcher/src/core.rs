@@ -80,6 +80,20 @@ pub const EXE: &str = "dirttown.exe";
 pub const PACK: &str = "data.pack";
 pub const DLL: &str = "version.dll";
 pub const PACK_FORMAT: u32 = 1;
+/// A locked pack (2026-12-06): each mod's game files are in one encrypted container, mods/<id>/mod.dtenc (the
+/// dtcrypt crate); mod.toml, preview.png and plug-in DLLs stay plain. Made and read only by an official build, which
+/// carries the pack master key.
+pub const PACK_FORMAT_LOCKED: u32 = 2;
+/// The About lines (side bar; `--help` on the command line).
+pub const ABOUT_SHORT: &str = "Code: MIT licence. Mods: all rights reserved, no re-upload to the Workshop or elsewhere.";
+pub const ABOUT_LICENCE: &str = "The launcher and sideloader source code is open source under the MIT licence (LICENSE in the GitHub repository). The mod packs and everything in them (maps, models, textures, shaders, sounds, plug-ins) are all rights reserved: play them through the launcher, but do not extract, copy or re-upload them to the Steam Workshop or anywhere else. Some mods are converted from other people's work; the Library shows each one's source.";
+pub const ABOUT_BUILD: &str = if dtcrypt::HAVE_KEY { "official build: opens locked packs" } else { "public source build: plain mods only, locked packs need the official launcher" };
+/// Set: export writes a plain (format 1) pack even when this build could lock it. Default: an official build locks.
+pub static EXPORT_PLAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Whether an export now makes a locked pack.
+pub fn export_locks() -> bool {
+    crate::locked::have_key() && !EXPORT_PLAIN.load(Ordering::Relaxed)
+}
 pub const PACK_EXT: &str = "dtpack";
 
 /// The sideloader this launcher installs, carried inside the exe. build.rs picks the file: DT_SIDELOADER_DLL if set,
@@ -637,6 +651,8 @@ pub struct ModEntry {
     pub from_pack: bool,
     /// third party mods whose machine files this one carries its own copy of (a site does that)
     pub carries_third: Vec<String>,
+    /// from a locked pack: its game files are in mod.dtenc. Some(error) when this launcher cannot read it.
+    pub locked: Option<Option<String>>,
 }
 impl ModEntry {
     pub fn third_party(&self) -> bool {
@@ -658,7 +674,7 @@ pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-fn pretty(id: &str) -> String {
+pub fn pretty(id: &str) -> String {
     id.split('_').filter(|w| !w.is_empty()).map(|w| {
         let mut c = w.chars();
         c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
@@ -742,10 +758,26 @@ pub fn list_mods_in(mods: &Path) -> Vec<ModEntry> {
         let card = read_card(&dir, &id);
         let mut files = Vec::new();
         walk(&dir, "", &mut files);
-        let bytes = files.iter().filter_map(|(_, p)| fs::metadata(p).ok()).map(|m| m.len()).sum();
+        let mut bytes: u64 = files.iter().filter_map(|(_, p)| fs::metadata(p).ok()).map(|m| m.len()).sum();
+        let mut n_files = files.len();
+        let mut locked = None;
+        if let Some(s) = crate::locked::summary(&dir) {
+            // a locked mod: count what is in its container, not the container file
+            let cf = fs::metadata(dir.join(crate::locked::FILE_NAME)).map(|m| m.len()).unwrap_or(0);
+            n_files -= 1;
+            bytes -= cf;
+            match s {
+                Ok((n, b)) => {
+                    n_files += n;
+                    bytes += b;
+                    locked = Some(None);
+                }
+                Err(x) => locked = Some(Some(x)),
+            }
+        }
         let game_files = from_game_files(&card);
         let from_pack = mods.join(".installed").join(format!("{id}.toml")).is_file();
-        ModEntry { id, on, card, files: files.len(), bytes, game_files, from_pack, carries_third: Vec::new() }
+        ModEntry { id, on, card, files: n_files, bytes, game_files, from_pack, carries_third: Vec::new(), locked }
     }).collect();
     // a site that carries its own copy of a game-file mod's machine is game-file work too
     let gf: BTreeSet<String> = out.iter().filter(|m| m.game_files).map(|m| m.id.clone()).collect();
@@ -843,6 +875,7 @@ pub fn remove_mod(game: &Path, id: &str) -> Res<()> {
     need_closed(game)?;
     let dir = game.join("mods").join(id);
     if dir.is_dir() {
+        crate::locked::forget_all();
         fs::remove_dir_all(&dir).map_err(e("removing the mod's folder"))?;
     }
     fs::remove_file(game.join("mods").join(".installed").join(format!("{id}.toml"))).ok();
@@ -932,6 +965,9 @@ pub struct PackManifest {
     pub made_with: String,
     #[serde(default)]
     pub sideloader_min: String,
+    /// a locked pack's salt (hex): with the master key it gives the pack key
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub salt: String,
     pub game: PackGame,
     /// the mods in load order (later wins)
     pub order: Vec<String>,
@@ -974,6 +1010,9 @@ pub struct PackMod {
     pub depends: Vec<String>,
     #[serde(default)]
     pub bytes: u64,
+    /// in a locked pack: how many game files its mod.dtenc holds (they are listed nowhere in the clear)
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub locked_files: usize,
     #[serde(default, rename = "file")]
     pub files: Vec<PackFile>,
 }
@@ -982,6 +1021,10 @@ pub struct PackFile {
     pub path: String,
     pub size: u64,
     pub sha256: String,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 fn safe_rel(p: &str) -> bool {
@@ -998,8 +1041,11 @@ pub fn read_pack(path: &Path) -> Res<PackManifest> {
     let mut text = String::new();
     z.by_name("pack.toml").map_err(|_| "this file has no pack.toml: not a Dirt Town share pack".to_string())?.read_to_string(&mut text).map_err(e("pack.toml"))?;
     let m: PackManifest = toml::from_str(&text).map_err(e("pack.toml"))?;
-    if m.format != PACK_FORMAT {
-        return Err(format!("this launcher reads pack format {PACK_FORMAT}; the pack is format {} (made with a newer launcher?)", m.format));
+    if m.format == PACK_FORMAT_LOCKED && !crate::locked::have_key() {
+        return Err(format!("\"{}\" is a locked pack: {}. Nothing was changed.", m.name, crate::locked::NEED_OFFICIAL));
+    }
+    if m.format != PACK_FORMAT && m.format != PACK_FORMAT_LOCKED {
+        return Err(format!("this launcher reads pack formats {PACK_FORMAT} and {PACK_FORMAT_LOCKED}; the pack is format {} (made with a newer launcher?)", m.format));
     }
     for md in &m.mods {
         if !valid_id(&md.id) {
@@ -1109,6 +1155,15 @@ pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[St
             if !dir.join("mod.toml").is_file() {
                 return Err(format!("the pack's mod {} has no mod.toml. Nothing was installed.", md.id));
             }
+            // a locked mod: its container must open with this launcher's key and every file in it must decrypt
+            // (in memory, then dropped: nothing decrypted is written)
+            let cf = dir.join(crate::locked::FILE_NAME);
+            // (a mod of a locked pack with nothing but its card, picture and plug-ins has no container)
+            if cf.is_file() {
+                pr.say(&format!("checking {} (locked)", md.id));
+                let k = crate::locked::Container::open(&cf).map_err(|x| format!("{}: {x}. Nothing was installed.", md.id))?;
+                k.verify().map_err(|x| format!("{}: {x}. Nothing was installed.", md.id))?;
+            }
         }
         Ok(())
     })();
@@ -1118,6 +1173,7 @@ pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[St
     }
     // all whole: move into place, write the file lists, extend the load order
     pr.say("moving the mods into place");
+    crate::locked::forget_all();
     fs::create_dir_all(mods.join(".installed")).map_err(e("making mods\\.installed"))?;
     let before: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
     for md in &chosen {
@@ -1200,13 +1256,28 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
     let chosen: Vec<&ModEntry> = order.iter().map(|id| all.iter().find(|m| &m.id == id).unwrap()).collect();
     pr.total.store(chosen.iter().map(|m| m.bytes).sum(), Ordering::Relaxed);
     pr.done.store(0, Ordering::Relaxed);
+    let lock = export_locks();
+    if !lock {
+        // a locked mod never leaves as loose files: it travels only inside a locked pack
+        let shut: Vec<&str> = chosen.iter().filter(|m| m.locked.is_some()).map(|m| m.id.as_str()).collect();
+        if !shut.is_empty() {
+            return Err(format!("{} {} locked (from an official pack), so {} only go into a locked pack, which only the official launcher makes. No pack was written.",
+                shut.join(", "), if shut.len() == 1 { "is" } else { "are" }, if shut.len() == 1 { "it can" } else { "they can" }));
+        }
+    }
+    if let Some(m) = chosen.iter().find(|m| matches!(m.locked, Some(Some(_)))) {
+        return Err(format!("{}: {}. No pack was written.", m.id, m.locked.clone().flatten().unwrap_or_default()));
+    }
+    let salt = crate::locked::have_key().then(dtcrypt::random_salt).unwrap_or([0; 16]);
     let tmp = out.with_extension("dtpack.part");
+    let enc_tmp = out.with_extension("dtenc.part");
     let mut rep = ExportReport { left_out, ..Default::default() };
     let result = (|| -> Res<()> {
         let mut zw = zip::ZipWriter::new(io::BufWriter::with_capacity(1 << 20, File::create(&tmp).map_err(e(&tmp.display().to_string()))?));
         let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
         let mut man = PackManifest {
-            format: PACK_FORMAT,
+            format: if lock { PACK_FORMAT_LOCKED } else { PACK_FORMAT },
+            salt: if lock { dtcrypt::salt_hex(&salt) } else { String::new() },
             name: name.to_string(),
             author: author.to_string(),
             made_unix: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
@@ -1218,17 +1289,60 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
         };
         for m in &chosen {
             pr.say(&format!("packing {}", m.id));
-            let mut files = Vec::new();
-            walk(&game.join("mods").join(&m.id), "", &mut files);
+            let files = crate::locked::walk_all(&game.join("mods").join(&m.id));
             let mut pm = PackMod {
                 id: m.id.clone(), name: m.card.name.clone(), version: m.card.version.clone(), author: m.card.author.clone(), description: m.card.description.clone(),
                 source: m.source_note(), third_party: m.third_party(), game_files: m.game_files, code: m.card.code.clone(), plugins: m.card.plugins.clone(),
-                needs_patches: m.card.needs_patches.clone(), depends: m.card.depends.clone(), bytes: 0, files: Vec::new(),
+                needs_patches: m.card.needs_patches.clone(), depends: m.card.depends.clone(), bytes: 0, locked_files: 0, files: Vec::new(),
             };
+            for (rel, _) in &files {
+                let low = rel.to_lowercase();
+                if [EXE, PACK, "dirttown.exe.orig", "data.pack.orig"].iter().any(|g| low.ends_with(g)) {
+                    return Err(format!("{}/{rel} is a game file; a pack never carries the game", m.id));
+                }
+            }
+            // locked: everything but the card, the picture and plug-in DLLs goes into one container, written to a
+            // temporary file beside the pack (encrypted, never plain) and then stored in the zip as mods/<id>/mod.dtenc
+            let (files, inner): (Vec<(String, PathBuf)>, Vec<(String, PathBuf)>) = if lock {
+                files.into_iter().partition(|(r, _)| r == "mod.toml" || r == "preview.png" || m.card.plugins.contains(r))
+            } else {
+                (files, Vec::new())
+            };
+            if !inner.is_empty() {
+                let names: Vec<String> = inner.iter().map(|x| x.0.clone()).collect();
+                let mut ef = fs::OpenOptions::new().create(true).truncate(true).read(true).write(true).open(&enc_tmp).map_err(e(&enc_tmp.display().to_string()))?;
+                let entries = dtcrypt::write_container(&mut io::BufWriter::new(&mut ef), &salt, &names,
+                    |i| crate::locked::read(&inner[i].1).map_err(|x| format!("{}/{}: {x}", m.id, inner[i].0)),
+                    |n| { pr.done.fetch_add(n, Ordering::Relaxed); })?;
+                drop(ef);
+                pm.locked_files = entries.len();
+                pm.bytes += entries.iter().map(|x| x.size).sum::<u64>();
+                rep.files += entries.len();
+                zw.start_file(format!("mods/{}/{}", m.id, crate::locked::FILE_NAME), zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(true)).map_err(e("mod.dtenc"))?;
+                let mut f = File::open(&enc_tmp).map_err(e("mod.dtenc"))?;
+                let mut h = Sha256::new();
+                let mut buf = vec![0u8; 1 << 16];
+                let mut n = 0u64;
+                loop {
+                    let k = f.read(&mut buf).map_err(e("mod.dtenc"))?;
+                    if k == 0 {
+                        break;
+                    }
+                    h.update(&buf[..k]);
+                    zw.write_all(&buf[..k]).map_err(e("mod.dtenc"))?;
+                    n += k as u64;
+                }
+                drop(f);
+                fs::remove_file(&enc_tmp).ok();
+                pm.files.push(PackFile { path: crate::locked::FILE_NAME.to_string(), size: n, sha256: hex(&h.finalize()) });
+            }
             for (rel, p) in files {
                 let low = rel.to_lowercase();
                 if [EXE, PACK, "dirttown.exe.orig", "data.pack.orig"].iter().any(|g| low.ends_with(g)) {
                     return Err(format!("{}/{rel} is a game file; a pack never carries the game", m.id));
+                }
+                if p.parent().map_or(false, |d| d.ends_with(crate::locked::FILE_NAME) || d.ancestors().any(|a| a.ends_with(crate::locked::FILE_NAME))) {
+                    return Err(format!("{}/{rel}: a locked mod's file cannot go into a plain pack", m.id)); // never reached: checked above
                 }
                 zw.start_file(format!("mods/{}/{rel}", m.id), opts).map_err(e(&rel))?;
                 let mut f = File::open(&p).map_err(e(&rel))?;
@@ -1248,7 +1362,7 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
                 pm.bytes += n;
                 pm.files.push(PackFile { path: rel, size: n, sha256: hex(&h.finalize()) });
             }
-            rep.files += pm.files.len();
+            rep.files += pm.files.iter().filter(|f| f.path != crate::locked::FILE_NAME).count();
             rep.bytes += pm.bytes;
             if pm.third_party {
                 rep.third_party.push(m.id.clone());
@@ -1262,6 +1376,7 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
         zw.finish().map_err(e("finishing the pack"))?.flush().map_err(e("finishing the pack"))?;
         Ok(())
     })();
+    fs::remove_file(&enc_tmp).ok();
     if let Err(x) = result {
         fs::remove_file(&tmp).ok();
         return Err(x);
@@ -1361,6 +1476,34 @@ fn digp_read_at(f: &mut File, off: u64, len: usize) -> Res<Vec<u8>> {
     }
     Ok(b)
 }
+/// Every file name in the game's data.pack (2026-12-06: the "put machines on any map" page lists the game's own sites).
+pub fn game_file_names(game: &Path) -> Res<Vec<String>> {
+    let mut f = File::open(game.join(PACK)).map_err(e("data.pack"))?;
+    let mut magic = [0u8; 4];
+    f.read_exact(&mut magic).map_err(e("data.pack"))?;
+    if &magic != b"DIGP" {
+        return Err("data.pack is not a pack this launcher reads".into());
+    }
+    let h = digp_read_at(&mut f, 4, 20)?;
+    let ioff = u64::from_le_bytes(h[4..12].try_into().unwrap());
+    let isz = u64::from_le_bytes(h[12..20].try_into().unwrap());
+    if isz > 64 << 20 {
+        return Err("data.pack's index is not readable".into());
+    }
+    let ix = digp_read_at(&mut f, ioff, isz as usize)?;
+    let rd = |p: usize, n: usize| ix.get(p..p + n).ok_or_else(|| "data.pack's index is cut short".to_string());
+    let count = u32::from_le_bytes(rd(0, 4)?.try_into().unwrap());
+    let mut p = 4;
+    let mut out = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let ln = u16::from_le_bytes(rd(p, 2)?.try_into().unwrap()) as usize;
+        p += 2;
+        out.push(String::from_utf8_lossy(rd(p, ln)?).to_string());
+        p += ln + 25;
+    }
+    Ok(out)
+}
+
 /// One file of the game's data.pack, unpacked, by its name in the pack (e.g. "fonts/Roboto-Bold.ttf").
 pub fn read_game_file(game: &Path, name: &str) -> Res<Vec<u8>> {
     let mut f = File::open(game.join(PACK)).map_err(e("data.pack"))?;

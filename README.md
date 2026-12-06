@@ -75,3 +75,13 @@ The launcher also has a command line. Run `DirtTownLauncher.exe status`, `setup`
 
 Release packs (`.dtpack`) are attached to releases, not committed. Some mods in them use other people's models, so
 they're shared with friends only.
+
+## Licence, and locked packs
+
+The code here is open source under the MIT licence (see `LICENSE`). The mods are not: the packs and everything in
+them are all rights reserved. Play them through the launcher, but don't extract them or re-upload them to the Steam
+Workshop or anywhere else.
+
+Official packs are locked: each mod's files are encrypted in one `mod.dtenc` container and only the official launcher
+can open them. The key isn't in this repository. A launcher you build from this source runs the game and plain mods,
+and tells you that a locked pack needs the official launcher.

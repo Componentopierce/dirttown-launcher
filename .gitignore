@@ -15,3 +15,7 @@ packs/
 *.log
 config.toml
 !loader/.cargo/config.toml
+
+# the pack master key: never in git (see dtcrypt/build.rs)
+keys/
+*.key

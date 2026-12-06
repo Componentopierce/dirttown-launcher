@@ -1,0 +1,479 @@
+//! Put machines on any map (2026-12-06). The launcher writes one small mod of its own, `mods/my_spawns`, that adds
+//! machine rows to sites, the same way the mods do it: a site's `.toml` names its machines in tables such as
+//! `[[excavator]] x z yaw_deg kind file`, and a mod carries the site file it wants. my_spawns carries a copy of each
+//! site it adds to, taken from whichever mod (or the game's data.pack) gives that site today, with its rows added at
+//! the end, and loads last so its copy wins. It never writes another mod's files: everything it writes is under
+//! mods/my_spawns, rebuilt from its own list (`spawns.toml`) on every change.
+//!
+//! A row's `file = "machines/x.toml"` is read from the site's own folder (docs/ONLINE_PLAYERS.md, seen on the full
+//! game), so when no loaded mod has that file under the site already, my_spawns carries a copy beside its site file,
+//! with the rig it names. Meshes are found by the game anywhere in the mods, as for every mod site.
+
+use crate::core::{list_mods, pretty, read_game_file, game_file_names, save_order, Res};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const SPAWN_MOD: &str = "my_spawns";
+const MARK: &str = "Made by the Dirt Town launcher's Maps page";
+/// The machine classes a site can place (the longest first, so "medium_loader_x" is not read as "medium" + ...).
+const CLASSES: [&str; 12] = ["medium_loader", "large_loader", "snowmobile", "excavator", "compactor", "dirtbike", "bandvagn", "hooklift", "tractor", "hauler", "dozer", "truck"];
+
+#[derive(Clone, Debug)]
+pub struct Machine {
+    pub class: String,
+    /// the variant ("sk480"); empty for the game's own class
+    pub kind: String,
+    /// the row's `file`, "machines/<name>.toml"; empty for the game's own class and the tractor's built-in kinds
+    pub file: String,
+    /// the mod it comes from; empty: the game
+    pub from: String,
+    /// the config on disk, for the copy and the mesh
+    pub src: Option<PathBuf>,
+    /// keys other rows of this machine carry (an excavator's tiltrotator, a loader's attachment, a tractor's loader)
+    pub extra: toml::Table,
+    pub mesh: String,
+    pub paint: Option<([f32; 3], [f32; 3])>,
+    pub name: String,
+}
+impl Machine {
+    pub fn key(&self) -> String {
+        format!("{}/{}", self.class, self.kind)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Site {
+    pub id: String,
+    pub name: String,
+    /// the mod that gives it today; empty: the game's own
+    pub from: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Spawn {
+    pub site: String,
+    pub class: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub file: String,
+    pub x: f64,
+    pub z: f64,
+    #[serde(default)]
+    pub yaw_deg: f64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub extra: toml::Table,
+}
+#[derive(Serialize, Deserialize, Default)]
+struct SpawnFile {
+    #[serde(default)]
+    spawn: Vec<Spawn>,
+}
+
+/// The mods that load, in order, without my_spawns.
+pub fn on_mods(game: &Path) -> Vec<String> {
+    list_mods(game).into_iter().filter(|m| m.on && m.id != SPAWN_MOD).map(|m| m.id).collect()
+}
+
+/// The copy of `rel` the game would read: the last loaded mod that has it, else data.pack. Returns the bytes and the
+/// mod's id (empty for the game).
+pub fn find_file(game: &Path, on: &[String], rel: &str) -> Option<(Vec<u8>, String)> {
+    for id in on.iter().rev() {
+        let p = game.join("mods").join(id).join(rel);
+        if crate::locked::is_file(&p) {
+            return crate::locked::read(&p).ok().map(|b| (b, id.clone()));
+        }
+    }
+    read_game_file(game, rel).ok().map(|b| (b, String::new()))
+}
+fn exists_in_mods(game: &Path, on: &[String], rel: &str) -> bool {
+    on.iter().any(|id| crate::locked::is_file(&game.join("mods").join(id).join(rel)))
+}
+
+fn color3(v: Option<&toml::Value>) -> Option<[f32; 3]> {
+    let a = v?.as_array()?;
+    let f = |i: usize| a.get(i).and_then(|x| x.as_float().or_else(|| x.as_integer().map(|n| n as f64))).map(|x| x as f32);
+    Some([f(0)?, f(1)?, f(2)?])
+}
+/// A machine config's mesh file name and paint.
+fn config_look(text: &str) -> (String, Option<([f32; 3], [f32; 3])>) {
+    let Ok(t) = text.parse::<toml::Table>() else { return (String::new(), None) };
+    let mesh = t.get("mesh").and_then(|m| m.get("file")).and_then(|f| f.as_str()).unwrap_or("").to_string();
+    let body = t.get("body");
+    let paint = body.and_then(|b| color3(b.get("color"))).map(|c| (c, body.and_then(|b| color3(b.get("trim"))).unwrap_or([0.25, 0.25, 0.27])));
+    (mesh, paint)
+}
+
+fn class_of(stem: &str) -> Option<(&'static str, String)> {
+    CLASSES.iter().find_map(|c| stem.strip_prefix(c).and_then(|r| r.strip_prefix('_')).filter(|k| !k.is_empty()).map(|k| (*c, k.to_string())))
+}
+
+/// The site files the game would load: its own (data.pack) and every loaded mod's, the winning one each.
+pub fn sites(game: &Path, on: &[String]) -> Vec<Site> {
+    let mut out: BTreeMap<String, Site> = BTreeMap::new();
+    for n in game_file_names(game).unwrap_or_default() {
+        let parts: Vec<&str> = n.split('/').collect();
+        if parts.len() == 3 && parts[0] == "sites" && parts[2] == format!("{}.toml", parts[1]) {
+            out.insert(parts[1].to_string(), Site { id: parts[1].to_string(), name: String::new(), from: String::new() });
+        }
+    }
+    for id in on {
+        for (s, dp, _) in crate::locked::read_dir(&game.join("mods").join(id).join("sites")) {
+            if crate::locked::is_file(&dp.join(format!("{s}.toml"))) {
+                out.insert(s.clone(), Site { id: s, name: String::new(), from: id.clone() });
+            }
+        }
+    }
+    for s in out.values_mut() {
+        let text = site_text(game, on, &s.id).map(|x| x.0).unwrap_or_default();
+        let name = text.lines().take(40).find_map(|l| l.trim().strip_prefix("name = \"").and_then(|r| r.strip_suffix('"')).map(|x| x.to_string()));
+        s.name = name.unwrap_or_else(|| pretty(&s.id));
+    }
+    let mut v: Vec<Site> = out.into_values().collect();
+    v.sort_by(|a, b| a.from.is_empty().cmp(&b.from.is_empty()).reverse().then(a.name.cmp(&b.name)));
+    v
+}
+
+/// The text of a site's file as the game would read it without my_spawns, and where it comes from.
+pub fn site_text(game: &Path, on: &[String], site: &str) -> Res<(String, String)> {
+    let rel = format!("sites/{site}/{site}.toml");
+    let (b, from) = find_file(game, on, &rel).ok_or_else(|| format!("{site}: no mod and not the game has this site"))?;
+    Ok((String::from_utf8_lossy(&b).to_string(), from))
+}
+
+/// Where a new machine goes by default: beside the spot the player starts on.
+pub fn start_spot(text: &str) -> (f64, f64, f64) {
+    let t: toml::Table = text.parse().unwrap_or_default();
+    let a = t.get("avatar");
+    let p = a.and_then(|a| a.get("position")).and_then(|p| p.as_array()).cloned().unwrap_or_default();
+    let f = |v: Option<&toml::Value>| v.and_then(|x| x.as_float().or_else(|| x.as_integer().map(|n| n as f64)));
+    let yaw = f(a.and_then(|a| a.get("yaw"))).unwrap_or(0.0);
+    (f(p.first()).unwrap_or(64.0), f(p.get(1)).unwrap_or(64.0), yaw)
+}
+
+/// Every machine a row can name: the mods' configs (`machines/<class>_<kind>.toml`, at a mod's top or under one of
+/// its sites) and the game's own classes and built-in kinds as the sites place them.
+pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
+    let mods = game.join("mods");
+    let mut out: BTreeMap<String, Machine> = BTreeMap::new();
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    for m in list_mods(game) {
+        names.insert(m.id.clone(), m.card.name.clone());
+    }
+    let mut add_config = |id: &str, dir: &Path, top: bool, out: &mut BTreeMap<String, Machine>| {
+        let mut v: Vec<PathBuf> = crate::locked::read_dir(dir).into_iter().map(|d| d.1).collect();
+        v.sort();
+        for p in v {
+            let Some(fname) = p.file_name().map(|x| x.to_string_lossy().to_string()) else { continue };
+            let Some(stem) = fname.strip_suffix(".toml") else { continue };
+            if stem.contains('.') || stem.ends_with("_rig") {
+                continue;
+            }
+            let Some((class, kind)) = class_of(stem) else { continue };
+            let key = format!("{class}/{kind}");
+            if !top && out.contains_key(&key) {
+                continue; // a site's own copy only when no mod has it at its top
+            }
+            let (mesh, paint) = config_look(&crate::locked::read_to_string(&p).unwrap_or_default());
+            if let Some(m) = out.get_mut(&key) {
+                // a later mod's copy wins (as in the game), but the machine stays the first mod's
+                m.src = Some(p.clone());
+                if !mesh.is_empty() {
+                    m.mesh = mesh;
+                }
+                m.paint = paint.or(m.paint);
+                continue;
+            }
+            out.insert(key, Machine { class: class.to_string(), kind, file: format!("machines/{fname}"), from: id.to_string(), src: Some(p.clone()), extra: toml::Table::new(), mesh, paint, name: String::new() });
+        }
+    };
+    for id in on {
+        add_config(id, &mods.join(id).join("machines"), true, &mut out);
+    }
+    for id in on {
+        for (_, dp, _) in crate::locked::read_dir(&mods.join(id).join("sites")) {
+            add_config(id, &dp.join("machines"), false, &mut out);
+        }
+    }
+    // the rows the sites have: the game's classes, the tractor's kinds, and the keys rows carry beside kind and file
+    let mut fileless: BTreeSet<String> = BTreeSet::new();
+    let mut seen_rows: BTreeSet<String> = BTreeSet::new();
+    for s in sites(game, on) {
+        let Ok((text, _)) = site_text(game, on, &s.id) else { continue };
+        let Ok(t) = text.parse::<toml::Table>() else { continue };
+        for c in CLASSES {
+            let rows: Vec<toml::Table> = match t.get(c) {
+                Some(toml::Value::Array(a)) => a.iter().filter_map(|r| r.as_table().cloned()).collect(),
+                Some(toml::Value::Table(r)) => vec![r.clone()],
+                _ => continue,
+            };
+            for r in rows {
+                if !r.contains_key("x") {
+                    continue;
+                }
+                let kind = r.get("kind").and_then(|k| k.as_str()).unwrap_or("").to_string();
+                let file = r.get("file").and_then(|k| k.as_str()).unwrap_or("").to_string();
+                let key = format!("{c}/{kind}");
+                seen_rows.insert(key.clone());
+                if file.is_empty() && !kind.is_empty() {
+                    fileless.insert(key.clone());
+                }
+                let extra: toml::Table = r.iter().filter(|(k, _)| !matches!(k.as_str(), "x" | "z" | "y" | "yaw_deg" | "kind" | "file")).map(|(k, v)| (k.clone(), v.clone())).collect();
+                match out.get_mut(&key) {
+                    Some(m) => {
+                        if m.extra.is_empty() {
+                            m.extra = extra;
+                        }
+                    }
+                    None if file.is_empty() => {
+                        let mesh = format!("{}.mesh", if kind.is_empty() { c } else { &kind });
+                        out.insert(key, Machine { class: c.to_string(), kind, file, from: String::new(), src: None, extra, mesh, paint: None, name: String::new() });
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+    // the tractor's kinds are built into the game ("terror", the rollers): sites name them with no file, and a
+    // tractor config no site places is not a kind the game knows (mods/mixer's tractor_mixer is the drum trailer)
+    for k in &fileless {
+        if let Some(m) = out.get_mut(k) {
+            m.file.clear();
+            m.src = None;
+        }
+    }
+    out.retain(|k, m| m.class != "tractor" || seen_rows.contains(k) || m.kind.is_empty());
+    let mut v: Vec<Machine> = out.into_values().collect();
+    // a name: the mod's own when it brings one machine, else the variant's
+    let mut per_mod: BTreeMap<String, usize> = BTreeMap::new();
+    for m in &v {
+        *per_mod.entry(m.from.clone()).or_default() += 1;
+    }
+    for m in v.iter_mut() {
+        let cls = pretty(&m.class);
+        m.name = if m.from.is_empty() {
+            if m.kind.is_empty() { format!("The game's {}", cls.to_lowercase()) } else { format!("{} ({})", pretty(&m.kind), cls.to_lowercase()) }
+        } else if per_mod.get(&m.from) == Some(&1) {
+            names.get(&m.from).cloned().unwrap_or_else(|| pretty(&m.kind))
+        } else {
+            // the mod's name and what the variant adds to it: volvo_l90 + "volvo_l90_dd99" is "Volvo L90 Dd99"
+            let own: BTreeSet<&str> = m.from.split('_').collect();
+            let rest: Vec<&str> = m.kind.split('_').filter(|w| !own.contains(w)).collect();
+            let base = names.get(&m.from).cloned().unwrap_or_else(|| pretty(&m.from));
+            if rest.is_empty() { base } else { format!("{base} {}", pretty(&rest.join("_"))) }
+        };
+        if m.mesh.is_empty() {
+            m.mesh = format!("{}.mesh", m.class);
+        }
+    }
+    v.sort_by(|a, b| a.class.cmp(&b.class).then(a.name.cmp(&b.name)));
+    v
+}
+
+/// The mesh of a machine, from the mods (the last that has it) or the game.
+pub fn machine_mesh(game: &Path, on: &[String], m: &Machine) -> Option<Vec<u8>> {
+    if let Some(src) = &m.src {
+        if let Some(dir) = src.parent() {
+            if let Ok(b) = crate::locked::read(&dir.join(&m.mesh)) {
+                return Some(b);
+            }
+        }
+    }
+    find_file(game, on, &format!("machines/{}", m.mesh)).map(|x| x.0)
+}
+
+/// The meshes a mod carries, biggest first, with the paint its config gives each (Library's 3D view).
+pub fn mod_meshes(game: &Path, id: &str) -> Vec<(String, PathBuf, Option<([f32; 3], [f32; 3])>)> {
+    let dir = game.join("mods").join(id);
+    let files = crate::locked::walk_all(&dir);
+    let mut looks: BTreeMap<String, ([f32; 3], [f32; 3])> = BTreeMap::new();
+    for (rel, p) in &files {
+        if rel.ends_with(".toml") && !rel.ends_with(".walk.toml") {
+            let (mesh, paint) = config_look(&crate::locked::read_to_string(p).unwrap_or_default());
+            if let (false, Some(pt)) = (mesh.is_empty(), paint) {
+                looks.entry(mesh).or_insert(pt);
+            }
+        }
+    }
+    let mut v: Vec<(String, PathBuf, u64)> = files.into_iter().filter(|(r, _)| r.ends_with(".mesh"))
+        .map(|(r, p)| { let n = crate::locked::len(&p).unwrap_or(0); (r, p, n) }).collect();
+    v.sort_by(|a, b| b.2.cmp(&a.2));
+    let mut seen = BTreeSet::new();
+    v.into_iter().filter(|(r, _, _)| seen.insert(r.rsplit('/').next().unwrap_or(r).to_string())).map(|(r, p, _)| {
+        let name = r.rsplit('/').next().unwrap_or(&r).to_string();
+        let look = looks.get(&name).copied();
+        (name, p, look)
+    }).collect()
+}
+
+pub fn read_spawns(game: &Path) -> Vec<Spawn> {
+    fs::read_to_string(game.join("mods").join(SPAWN_MOD).join("spawns.toml")).ok().and_then(|t| toml::from_str::<SpawnFile>(&t).ok()).map(|f| f.spawn).unwrap_or_default()
+}
+
+fn num(v: f64) -> String {
+    let s = format!("{v:.2}");
+    let s = s.trim_end_matches('0').trim_end_matches('.').to_string();
+    if s.contains('.') { s } else { format!("{s}.0") }
+}
+
+/// The rows of one spawn as the site file's text.
+fn row_text(s: &Spawn) -> String {
+    let mut t = format!("\n# {SPAWN_MOD}: {}, added on the launcher's Maps page\n[[{}]]\nx = {}\nz = {}\nyaw_deg = {}\n", if s.name.is_empty() { &s.class } else { &s.name }, s.class, num(s.x), num(s.z), num(s.yaw_deg));
+    if !s.kind.is_empty() {
+        t.push_str(&format!("kind = {}\n", toml::Value::String(s.kind.clone())));
+    }
+    if !s.file.is_empty() {
+        t.push_str(&format!("file = {}\n", toml::Value::String(s.file.clone())));
+    }
+    for (k, v) in &s.extra {
+        if k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            t.push_str(&format!("{k} = {v}\n"));
+        }
+    }
+    t
+}
+
+/// Writes mods/my_spawns from the list and puts it last in the load order (or takes it away when the list is empty).
+/// Returns what it did.
+pub fn save_spawns(game: &Path, spawns: &[Spawn], machines: &[Machine]) -> Res<String> {
+    let mods = game.join("mods");
+    let dir = mods.join(SPAWN_MOD);
+    if dir.exists() {
+        let card = fs::read_to_string(dir.join("mod.toml")).unwrap_or_default();
+        if !card.contains(MARK) {
+            return Err(format!("mods\\{SPAWN_MOD} is a mod this launcher did not make: it is left alone. Rename it to use this page."));
+        }
+    }
+    let on = on_mods(game);
+    let rows: Vec<(String, bool)> = list_mods(game).into_iter().map(|m| (m.id, m.on)).collect();
+    if spawns.is_empty() {
+        if dir.exists() {
+            fs::remove_dir_all(&dir).map_err(|x| format!("removing mods\\{SPAWN_MOD}: {x}"))?;
+        }
+        save_order(game, &rows.into_iter().filter(|r| r.0 != SPAWN_MOD).collect::<Vec<_>>())?;
+        return Ok("No machines added any more: my_spawns is gone, every map is as its mod made it.".into());
+    }
+    // build the new folder beside, then swap it in
+    let tmp = mods.join(format!(".{SPAWN_MOD}.new"));
+    let _ = fs::remove_dir_all(&tmp);
+    let mut depends: BTreeSet<String> = BTreeSet::new();
+    let mut variants = false;
+    let mut by_site: BTreeMap<String, Vec<&Spawn>> = BTreeMap::new();
+    for s in spawns {
+        by_site.entry(s.site.clone()).or_default().push(s);
+    }
+    for (site, list) in &by_site {
+        let (mut text, from) = site_text(game, &on, site)?;
+        if !from.is_empty() {
+            depends.insert(from.clone());
+        }
+        let before: toml::Table = text.parse().map_err(|x| format!("{site}: its site file does not read ({x})"))?;
+        let mut want: BTreeMap<String, usize> = BTreeMap::new();
+        for s in list {
+            // a class written as one table ([truck]) becomes the first of a list ([[truck]]): TOML reads what
+            // follows it ([truck.x]) as that first row's, as before
+            if let Some(toml::Value::Table(_)) = before.get(&s.class) {
+                let head = format!("[{}]", s.class);
+                let lines: Vec<String> = text.lines().map(|l| if l.trim() == head { format!("[[{}]]", s.class) } else { l.to_string() }).collect();
+                text = lines.join("\n");
+                text.push('\n');
+            }
+            text.push_str(&row_text(s));
+            let had = match before.get(&s.class) {
+                Some(toml::Value::Array(a)) => a.len(),
+                Some(toml::Value::Table(_)) => 1,
+                _ => 0,
+            };
+            *want.entry(s.class.clone()).or_insert(had) += 1;
+            if !s.kind.is_empty() {
+                variants = true;
+            }
+        }
+        let after: toml::Table = text.parse().map_err(|x| format!("{site}: the rows could not be added ({x})"))?;
+        for (c, n) in &want {
+            let got = after.get(c).and_then(|v| v.as_array()).map_or(0, |a| a.len());
+            if got != *n {
+                return Err(format!("{site}: {c} rows came out {got}, not {n}; nothing was written"));
+            }
+        }
+        let sdir = tmp.join("sites").join(site);
+        fs::create_dir_all(&sdir).map_err(|x| format!("writing my_spawns: {x}"))?;
+        fs::write(sdir.join(format!("{site}.toml")), text).map_err(|x| format!("writing my_spawns: {x}"))?;
+        // the machine files a row names, where the site's folder has none yet
+        for s in list {
+            if s.file.is_empty() {
+                continue;
+            }
+            let m = machines.iter().find(|m| m.class == s.class && m.kind == s.kind);
+            if let Some(m) = m {
+                if !m.from.is_empty() {
+                    depends.insert(m.from.clone());
+                }
+            }
+            let mut need = vec![s.file.clone()];
+            let mut k = 0;
+            while k < need.len() {
+                let rel = need[k].clone();
+                k += 1;
+                let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+                let site_rel = format!("sites/{site}/machines/{name}");
+                if exists_in_mods(game, &on, &site_rel) || tmp.join(&site_rel).is_file() {
+                    continue;
+                }
+                // the machine's own copy first, then the winning one at a mod's top
+                let bytes = m.and_then(|m| m.src.as_ref()).and_then(|p| p.parent()).and_then(|d| crate::locked::read(&d.join(&name)).ok())
+                    .or_else(|| find_file(game, &on, &format!("machines/{name}")).map(|x| x.0));
+                let Some(bytes) = bytes else {
+                    if k == 1 {
+                        return Err(format!("{}: its file {name} is in no loaded mod", s.name));
+                    }
+                    continue;
+                };
+                // the rig and any other config it names come along
+                if let Ok(t) = String::from_utf8_lossy(&bytes).parse::<toml::Table>() {
+                    fn strings(v: &toml::Value, out: &mut Vec<String>) {
+                        match v {
+                            toml::Value::String(s) if s.ends_with(".toml") && !s.contains("..") && !s.contains(':') => out.push(s.clone()),
+                            toml::Value::Array(a) => a.iter().for_each(|x| strings(x, out)),
+                            toml::Value::Table(t) => t.values().for_each(|x| strings(x, out)),
+                            _ => {}
+                        }
+                    }
+                    let mut refs = Vec::new();
+                    strings(&toml::Value::Table(t), &mut refs);
+                    for r in refs {
+                        if !need.contains(&r) {
+                            need.push(r);
+                        }
+                    }
+                }
+                let out = tmp.join(&site_rel);
+                fs::create_dir_all(out.parent().unwrap()).map_err(|x| format!("writing my_spawns: {x}"))?;
+                fs::write(&out, bytes).map_err(|x| format!("writing my_spawns: {x}"))?;
+            }
+        }
+    }
+    let mut list = SpawnFile { spawn: spawns.to_vec() };
+    list.spawn.sort_by(|a, b| a.site.cmp(&b.site));
+    let card = format!(
+        "# {MARK}. Do not edit: the page writes this folder again from spawns.toml on every change.\nid = \"{SPAWN_MOD}\"\nname = \"My machines on maps\"\nversion = \"1\"\ndescription = \"Machines you added to maps on the launcher's Maps page: {} on {} map(s).\"\nneeds_patches = [{}]\ndepends = [{}]\n",
+        spawns.len(), by_site.len(),
+        if variants { "\"variants\"" } else { "" },
+        depends.iter().map(|d| format!("\"{d}\"")).collect::<Vec<_>>().join(", "));
+    fs::write(tmp.join("mod.toml"), card).map_err(|x| format!("writing my_spawns: {x}"))?;
+    fs::write(tmp.join("spawns.toml"), toml::to_string(&list).map_err(|x| x.to_string())?).map_err(|x| format!("writing my_spawns: {x}"))?;
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|x| format!("replacing mods\\{SPAWN_MOD}: {x}"))?;
+    }
+    fs::rename(&tmp, &dir).map_err(|x| format!("replacing mods\\{SPAWN_MOD}: {x}"))?;
+    // last in the load order, so its site copies win
+    let mut rows: Vec<(String, bool)> = rows.into_iter().filter(|r| r.0 != SPAWN_MOD).collect();
+    let at = rows.iter().rposition(|r| r.1).map_or(0, |i| i + 1);
+    rows.insert(at, (SPAWN_MOD.to_string(), true));
+    save_order(game, &rows)?;
+    Ok(format!("{} machine(s) on {} map(s), in mods\\{SPAWN_MOD}. They show the next time the game starts.", spawns.len(), by_site.len()))
+}

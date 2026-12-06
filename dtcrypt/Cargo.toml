@@ -1,0 +1,17 @@
+[package]
+name = "dtcrypt"
+version = "1.0.0"
+edition = "2021"
+description = "Locked Dirt Town mod containers (mod.dtenc): AES-256-GCM per file, a per-pack key derived from a master key that is injected at build time and never kept in the source."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+sha2 = "0.10"
+flate2 = "1"
+getrandom = "0.2"
+
+[build-dependencies]
+getrandom = "0.2"

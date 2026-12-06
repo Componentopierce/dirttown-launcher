@@ -142,28 +142,34 @@ pub fn site_text(game: &Path, on: &[String], site: &str) -> Res<(String, String)
     Ok((String::from_utf8_lossy(&b).to_string(), from))
 }
 
-/// The machine classes a site places through its recipe (`{ tool = "machine", name = "<class>" }`). Seen 2026-12-06
-/// in a test copy: on Flower Hill, whose recipe places the game's own excavator, an added Kobelco SK480 row stood as
-/// the game's excavator; an added Cat D4 (the site's dozer comes from a plain table) stood as a D4. So a variant of a
-/// class the recipe places takes that machine's look there (?: one site seen).
-pub fn recipe_classes(text: &str) -> BTreeSet<String> {
+/// The site's own machines placed by recipe `spawn` rows, class -> (x, z, yaw_deg), in file order: a later
+/// `spawn_delete` of the class takes it away again.
+pub fn spawn_rows(text: &str) -> BTreeMap<String, (f64, f64, f64)> {
     let t: toml::Table = text.parse().unwrap_or_default();
-    fn find(v: &toml::Value, out: &mut BTreeSet<String>) {
+    fn walk(v: &toml::Value, out: &mut BTreeMap<String, (f64, f64, f64)>) {
         match v {
             toml::Value::Table(t) => {
-                if t.get("tool").and_then(|x| x.as_str()) == Some("machine") {
-                    if let Some(n) = t.get("name").and_then(|x| x.as_str()) {
-                        out.insert(n.to_string());
+                let s = |k: &str| t.get(k).and_then(|x| x.as_str());
+                let n = |k: &str| t.get(k).and_then(|x| x.as_float().or_else(|| x.as_integer().map(|n| n as f64)));
+                match (s("tool"), s("machine")) {
+                    (Some("spawn"), Some(m)) => {
+                        if let (Some(x), Some(z)) = (n("x"), n("z")) {
+                            out.insert(m.to_string(), (x, z, n("yaw_deg").unwrap_or(0.0)));
+                        }
                     }
+                    (Some("spawn_delete"), Some(m)) => {
+                        out.remove(m);
+                    }
+                    _ => {}
                 }
-                t.values().for_each(|x| find(x, out));
+                t.values().for_each(|x| walk(x, out));
             }
-            toml::Value::Array(a) => a.iter().for_each(|x| find(x, out)),
+            toml::Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
             _ => {}
         }
     }
-    let mut out = BTreeSet::new();
-    find(&toml::Value::Table(t), &mut out);
+    let mut out = BTreeMap::new();
+    walk(&toml::Value::Table(t), &mut out);
     out
 }
 
@@ -366,22 +372,62 @@ fn num(v: f64) -> String {
     if s.contains('.') { s } else { format!("{s}.0") }
 }
 
-/// The path a site row's `file` uses for a machine's config, from the site's folder (data/sites/<site>/): up to the
-/// data root, then where the config's mod keeps it ("machines/x.toml", or "sites/<other site>/machines/x.toml").
-/// 2026-12-06, the user: "it says they spawned on the map in the mod loader but they aren't on the map". A config
-/// copied into the site's folder made the game look for the mesh there ("mesh: .../sites/valley/machines/d4.mesh:
-/// cannot open"), and the machine stood as the game's plain stand-in. Seen fixed in a test copy on Valley.
-fn shared_file(game: &Path, m: Option<&Machine>, file: &str) -> String {
-    let name = file.rsplit('/').next().unwrap_or(file);
-    let rel = m.and_then(|m| {
-        let src = m.src.as_ref()?;
-        let root = game.join("mods").join(&m.from);
-        let dir = src.parent()?.strip_prefix(&root).ok()?;
-        // a locked mod's virtual path: mods\<id>\mod.dtenc\<rel>
-        let dir: Vec<String> = dir.components().map(|c| c.as_os_str().to_string_lossy().to_string()).filter(|c| c != crate::locked::FILE_NAME).collect();
-        Some(dir.join("/"))
-    }).filter(|d| !d.is_empty()).unwrap_or_else(|| "machines".to_string());
-    format!("../../{rel}/{name}")
+/// A loaded mod has `sites/<site>/machines/<name>` already (the machine's home site): nothing to write there.
+fn site_has(game: &Path, on: &[String], site: &str, name: &str) -> bool {
+    on.iter().any(|id| crate::locked::is_file(&game.join("mods").join(id).join("sites").join(site).join("machines").join(name)))
+}
+
+/// A machine's config and the folder its mod keeps it in, from the data root ("machines", or
+/// "sites/<home site>/machines" for a machine only a site mod carries).
+fn config_source(game: &Path, on: &[String], m: Option<&Machine>, name: &str) -> Option<(Vec<u8>, String)> {
+    if let Some(m) = m {
+        if let Some(src) = &m.src {
+            let root = game.join("mods").join(&m.from);
+            if let (Ok(b), Some(dir)) = (crate::locked::read(src), src.parent().and_then(|d| d.strip_prefix(&root).ok())) {
+                // a locked mod's virtual path: mods\<id>\mod.dtenc\<rel>
+                let rel: Vec<String> = dir.components().map(|c| c.as_os_str().to_string_lossy().to_string()).filter(|c| c != crate::locked::FILE_NAME).collect();
+                return Some((b, rel.join("/")));
+            }
+        }
+    }
+    find_file(game, on, &format!("machines/{name}")).map(|(b, _)| (b, "machines".to_string()))
+}
+
+/// A config's bare file names (`file = "d4.mesh"`, `rig = "d4_rig.toml"`, a tool's own mesh) made to point from
+/// data/sites/<site>/machines/ back to where its mod keeps them: `../../../<rel>/d4.mesh`. Seen working in a test copy
+/// (2026-12-06): "walk surface: .../sites/valley/machines/../../../machines/d4.walk.toml".
+fn point_back(text: &str, rel: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 256);
+    for line in text.lines() {
+        // only key = "value" lines; comments and tables pass as they are
+        let t = line.trim_start();
+        if t.starts_with('#') || !t.contains('"') {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        let mut rest = line;
+        let mut done = String::new();
+        while let Some(a) = rest.find('"') {
+            let after = &rest[a + 1..];
+            let Some(b) = after.find('"') else { break };
+            let v = &after[..b];
+            let bare = !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+            let ext = [".mesh", ".toml", ".coarse", ".finish", ".wav", ".ogg"].iter().any(|e| v.to_ascii_lowercase().ends_with(e));
+            done.push_str(&rest[..a + 1]);
+            if bare && ext {
+                done.push_str(&format!("../../../{rel}/{v}"));
+            } else {
+                done.push_str(v);
+            }
+            done.push('"');
+            rest = &after[b + 1..];
+        }
+        done.push_str(rest);
+        out.push_str(&done);
+        out.push('\n');
+    }
+    out
 }
 
 /// The rows of one spawn as the site file's text.
@@ -436,6 +482,9 @@ pub fn save_spawns(game: &Path, spawns: &[Spawn], machines: &[Machine]) -> Res<S
             depends.insert(from.clone());
         }
         let before: toml::Table = text.parse().map_err(|x| format!("{site}: its site file does not read ({x})"))?;
+        let mut configs: Vec<(String, String)> = Vec::new();
+        let spawns_here = spawn_rows(&text);
+        let mut kept: BTreeSet<String> = BTreeSet::new();
         let mut want: BTreeMap<String, usize> = BTreeMap::new();
         for s in list {
             // a class written as one table ([truck]) becomes the first of a list ([[truck]]): TOML reads what
@@ -446,18 +495,43 @@ pub fn save_spawns(game: &Path, spawns: &[Spawn], machines: &[Machine]) -> Res<S
                 text = lines.join("\n");
                 text.push('\n');
             }
-            // the row names the machine's config where its mod keeps it, by a path from the site's folder
-            // ("../../machines/dozer_d4.toml"): the game reads the config's mesh, rig and walk files beside the
-            // config, so they are found there and nothing is copied (a locked mod's files stay locked)
-            let mut row = (*s).clone();
-            if !row.file.is_empty() {
+            // The machine's config goes into the site's own folder under its usual name: the variants patch builds
+            // a kind's config path there (`machines/<class>_<kind>.toml`), and without it an excavator stood as the
+            // game's own (seen on Valley and Flower Hill, 2026-12-06). Its mesh, rig and walk names are rewritten
+            // to point back where the mod keeps them ("../../../machines/sk480.mesh"), because the game reads them
+            // beside the config: a plain copy had it look for "sites/valley/machines/d4.mesh" and draw a stand-in.
+            // So only the small config is written, never a mesh.
+            // "A class's first table stands on the class's spawn recipe row" (README, 2026-12-05): on a map with no
+            // table of this class, the added row would take the place of the map's own machine at its spawn point
+            // (seen 2026-12-06: an added D4 stood where Valley's own dozer stands, an added SK480 went to Valley's
+            // excavator spot, far from the start). So the map's own machine gets a plain first table on its spawn
+            // row, and the added one stands where it was put.
+            if before.get(&s.class).is_none() && !kept.contains(&s.class) {
+                if let Some((x, z, yaw)) = spawns_here.get(&s.class) {
+                    text.push_str(&format!("
+# {SPAWN_MOD}: the map's own {} on its spawn row, so the added one does not take its place
+[[{}]]
+x = {}
+z = {}
+yaw_deg = {}
+",
+                        s.class, s.class, num(*x), num(*z), num(*yaw)));
+                    kept.insert(s.class.clone());
+                    *want.entry(s.class.clone()).or_insert(0) += 1;
+                }
+            }
+            if !s.file.is_empty() {
                 let m = machines.iter().find(|m| m.class == s.class && m.kind == s.kind);
-                row.file = shared_file(game, m, &row.file);
                 if let Some(m) = m.filter(|m| !m.from.is_empty()) {
                     depends.insert(m.from.clone());
                 }
+                let name = s.file.rsplit('/').next().unwrap_or(&s.file).to_string();
+                if !site_has(game, &on, site, &name) && !configs.iter().any(|(n, _)| n == &name) {
+                    let (bytes, rel) = config_source(game, &on, m, &name).ok_or_else(|| format!("{}: its file {name} is in no loaded mod", s.name))?;
+                    configs.push((name, point_back(&String::from_utf8_lossy(&bytes), &rel)));
+                }
             }
-            text.push_str(&row_text(&row));
+            text.push_str(&row_text(s));
             let had = match before.get(&s.class) {
                 Some(toml::Value::Array(a)) => a.len(),
                 Some(toml::Value::Table(_)) => 1,
@@ -478,6 +552,12 @@ pub fn save_spawns(game: &Path, spawns: &[Spawn], machines: &[Machine]) -> Res<S
         let sdir = tmp.join("sites").join(site);
         fs::create_dir_all(&sdir).map_err(|x| format!("writing my_spawns: {x}"))?;
         fs::write(sdir.join(format!("{site}.toml")), text).map_err(|x| format!("writing my_spawns: {x}"))?;
+        if !configs.is_empty() {
+            fs::create_dir_all(sdir.join("machines")).map_err(|x| format!("writing my_spawns: {x}"))?;
+        }
+        for (name, body) in configs {
+            fs::write(sdir.join("machines").join(&name), body).map_err(|x| format!("writing my_spawns: {x}"))?;
+        }
     }
     let mut list = SpawnFile { spawn: spawns.to_vec() };
     list.spawn.sort_by(|a, b| a.site.cmp(&b.site));

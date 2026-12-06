@@ -25,6 +25,23 @@ Installed Files > Verify integrity of game files**.
 
 After a Steam update, the mods switch themselves off and the game runs without them until a new release comes out.
 
+## What's in the launcher
+
+- **Library:** every mod in load order, switched on and off with a tick. A mod's machine turns in a 3D viewer
+  (drag to turn, wheel to zoom), read straight from the mod.
+- **Maps:** put any machine on any map. Pick a machine, pick a map, press **ADD TO MAP**. The launcher keeps it in
+  its own mod (`mods\my_spawns`), so no other mod's files change.
+- **Controls:** the keyboard and controller keys for every kind of machine, the mods' own keys included.
+- **In the game:** a **MODS** button on the start screen opens the same mod manager, in the same look.
+
+![The library with the 3D viewer](docs/library.png)
+
+![Machines on any map](docs/maps.png)
+
+![The controls](docs/controls.png)
+
+![The mod manager in the game](docs/ingame_manager.png)
+
 ## Adding your own mods
 
 On the start page, under **3. Your own mods**:
@@ -38,7 +55,6 @@ Added mods are switched on. Turn them off or change their order under **Library*
 
 **See every map, feature and machine in the pack: [the mods gallery](docs/MODS.md).**
 
-![The library](docs/library.png)
 
 The launcher borrows the game's own look: its fonts (Roboto, Courier Prime) and logo are read from your copy of the
 game when the launcher starts. The launcher doesn't include any of the game's files.

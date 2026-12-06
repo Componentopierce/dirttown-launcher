@@ -1,0 +1,426 @@
+# Exe patches the sideloader applies in memory on Dirt Town's Steam STAGING build 27184849, by group.
+# GENERATED 2026-12-06 from patches_27140130.toml (public build) by porting each place: function pairing,
+# instruction alignment, old bytes checked at the new place. Do not edit.
+# Staging exe: 32428544 bytes, SHA-256 7de2c8575898322ab337147cba25dfff372b83295862123b93fe945a0c8ca140.
+
+[[patch]]
+id = "always_load.feeder_config_read_on_every_spawn_je"
+group = "always_load"
+name = "feeder config: read on every spawn (je)"
+offset = 26846232
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.hauler_config_read_on_every_spawn_je"
+group = "always_load"
+name = "hauler config: read on every spawn (je)"
+offset = 26851272
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.wheel_loaders_config_read_on_every_spawn_je"
+group = "always_load"
+name = "wheel loaders config: read on every spawn (je)"
+offset = 26855174
+old = "0f84bc010000"
+new = "90e9bc010000"
+
+[[patch]]
+id = "always_load.tractor_config_read_on_every_spawn_je"
+group = "always_load"
+name = "tractor config: read on every spawn (je)"
+offset = 26859320
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.bandvagn_config_read_on_every_spawn_je"
+group = "always_load"
+name = "bandvagn config: read on every spawn (je)"
+offset = 26864184
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.dirtbike_config_read_on_every_spawn_je"
+group = "always_load"
+name = "dirtbike config: read on every spawn (je)"
+offset = 26867288
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.hooklift_config_read_on_every_spawn_je"
+group = "always_load"
+name = "hooklift config: read on every spawn (je)"
+offset = 26870504
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.compactor_config_read_on_every_spawn_je"
+group = "always_load"
+name = "compactor config: read on every spawn (je)"
+offset = 26873848
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.excavator_config_read_on_every_spawn_je"
+group = "always_load"
+name = "excavator config: read on every spawn (je)"
+offset = 26877382
+old = "0f84bc010000"
+new = "90e9bc010000"
+
+[[patch]]
+id = "always_load.snowmobile_config_read_on_every_spawn_je"
+group = "always_load"
+name = "snowmobile config: read on every spawn (je)"
+offset = 26881896
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.dozer_config_read_on_every_spawn_je"
+group = "always_load"
+name = "dozer config: read on every spawn (je)"
+offset = 26884696
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.truck_config_read_on_every_spawn_je"
+group = "always_load"
+name = "truck config: read on every spawn (je)"
+offset = 26887816
+old = "0f84ba010000"
+new = "90e9ba010000"
+
+[[patch]]
+id = "always_load.feeder_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "feeder config: read on every spawn (jne)"
+offset = 26846674
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.hauler_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "hauler config: read on every spawn (jne)"
+offset = 26851714
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.wheel_loaders_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "wheel loaders config: read on every spawn (jne)"
+offset = 26855618
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.tractor_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "tractor config: read on every spawn (jne)"
+offset = 26859762
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.bandvagn_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "bandvagn config: read on every spawn (jne)"
+offset = 26864626
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.dirtbike_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "dirtbike config: read on every spawn (jne)"
+offset = 26867730
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.hooklift_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "hooklift config: read on every spawn (jne)"
+offset = 26870946
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.compactor_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "compactor config: read on every spawn (jne)"
+offset = 26874290
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.excavator_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "excavator config: read on every spawn (jne)"
+offset = 26877826
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.snowmobile_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "snowmobile config: read on every spawn (jne)"
+offset = 26882338
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.dozer_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "dozer config: read on every spawn (jne)"
+offset = 26885138
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "always_load.truck_config_read_on_every_spawn_jne"
+group = "always_load"
+name = "truck config: read on every spawn (jne)"
+offset = 26888258
+old = "0f8548feffff"
+new = "909090909090"
+
+[[patch]]
+id = "keep_mesh.feeder_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "feeder loader at 0x141926c15: a row with its own file keeps its mesh"
+offset = 26848666
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.hauler_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "hauler loader at 0x141927c6b: a row with its own file keeps its mesh"
+offset = 26852893
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.wheel_loaders_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "wheel loaders loader at 0x141928ee6: a row with its own file keeps its mesh"
+offset = 26857611
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.tractor_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "tractor loader at 0x14192a13c: a row with its own file keeps its mesh"
+offset = 26862305
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.bandvagn_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "bandvagn loader at 0x14192addb: a row with its own file keeps its mesh"
+offset = 26865577
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.dirtbike_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "dirtbike loader at 0x14192ba9a: a row with its own file keeps its mesh"
+offset = 26868847
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.hooklift_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "hooklift loader at 0x14192c726: a row with its own file keeps its mesh"
+offset = 26872027
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.compactor_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "compactor loader at 0x14192d338: a row with its own file keeps its mesh"
+offset = 26875076
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.excavator_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "excavator loader at 0x14192e73e: a row with its own file keeps its mesh"
+offset = 26880195
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.snowmobile_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "snowmobile loader at 0x14192f269: a row with its own file keeps its mesh"
+offset = 26883022
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.dozer_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "dozer loader at 0x14192fe60: a row with its own file keeps its mesh"
+offset = 26886085
+old = "7415"
+new = "eb15"
+
+[[patch]]
+id = "keep_mesh.truck_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "truck loader at 0x141930b67: a row with its own file keeps its mesh"
+offset = 26889410
+old = "7415"
+new = "eb15"
+[[patch]]
+id = "variants.variant_lookup_any_class_any_kind_part_1"
+group = "variants"
+name = "variant lookup: any class, any kind (part 1)"
+offset = 15443641
+old = "488b0a4883fe07744e4c8b82900100004889ca488d0d4514dc00e8e89caa000f1f840000000000"
+new = "4889542430488d4c3002e87889c800488903488b542430488b124889c14989f0e89273a100eb30"
+
+[[patch]]
+id = "variants.variant_lookup_any_class_any_kind_part_2"
+group = "variants"
+name = "variant lookup: any class, any kind (part 2)"
+offset = 15443728
+old = "81397472616375aa81790363746f7275a14c8b82900100004883f806759b41813874657272759266418178046f727589488d15bd13dc004889d9e8c150feffebb50f1f8000000000"
+new = "488b0bc604315f488d4c3101488b442430488b90900100004c8b8098010000e83c73a100488b442430488b8098010000488d4430014889430848894310488b0bc6040100ebb09090"
+
+[[patch]]
+id = "variants.spawn_any_kind_takes_the_variant_path"
+group = "variants"
+name = "spawn: any kind takes the variant path"
+offset = 15778487
+old = "4883ba98010000060f84"
+new = "4883ba98010000000f85"
+
+[[patch]]
+id = "variants.spawn_a_fresh_slot_for_every_variant_and_the_dozer_stub"
+group = "variants"
+name = "spawn: a fresh slot for every variant, and the dozer's stub"
+offset = 15779584
+old = "488b82900100008138746572720f85b2fbffff4c8d8190500100668178046f720f859ffbffffe9a1fbffff"
+new = "4c8d819050010031c049890049894008e9b7fbffff4c8d860050010031c0498900498940084889f2c39090"
+
+[[patch]]
+id = "variants.dozer_spawn_a_fresh_slot_for_every_dozer"
+group = "variants"
+name = "dozer spawn: a fresh slot for every dozer"
+offset = 15755060
+old = "4c8d8600500100"
+new = "e8dc5f00009090"
+
+[[patch]]
+id = "variants.spawn_other_path_a_fresh_slot_for_every_variant_and_the_wheel_loader_stub"
+group = "variants"
+name = "spawn (other path): a fresh slot for every variant, and the wheel loaders' stub"
+offset = 15546250
+old = "488d8b90010000488d156583da00e8d3b1c60048895c24204c8d8590500100488d4c247089c2488d85805001004c8d0d3783da0084d24889ea4c0f44c0"
+new = "48895c24204c8d858050010080bb980100000074094983c010e8748f0300488d4c24704c8d0d4183da004889eaeb0e31c049890149894108e9593a0300"
+
+[[patch]]
+id = "variants.medium_loader_spawn_a_fresh_slot_for_every_loader"
+group = "variants"
+name = "medium loader spawn: a fresh slot for every loader"
+offset = 15761150
+old = "e81df3ffff"
+new = "e8b6b8fcff"
+
+[[patch]]
+id = "variants.large_loader_spawn_a_fresh_slot_for_every_loader"
+group = "variants"
+name = "large loader spawn: a fresh slot for every loader"
+offset = 15761198
+old = "e8edf2ffff"
+new = "e886b8fcff"
+[[patch]]
+id = "controls.enable_machines_side_left"
+group = "controls"
+name = "enable machines.side_left"
+offset = 28766927
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_side_right"
+group = "controls"
+name = "enable machines.side_right"
+offset = 28767023
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_outlet"
+group = "controls"
+name = "enable machines.outlet"
+offset = 28767119
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_lean"
+group = "controls"
+name = "enable machines.lean"
+offset = 28767215
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_outlets"
+group = "controls"
+name = "enable machines.outlets"
+offset = 28768559
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_diff_lock"
+group = "controls"
+name = "enable machines.diff_lock"
+offset = 28768751
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_tailgate_lock"
+group = "controls"
+name = "enable machines.tailgate_lock"
+offset = 28768943
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_player_detonate"
+group = "controls"
+name = "enable player.detonate"
+offset = 28773551
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_player_belt_cycle"
+group = "controls"
+name = "enable player.belt_cycle"
+offset = 28774799
+old = "01"
+new = "00"

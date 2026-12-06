@@ -77,6 +77,20 @@ const FULL_KIT_SIGS: [crate::sig::Sig; 10] = [
     crate::sig::Sig { name: "palette", rva: 0x1293e50, delta: 0, pat: "56 53 48 81 ec a8 00 00 00 c5 f8 11 74 24 70 c5 f8 11 bc 24 80 00 00 00 c5 78 11 84 24 90 00 00 00 c5 f8 10 05 ?? ?? ?? ??" },
     crate::sig::Sig { name: "paper panel", rva: 0x1294280, delta: 0, pat: "55 57 56 53 48 81 ec 08 01 00 00 c5 f8 11 74 24 60 c5 f8 11 7c 24 70 c5 78 11 84 24 80 00 00 00 c5 78 11 8c 24 90 00 00 00 c5 78 11 94 24 a0 00 00 00 c5 78 11 9c 24 b0 00 00 00 c5 78 11 a4 24 c0 00 00 00 c5 78 11 ac 24 d0 00 00 00 c5 78 11 b4 24 e0 00 00 00 c5 78 11 bc 24 f0 00 00 00 c4 41 20 57 db" },
 ];
+/// The staging build 27184849 (2026-12-06): the same kit; the start screen's prologue changed (frame 0x568 -> 0x4a8 bytes, xmm6..15
+/// saved), its seven arguments and 24 byte result are as before (both callers read the same way).
+const STAGING_KIT_SIGS: [crate::sig::Sig; 10] = [
+    crate::sig::Sig { name: "start screen", rva: 0x128f340, delta: 0, pat: "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec a8 04 00 00 c5 f8 11 b4 24 00 04 00 00 c5 f8 11 bc 24 10 04 00 00 c5 78 11 84 24 20 04 00 00 c5 78 11 8c 24 30 04 00 00 c5 78 11 94 24 40 04 00 00 c5 78 11 9c 24 50 04 00 00 c5 78 11 a4 24 60 04 00 00 c5 78 11 ac 24 70 04 00 00 c5 78 11 b4 24 80 04 00 00 c5 78 11 bc 24 90 04 00 00 48 89 d6" },
+    crate::sig::Sig { name: "ImGui GetIO", rva: 0x17d8d20, delta: 0, pat: "48 8b 05 ?? ?? ?? ?? 48 83 c0 30 c3" },
+    crate::sig::Sig { name: "ImGui GetFontSize", rva: 0x17dc9f0, delta: 0, pat: "48 8b 05 ?? ?? ?? ?? f3 0f 10 80 38 13 00 00 c3 48 8b 05 ?? ?? ?? ?? 48 8b 80 50 13 00 00" },
+    crate::sig::Sig { name: "ImGui GetForegroundDrawList", rva: 0x17d8f60, delta: 0, pat: "57 56 53 48 83 ec 40 48 8b 3d ?? ?? ?? ?? 48 89 cb 48 85 c9 0f 84 ?? ?? ?? ?? 48 8b b3 c0 00 00 00" },
+    crate::sig::Sig { name: "ImDrawList AddText", rva: 0x18514f0, delta: 0, pat: "48 81 ec 88 00 00 00 0f 11 74 24 60 0f 11 7c 24 70 4c 8b 84 24 c0 00 00 00" },
+    crate::sig::Sig { name: "ImDrawList AddRectFilled", rva: 0x183be20, delta: 0, pat: "53 48 83 ec 30 48 89 cb 49 89 d2 4d 89 c3" },
+    crate::sig::Sig { name: "body font", rva: 0x13067b0, delta: 0, pat: "84 c9 74 ?? 48 8b 05 ?? ?? ?? ?? 48 85 c0" },
+    crate::sig::Sig { name: "heading font", rva: 0x13067e0, delta: 0, pat: "48 8b 05 ?? ?? ?? ?? 48 85 c0 74 ?? c3 0f 1f 00 e9 ?? ?? ?? ?? 66 66 2e 0f 1f 84 00 00 00 00 00 48 8b 05 ?? ?? ?? ??" },
+    crate::sig::Sig { name: "palette", rva: 0x1306890, delta: 0, pat: "56 53 48 81 ec a8 00 00 00 c5 f8 11 74 24 70 c5 f8 11 bc 24 80 00 00 00 c5 78 11 84 24 90 00 00 00 c5 f8 10 05 ?? ?? ?? ??" },
+    crate::sig::Sig { name: "paper panel", rva: 0x1306cc0, delta: 0, pat: "55 57 56 53 48 81 ec 08 01 00 00 c5 f8 11 74 24 60 c5 f8 11 7c 24 70 c5 78 11 84 24 80 00 00 00 c5 78 11 8c 24 90 00 00 00 c5 78 11 94 24 a0 00 00 00 c5 78 11 9c 24 b0 00 00 00 c5 78 11 a4 24 c0 00 00 00 c5 78 11 ac 24 d0 00 00 00 c5 78 11 b4 24 e0 00 00 00 c5 78 11 bc 24 f0 00 00 00 c4 41 20 57 db" },
+];
 static mut KIT: Kit = DEMO_KIT;
 /// Test switch for the full game (2026-12-04), the plug-in's autostart moved into the loader: a file
 /// <game>\dt_autostart.toml (site = "<stem>", wait_frames = 90, action = 1) makes the start screen answer PLAY on that
@@ -166,9 +180,9 @@ pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_b
     if let Ok(mut g) = MENU.lock() {
         *g = Some(Menu { open: false, rows, loaded, features, dirty: false, saved_note: String::new(), page: 0, was_down: false, mods_dir, picked: None, problems: false });
     }
-    let full = crate::build() == crate::BUILD_FULL;
+    let full = crate::is_full(crate::build());
     if full {
-        match crate::sig::resolve(base, &FULL_KIT_SIGS) {
+        match crate::sig::resolve(base, if crate::build() == crate::BUILD_STAGING { &STAGING_KIT_SIGS } else { &FULL_KIT_SIGS }) {
             Ok(r) => {
                 KIT = Kit { main_menu: r[0], get_io: r[1], font_size: r[2], fg_drawlist: r[3], add_text: r[4], add_rect_filled: r[5], body_font: r[6], head_font: r[7], palette: r[8], panel: r[9] };
                 BAR = [657.0 / 720.0, 697.0 / 720.0, 331.0 / 720.0, 5.0 / 720.0, 2.0 / 720.0];

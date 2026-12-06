@@ -90,9 +90,22 @@ static FULL: Lay = Lay {
     off_kpa: 0x170, off_depth: 0x198, off_hub: 0x3c8, mat_ptr: 0x3090, mat_size: 0x170, m_bearing: 0xc4, m_gain: 0xd4,
     m_swell: 0xfc, by_name: true, pad: false,
 };
+// The staging build 27184849 (2026-12-06, D:\dt_port_work\staging\reports\E.md): the wheel update 0x28e9b0 -> 0x2ab030
+// (same prologue bytes, rcx = machine, vt+0x28 config, rdx = physics, r8d = wheel, as before); physics world+0x4890 ->
+// 0x48c0; [soil] world+0x30d0 -> 0x30e8 (the material parser's soil run moved from its struct's +0x40 to +0x58, same
+// keys in the same order, berm_heave still +0x3c); front_hub_y 0x3c8 -> 0x3f8 (Tractor_ParseConfig 0x3f4b60);
+// rolling_resistance, tyre_pressure, compact_depth unchanged (generic parser 0x2c57b0); material table world+0x3090 and
+// row 0x170 unchanged, bearing 0xc4 -> 0xc8, bearing_gain 0xd4 -> 0xd8, swell 0xfc -> 0x100 (a bool `regrow` was added
+// after `fertile`, material parser 0x4ded10). Ported, not run.
+static STAGING: Lay = Lay {
+    stamp: 1796570964, rva_wheel: 0x2ab030, wheel_code: "4157415641554154555756534881ec780b0000c5f811b424", rva_pack: 0,
+    world_from_arg1: 0x48c0, soil_off: 0x30e8, berm_off: 0x3c, berm_idx: 15, soil_keys: &SOIL_KEYS_FULL, off_rr: 0x16c,
+    off_kpa: 0x170, off_depth: 0x198, off_hub: 0x3f8, mat_ptr: 0x3090, mat_size: 0x170, m_bearing: 0xc8, m_gain: 0xd8,
+    m_swell: 0x100, by_name: true, pad: false,
+};
 fn lay() -> &'static Lay {
-    if crate::build() == crate::BUILD_FULL {
-        &FULL
+    if crate::is_full(crate::build()) {
+        crate::pick(&FULL, &STAGING)
     } else {
         &DEMO
     }
@@ -1279,7 +1292,7 @@ pub unsafe fn init(base: usize, game: &Path) -> String {
         return format!("rumble: off, other game build (TimeDateStamp {stamp}, built for {})", l.stamp);
     }
     if !l.wheel_code.is_empty() && !crate::settle::code_is(base, l.rva_wheel, l.wheel_code) {
-        return format!("rumble: off, the code at {:#x} (the wheel update) is not what was read in build 27140130", l.rva_wheel);
+        return format!("rumble: off, the code at {:#x} (the wheel update) is not what was read in build {}", l.rva_wheel, crate::build());
     }
 
     // settings: the agent's defaults, then mods\rumble.toml over them
@@ -1379,7 +1392,7 @@ pub unsafe fn init(base: usize, game: &Path) -> String {
         match crate::detour(base + l.rva_wheel, wheel_hook as *const () as usize) {
             Ok(t) => {
                 *(&raw mut T_WHEEL) = t;
-                hooked.push(if l.rva_wheel == 0x7bb9b0 { "wheel update 0x7bb9b0" } else { "wheel update 0x28e9b0" });
+                hooked.push(match l.rva_wheel { 0x7bb9b0 => "wheel update 0x7bb9b0", 0x28e9b0 => "wheel update 0x28e9b0", _ => "wheel update 0x2ab030" });
                 if l.rva_pack == 0 {
                     crate::log("rumble: no pack hook on this build; the world is found from the wheels alone");
                 } else {

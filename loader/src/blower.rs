@@ -61,55 +61,57 @@ static mut VT_FORWARD: usize = 0xa0;        // full 0xf0
 static mut MESH_SCAN: usize = 0xc00;        // full 0x1800 ? the configs grew; how far mesh_stem looks for the ".mesh" string
 
 /// The full game's values (build 27140130), after checking the code at each address this module calls or hooks.
+/// crate::pick(public build 27140130, staging build 27184849); staging values found 2026-12-06
+/// (D:\dt_port_work\staging\reports\E.md), ported, not run.
 unsafe fn full_values(base: usize) -> Result<(), String> {
     for (name, rva, hex) in [
-        ("world tick", 0x10ea520, "4157415641554154555756534881ec98060000c5f811b424"),
-        ("key", 0x72f490, "5756534883ec304989ca4489c04889d131d2f7b19c000000"),
-        ("record", 0x71f470, "5756534c8b891808000089d04189d031d2f7b19c000000c1"),
-        ("put", 0x737520, "41565756534883ec488b7a04448b0a4889cb85ff0f888601"),
-        ("dump", 0xc9aa30, "4157415641554154555756534881ec18010000c5f811b424"),
-        ("grain spawn", 0x12e8be0, "4157415641554154555756534881ec880000000f11742450"),
-        ("instance emitter", 0x26c300, "4157415641554154555756534881eca8010000c5f811b424"),
-        ("node index", 0x752240, "4154555756534883ec20488b19488b69084989d44829dd74"),
+        ("world tick", crate::pick(0x10ea520, 0x1148740), crate::pick("4157415641554154555756534881ec98060000c5f811b424", "4157415641554154555756534881eca8060000c5f811b424")),
+        ("key", crate::pick(0x72f490, 0x760210), crate::pick("5756534883ec304989ca4489c04889d131d2f7b19c000000", "5756534883ec304989ca4489c04889d131d2f7b19c000000")),
+        ("record", crate::pick(0x71f470, 0x750230), crate::pick("5756534c8b891808000089d04189d031d2f7b19c000000c1", "5756534c8b891808000089d04189d031d2f7b19c000000c1")),
+        ("put", crate::pick(0x737520, 0x7683e0), crate::pick("41565756534883ec488b7a04448b0a4889cb85ff0f888601", "41565756534883ec488b7a04448b0a4889cb85ff0f888601")),
+        ("dump", crate::pick(0xc9aa30, 0xce66f0), crate::pick("4157415641554154555756534881ec18010000c5f811b424", "4157415641554154555756534881ec18010000c5f811b424")),
+        ("grain spawn", crate::pick(0x12e8be0, 0x135bc20), crate::pick("4157415641554154555756534881ec880000000f11742450", "4157415641554154555756534881ec880000000f11742450")),
+        ("instance emitter", crate::pick(0x26c300, 0x2888c0), crate::pick("4157415641554154555756534881eca8010000c5f811b424", "4157415641554154555756534881ecb8010000c5f811b424")),
+        ("node index", crate::pick(0x752240, 0x783bc0), crate::pick("4154555756534883ec20488b19488b69084989d44829dd74", "4154555756534883ec20488b19488b69084989d44829dd74")),
     ] {
         if !crate::settle::code_is(base, rva, hex) {
-            return Err(format!("the code at {rva:#x} ({name}) is not what was read in build 27140130"));
+            return Err(format!("the code at {rva:#x} ({name}) is not what was read in build {}", crate::build()));
         }
     }
-    RVA_TICK = 0x10ea520;
-    RVA_KEY = 0x72f490;
-    RVA_RECORD = 0x71f470;
-    RVA_PUT = 0x737520;
-    RVA_DUMP = 0xc9aa30;
-    RVA_SPAWN = 0x12e8be0;
-    RVA_EMIT = 0x26c300;
-    RVA_NODE_INDEX = 0x752240;
-    W_FIELD = 0x3830;
-    W_NX = 0x38cc;
-    W_NZ = 0x38d0;
-    W_CPR = 0x38d4;
-    W_CELL = 0x38dc;
-    W_OX = 0x38ec;
-    W_OZ = 0x38f0;
-    W_LOCK = 0x157ea;
-    W_BUSY = 0x158c8;
-    W_MATERIALS = 0x3090;
-    W_MACHINES = 0x14c60;
-    W_GRAINS = 0x4900;
-    F_APPLIED = 0x818;
-    F_WANTED = 0x830;
-    M_SPEED = 0x66c;
-    M_STATE = 0xa54;
-    M_RPM = 0xa50;
-    VT_LOADER = 0x1cfdb20;
-    M_FRONT_FWD = 0xee0;
-    M_LIFT = 0x1034;
-    M_FRONT_POS = 0xf00;
-    MAT_ROW = 0x170;
-    VT_POSITION = 0xb0;
-    VT_FORWARD = 0xf0;
-    MESH_SCAN = 0x1800;
-    M_RIG = 0x588;
+    RVA_TICK = crate::pick(0x10ea520, 0x1148740);
+    RVA_KEY = crate::pick(0x72f490, 0x760210);
+    RVA_RECORD = crate::pick(0x71f470, 0x750230);
+    RVA_PUT = crate::pick(0x737520, 0x7683e0);
+    RVA_DUMP = crate::pick(0xc9aa30, 0xce66f0);
+    RVA_SPAWN = crate::pick(0x12e8be0, 0x135bc20);
+    RVA_EMIT = crate::pick(0x26c300, 0x2888c0);
+    RVA_NODE_INDEX = crate::pick(0x752240, 0x783bc0);
+    W_FIELD = crate::pick(0x3830, 0x3850);
+    W_NX = crate::pick(0x38cc, 0x38ec);
+    W_NZ = crate::pick(0x38d0, 0x38f0);
+    W_CPR = crate::pick(0x38d4, 0x38f4);
+    W_CELL = crate::pick(0x38dc, 0x38fc);
+    W_OX = crate::pick(0x38ec, 0x390c);
+    W_OZ = crate::pick(0x38f0, 0x3910);
+    W_LOCK = crate::pick(0x157ea, 0x15a8a);
+    W_BUSY = crate::pick(0x158c8, 0x15b68);
+    W_MATERIALS = crate::pick(0x3090, 0x3090);
+    W_MACHINES = crate::pick(0x14c60, 0x14ee0);
+    W_GRAINS = crate::pick(0x4900, 0x4930);
+    F_APPLIED = crate::pick(0x818, 0x818);
+    F_WANTED = crate::pick(0x830, 0x830);
+    M_SPEED = crate::pick(0x66c, 0x68c);
+    M_STATE = crate::pick(0xa54, 0xa80);
+    M_RPM = crate::pick(0xa50, 0xa7c);
+    VT_LOADER = crate::pick(0x1cfdb20, 0x1d7f020);
+    M_FRONT_FWD = crate::pick(0xee0, 0xf00);
+    M_LIFT = crate::pick(0x1034, 0x1054);
+    M_FRONT_POS = crate::pick(0xf00, 0xf20);
+    MAT_ROW = crate::pick(0x170, 0x170);
+    VT_POSITION = crate::pick(0xb0, 0xb0);
+    VT_FORWARD = crate::pick(0xf0, 0xf0);
+    MESH_SCAN = crate::pick(0x1800, 0x1800);
+    M_RIG = crate::pick(0x588, 0x588);
     Ok(())
 }
 const GRAIN_M3: f64 = 0.00125;
@@ -465,7 +467,7 @@ pub unsafe fn init(base: usize, tick_is_hooked: bool) -> String {
     if !cfg.enabled || cfg.blower.is_empty() {
         return "blower: off (enabled = false or no [[blower]] row in blower/blower.toml)".to_string();
     }
-    if crate::build() == crate::BUILD_FULL {
+    if crate::is_full(crate::build()) {
         if let Err(e) = full_values(base) {
             return format!("blower: off, {e}");
         }

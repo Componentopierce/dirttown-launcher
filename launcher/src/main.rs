@@ -276,6 +276,9 @@ fn cli(args: &[String]) -> Res<()> {
             println!("imported {} files, {}: every file matched the pack's SHA-256 list", rep.files, mb(rep.bytes));
             println!("added: {}", if rep.added.is_empty() { "none".to_string() } else { rep.added.join(", ") });
             println!("replaced: {}", if rep.replaced.is_empty() { "none".to_string() } else { rep.replaced.join(", ") });
+            if let Some(n) = &rep.note {
+                println!("note: {n}");
+            }
         }
         "export" => {
             let out = PathBuf::from(pos.first().ok_or("export FILE")?);

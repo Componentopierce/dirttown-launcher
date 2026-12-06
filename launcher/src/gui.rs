@@ -1574,7 +1574,7 @@ impl App {
                     self.run_job("Importing the pack", move |pr| {
                         let st = game_state(&g);
                         let r = import_pack(&g, &p, Some(&only), allow, &st, pr)?;
-                        Ok(format!("Imported {} files ({}), every one matched the pack's SHA-256 list. Added {}, replaced {}.", r.files, mb(r.bytes), r.added.len(), r.replaced.len()))
+                        Ok(format!("Imported {} files ({}), every one matched the pack's SHA-256 list. Added {}, replaced {}.{}", r.files, mb(r.bytes), r.added.len(), r.replaced.len(), r.note.as_ref().map(|n| format!(" ({n})")).unwrap_or_default()))
                     });
                 }
             });

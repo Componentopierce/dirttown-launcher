@@ -55,6 +55,19 @@ pub static FULL: KnownGame = KnownGame {
     installer_route: false,
     dtserver_join: false,
 };
+/// The full game's Steam staging branch (2026-12-06; the same app and folder as the public build). The sideloader
+/// loads data mods and the exe patch groups on it; its code features and the plug-in are not ported yet.
+pub static STAGING: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27184849, // Steam staging branch, build of 2026-12-06 10:30
+    exe_sha256: "7de2c8575898322ab337147cba25dfff372b83295862123b93fe945a0c8ca140",
+    pack_sha256: "0646eafd932afa9cebf4f38b8f9bfad05d5a93ff68cb1c0d64356f3f862b1163",
+    exe_size: 32_428_544,
+    pack_size: 304_134_112,
+    installer_route: false,
+    dtserver_join: false,
+};
 pub static DEMO: KnownGame = KnownGame {
     name: "Dirt Town Demo",
     app_id: 5471710,
@@ -68,7 +81,13 @@ pub static DEMO: KnownGame = KnownGame {
 };
 /// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
 /// --game or the saved setting names the other.
-pub static GAMES: [&KnownGame; 2] = [&FULL, &DEMO];
+pub static GAMES: [&KnownGame; 3] = [&FULL, &STAGING, &DEMO];
+/// Builds of one game whose mods are the same files: a pack made on one of them imports on the other (2026-12-06,
+/// the full game's public and staging branches; the sideloader ports the exe side per build).
+pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849]];
+pub fn same_family(a: u64, b: u64) -> bool {
+    a == b || FAMILIES.iter().any(|f| f.contains(&a) && f.contains(&b))
+}
 /// "26690600 and 27140130", for messages.
 pub fn known_builds() -> String {
     let mut b: Vec<u64> = GAMES.iter().map(|g| g.build).collect();
@@ -1069,7 +1088,8 @@ pub fn read_pack(path: &Path) -> Res<PackManifest> {
 pub fn pack_fits(m: &PackManifest, st: &GameState) -> Res<()> {
     // a pack is for one build: the demo's mods do not go into the full game, nor the other way (2026-12-04)
     if let Some(g) = st.game {
-        if m.game.exe_sha256 != g.exe_sha256 || m.game.pack_sha256 != g.pack_sha256 {
+        let same_build = m.game.exe_sha256 == g.exe_sha256 && m.game.pack_sha256 == g.pack_sha256;
+        if !same_build && !same_family(m.game.build, g.build) {
             return Err(format!("This pack was made for {} build {}, and this game folder holds {} build {}{}: mods need porting between builds, so nothing was imported.",
                 m.game.name, m.game.build, g.name, g.build, if st.sure { String::new() } else { format!(" (going by {})", st.told_by) }));
         }
@@ -1088,6 +1108,14 @@ pub struct ImportReport {
     pub replaced: Vec<String>,
     pub files: usize,
     pub bytes: u64,
+    /// Set when the pack was made on another build of the same game (2026-12-06), for the message and support reports.
+    pub note: Option<String>,
+}
+
+/// "made for build 27140130, this is 27184849, same family" when a fitting pack was made on another build.
+pub fn family_note(m: &PackManifest, st: &GameState) -> Option<String> {
+    let g = st.game?;
+    (m.game.build != g.build).then(|| format!("pack made for build {}, this game is build {}, same family", m.game.build, g.build))
 }
 
 /// Imports a pack: every file is checked against the manifest's size and SHA-256 as it is unpacked into
@@ -1117,7 +1145,7 @@ pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[St
     pr.total.store(chosen.iter().map(|md| md.files.iter().map(|f| f.size).sum::<u64>()).sum(), Ordering::Relaxed);
     pr.done.store(0, Ordering::Relaxed);
     let mut z = open_zip(path)?;
-    let mut rep = ImportReport::default();
+    let mut rep = ImportReport { note: family_note(&m, st), ..Default::default() };
     let result = (|| -> Res<()> {
         for md in &chosen {
             pr.say(&format!("unpacking and checking {}", md.id));

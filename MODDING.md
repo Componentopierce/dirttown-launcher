@@ -8,6 +8,7 @@ never changed.
 ```
 my_mod/
   mod.toml              who made it and what it is (required)
+  preview.png           a picture for the launcher's Library (optional; 640x360 looks best, PNG only)
   machines/...          files laid out like the game's own data:
   sites/...             a file here replaces the game's file with the same path,
   props.toml            and a new path adds a new file

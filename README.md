@@ -34,7 +34,9 @@ On the start page, under **3. Your own mods**:
 - **Add a pack (.dtpack) ...**: a pack a friend made. You see what's in it and choose whether to install it.
 - You can also drag a folder or zip onto the window.
 
-Added mods are switched on. Turn them off or change their order under **Library**.
+Added mods are switched on. Turn them off or change their order under **Library**, which shows each mod's picture.
+
+**See every machine in the pack: [the mods gallery](docs/MODS.md).**
 
 ![The library](docs/library.png)
 

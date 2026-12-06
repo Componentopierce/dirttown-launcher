@@ -104,6 +104,8 @@ struct App {
     bundled: Vec<(PathBuf, Res<PackManifest>)>,
     // the game's logo, read from its data.pack at start (None: a drawn banner stands in)
     logo: Option<egui::TextureHandle>,
+    // each mod's preview.png, read once when its row is first shown (None: it has none)
+    previews: std::collections::HashMap<String, Option<egui::TextureHandle>>,
 }
 
 pub fn run(o: Opts) -> Res<()> {
@@ -129,6 +131,7 @@ pub fn run(o: Opts) -> Res<()> {
         srv_addr: String::new(), srv_list: Vec::new(), srv_note: String::new(), found: find_games(),
         bundled: bundled_packs().into_iter().map(|p| { let m = read_pack(&p); (p, m) }).collect(),
         logo: None,
+        previews: std::collections::HashMap::new(),
     };
     if let Some(p) = o.pack {
         app.open_pack(p);
@@ -236,6 +239,26 @@ fn style(ctx: &egui::Context, game: Option<&std::path::Path>) -> Option<egui::Te
     };
     let img = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
     Some(ctx.load_texture("logo", img, egui::TextureOptions::LINEAR))
+}
+
+/// A PNG file as an egui image (RGB, RGBA, grey or palette; 8 or 16 bit). None if it is not a PNG it can read or is
+/// larger than 4096 px a side.
+fn png_image(bytes: &[u8]) -> Option<egui::ColorImage> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut r = dec.read_info().ok()?;
+    let mut buf = vec![0u8; r.output_buffer_size()];
+    let info = r.next_frame(&mut buf).ok()?;
+    let (w, h) = (info.width as usize, info.height as usize);
+    if w == 0 || h == 0 || w > 4096 || h > 4096 {
+        return None;
+    }
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => buf[..w * h * 4].to_vec(),
+        png::ColorType::GrayscaleAlpha => buf[..w * h * 2].chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        _ => return None,
+    };
+    Some(egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba))
 }
 
 /// Bold text, the game's headings and buttons.
@@ -895,7 +918,24 @@ impl App {
                     let shown = self.picked.as_ref().and_then(|p| mods.iter().find(|m| &m.id == p)).or(mods.first());
                     if let Some(m) = shown {
                         ui.set_width(detail_w);
+                        // the mod's own picture, mods\<id>\preview.png, read once
+                        let ctx = ui.ctx().clone();
+                        let tex = self.previews.entry(m.id.clone()).or_insert_with(|| {
+                            std::fs::read(game.join("mods").join(&m.id).join("preview.png")).ok().and_then(|b| png_image(&b))
+                                .map(|img| ctx.load_texture(format!("preview_{}", m.id), img, egui::TextureOptions::LINEAR))
+                        }).clone();
                         egui::ScrollArea::vertical().id_source("detail").show(ui, |ui| {
+                            if let Some(t) = &tex {
+                                // a photo taped to the sheet: a white border, a slight shadow
+                                let w = detail_w - 24.0;
+                                let h = (w * t.size()[1] as f32 / t.size()[0].max(1) as f32).min(240.0);
+                                let (r, _) = ui.allocate_exact_size(Vec2::new(w + 12.0, h + 12.0), egui::Sense::hover());
+                                let p = ui.painter();
+                                p.add(egui::epaint::Shadow { offset: Vec2::new(2.0, 3.0), blur: 6.0, spread: 0.0, color: Color32::from_black_alpha(70) }.as_shape(r, Rounding::same(1.0)));
+                                p.rect_filled(r, Rounding::same(1.0), Color32::from_rgb(0xfb, 0xf8, 0xf0));
+                                p.image(t.id(), r.shrink(6.0), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                                ui.add_space(8.0);
+                            }
                             ui.add(egui::Label::new(bold(m.card.name.to_uppercase(), 22.0).color(INK)).wrap());
                             let by = if m.card.author.is_empty() { String::new() } else { format!("by {}  ", m.card.author) };
                             ui.label(type_(format!("{by}version {}", if m.card.version.is_empty() { "?" } else { &m.card.version }), 12.5).color(MUTED));

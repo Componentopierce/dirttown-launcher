@@ -256,9 +256,135 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     paper(ui, CARD, add)
 }
 fn paper<R>(ui: &mut egui::Ui, fill: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::none().fill(fill).rounding(Rounding::same(2.0)).inner_margin(egui::Margin::same(20.0))
-        .shadow(egui::epaint::Shadow { offset: Vec2::new(3.0, 5.0), blur: 10.0, spread: 0.0, color: Color32::from_black_alpha(90) })
-        .show(ui, add).inner
+    sheet(ui, fill, fill == TICKET, add)
+}
+/// The sheet itself (2026-12-06, "like the game, buffed up"): the shadow, the paper, a faint graph-paper grid, two
+/// strips of tape at the top corners, and on a ticket a steel binder clip, all drawn under the content.
+fn sheet<R>(ui: &mut egui::Ui, fill: Color32, clip: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let under = ui.painter().add(egui::Shape::Noop);
+    let r = egui::Frame::none().inner_margin(egui::Margin { left: 22.0, right: 22.0, top: if clip { 26.0 } else { 20.0 }, bottom: 20.0 }).show(ui, add);
+    let rect = r.response.rect;
+    let mut shapes = vec![
+        egui::epaint::Shadow { offset: Vec2::new(4.0, 7.0), blur: 16.0, spread: 0.0, color: Color32::from_black_alpha(110) }.as_shape(rect, Rounding::same(2.0)).into(),
+        egui::Shape::rect_filled(rect, Rounding::same(2.0), fill),
+    ];
+    // the grid: a light line every 14 px, a slightly stronger one every 5th, as the game's notes
+    let grid = if fill == TICKET { Color32::from_rgba_premultiplied(0x10, 0x0c, 0x02, 14) } else { Color32::from_rgba_premultiplied(0x06, 0x10, 0x14, 16) };
+    let mut k = 0;
+    let mut y = rect.top() + 14.0;
+    while y < rect.bottom() - 2.0 {
+        let s = if k % 5 == 4 { Stroke::new(1.0, grid.gamma_multiply(1.8)) } else { Stroke::new(1.0, grid) };
+        shapes.push(egui::Shape::line_segment([egui::pos2(rect.left() + 1.0, y), egui::pos2(rect.right() - 1.0, y)], s));
+        y += 14.0;
+        k += 1;
+    }
+    let mut x = rect.left() + 14.0;
+    k = 0;
+    while x < rect.right() - 2.0 {
+        let s = if k % 5 == 4 { Stroke::new(1.0, grid.gamma_multiply(1.8)) } else { Stroke::new(1.0, grid) };
+        shapes.push(egui::Shape::line_segment([egui::pos2(x, rect.top() + 1.0), egui::pos2(x, rect.bottom() - 1.0)], s));
+        x += 14.0;
+        k += 1;
+    }
+    // a thin darker edge, as cut paper
+    shapes.push(egui::Shape::rect_stroke(rect, Rounding::same(2.0), Stroke::new(1.0, Color32::from_black_alpha(40))));
+    ui.painter().set(under, egui::Shape::Vec(shapes));
+    // on top of the paper, outside the content: tape strips or the clip
+    let p = ui.painter();
+    if clip {
+        let c = egui::pos2(rect.center().x, rect.top() + 2.0);
+        p.rect(egui::Rect::from_center_size(c, Vec2::new(150.0, 22.0)), Rounding::same(5.0), Color32::from_rgb(0x8f, 0x96, 0x9c), Stroke::new(1.0, Color32::from_rgb(0x4e, 0x55, 0x5b)));
+        p.rect_filled(egui::Rect::from_center_size(c + Vec2::new(0.0, -3.0), Vec2::new(120.0, 5.0)), Rounding::same(2.0), Color32::from_rgb(0x5e, 0x65, 0x6b));
+    } else {
+        let tape = Color32::from_rgba_unmultiplied(0xe8, 0xdc, 0xb0, 200);
+        for (corner, tilt) in [(rect.left_top() + Vec2::new(10.0, 2.0), -1.0f32), (rect.right_top() + Vec2::new(-10.0, 2.0), 1.0)] {
+            let (w, h) = (64.0, 18.0);
+            let a = tilt * 0.55; // radians, the strip lies across the corner
+            let (s, co) = a.sin_cos();
+            let pts: Vec<egui::Pos2> = [(-w / 2.0, -h / 2.0), (w / 2.0, -h / 2.0), (w / 2.0, h / 2.0), (-w / 2.0, h / 2.0)].iter()
+                .map(|(x, y)| corner + Vec2::new(x * co - y * s, x * s + y * co)).collect();
+            p.add(egui::Shape::convex_polygon(pts, tape, Stroke::new(1.0, Color32::from_black_alpha(25))));
+        }
+    }
+    r.inner
+}
+
+/// A page title on a yellow banner, as the game's logo: a slanted strip, ink letters with a cream shadow.
+fn banner_title(ui: &mut egui::Ui, text: &str) {
+    let font = egui::FontId::new(30.0, egui::FontFamily::Name(BOLD.into()));
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), INK);
+    let size = Vec2::new(galley.size().x + 48.0, 50.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let p = ui.painter();
+    let pts = vec![rect.left_top() + Vec2::new(10.0, 4.0), rect.right_top() + Vec2::new(-4.0, 0.0), rect.right_bottom() + Vec2::new(-12.0, -2.0), rect.left_bottom() + Vec2::new(0.0, -6.0)];
+    p.add(egui::Shape::convex_polygon(pts.iter().map(|q| *q + Vec2::new(4.0, 5.0)).collect(), Color32::from_black_alpha(90), Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(pts, YELLOW, Stroke::new(2.0, INK)));
+    let at = egui::pos2(rect.left() + 24.0, rect.center().y - 2.0);
+    p.text(at + Vec2::new(2.0, 2.0), egui::Align2::LEFT_CENTER, text, font.clone(), CARD);
+    p.text(at, egui::Align2::LEFT_CENTER, text, font, INK);
+}
+
+/// The scene behind the paper: sky over a grass field with a line of low-poly trees, as the game's menu.
+fn scene(ui: &egui::Ui, rect: egui::Rect) {
+    let p = ui.painter();
+    let horizon = rect.top() + rect.height() * 0.34;
+    let mut mesh = egui::Mesh::default();
+    let mut quad = |a: egui::Pos2, b: egui::Pos2, top: Color32, bottom: Color32| {
+        let i = mesh.vertices.len() as u32;
+        for (pos, c) in [(a, top), (egui::pos2(b.x, a.y), top), (b, bottom), (egui::pos2(a.x, b.y), bottom)] {
+            mesh.vertices.push(egui::epaint::Vertex { pos, uv: egui::epaint::WHITE_UV, color: c });
+        }
+        mesh.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+    };
+    quad(rect.left_top(), egui::pos2(rect.right(), horizon), Color32::from_rgb(0x6f, 0xa8, 0xd8), Color32::from_rgb(0xc9, 0xe0, 0xea));
+    quad(egui::pos2(rect.left(), horizon), rect.right_bottom(), Color32::from_rgb(0x8f, 0xb8, 0x4c), Color32::from_rgb(0x3b, 0x5e, 0x26));
+    p.add(egui::Shape::mesh(mesh));
+    // trees: dark green triangles of a few sizes along the horizon, the same every frame
+    let mut x = rect.left() - 10.0;
+    let mut seed = 7u32;
+    while x < rect.right() + 20.0 {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let h = 50.0 + (seed >> 16) as f32 % 70.0;
+        let w = h * 0.55;
+        let shade = if (seed >> 8) % 2 == 0 { Color32::from_rgb(0x2f, 0x5a, 0x24) } else { Color32::from_rgb(0x3d, 0x6e, 0x2c) };
+        let base = horizon + 6.0;
+        p.add(egui::Shape::convex_polygon(vec![egui::pos2(x, base - h), egui::pos2(x + w / 2.0, base), egui::pos2(x - w / 2.0, base)], shade, Stroke::NONE));
+        x += 18.0 + (seed >> 20) as f32 % 34.0;
+    }
+    // a dirt road across the field
+    p.add(egui::Shape::convex_polygon(vec![egui::pos2(rect.left(), rect.bottom() - 40.0), egui::pos2(rect.right(), horizon + 60.0), egui::pos2(rect.right(), horizon + 90.0), egui::pos2(rect.left(), rect.bottom() + 30.0)],
+        Color32::from_rgba_unmultiplied(0xa8, 0x6a, 0x3c, 150), Stroke::NONE));
+}
+
+/// The same, under a button: the words below and to the right, the arrow curving up to `target`.
+fn start_here_below(ui: &egui::Ui, target: egui::Pos2) {
+    let p = ui.painter();
+    let from = target + Vec2::new(-46.0, 32.0);
+    let ctrl = target + Vec2::new(-4.0, 30.0);
+    let pts: Vec<egui::Pos2> = (0..=20).map(|i| {
+        let t = i as f32 / 20.0;
+        from.lerp(ctrl, t).lerp(ctrl.lerp(target, t), t)
+    }).collect();
+    p.add(egui::Shape::line(pts, Stroke::new(2.2, RED)));
+    p.line_segment([target, target + Vec2::new(-7.0, 11.0)], Stroke::new(2.2, RED));
+    p.line_segment([target, target + Vec2::new(7.0, 10.0)], Stroke::new(2.2, RED));
+    p.text(from + Vec2::new(-6.0, 0.0), egui::Align2::RIGHT_CENTER, "START HERE", egui::FontId::new(15.0, egui::FontFamily::Name(BOLD.into())), RED);
+}
+/// The game's red pen "START HERE" with a curved arrow, pointing left at `target`.
+fn start_here(ui: &egui::Ui, target: egui::Pos2) {
+    let p = ui.painter();
+    let from = target + Vec2::new(150.0, -34.0);
+    let pts: Vec<egui::Pos2> = (0..=20).map(|i| {
+        let t = i as f32 / 20.0;
+        let ctrl = target + Vec2::new(90.0, -50.0);
+        let a = from.lerp(ctrl, t);
+        let b = ctrl.lerp(target, t);
+        a.lerp(b, t)
+    }).collect();
+    p.add(egui::Shape::line(pts, Stroke::new(2.2, RED)));
+    p.line_segment([target, target + Vec2::new(12.0, -9.0)], Stroke::new(2.2, RED));
+    p.line_segment([target, target + Vec2::new(14.0, 5.0)], Stroke::new(2.2, RED));
+    p.text(from + Vec2::new(6.0, 0.0), egui::Align2::LEFT_CENTER, "START HERE", egui::FontId::new(15.0, egui::FontFamily::Name(BOLD.into())), RED);
 }
 /// A step heading on a sheet: the title in bold capitals over a ruled ink line, the step's number at the right in
 /// typewriter (as the game's "NO. 01"), or a red pen tick once it is done.
@@ -476,8 +602,8 @@ impl App {
         });
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
-            ui.label(bold(if ready { "YOU'RE ALL SET" } else { "LET'S GET YOU DIGGING" }, 34.0).color(SIDE_TEXT));
-            ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(SIDE_MUTED));
+            banner_title(ui, if ready { "YOU'RE ALL SET" } else { "LET'S GET YOU DIGGING" });
+            ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
             ui.add_space(16.0);
             // ---------------- 1. the game
             card(ui, |ui| {
@@ -558,6 +684,11 @@ impl App {
                             let pack = fitting.as_ref().map(|(p, _)| p.clone());
                             self.run_job("Setting up", move |pr| easy_setup(&g2, pack.as_deref(), &st2, pr));
                         }
+                        // the game's red pen "START HERE", pointing up at the button from below
+                        let b = ui.min_rect();
+                        if !busy {
+                            start_here_below(ui, egui::pos2(b.center().x + 60.0, b.bottom() + 4.0));
+                        }
                         ui.add_space(10.0);
                         ui.vertical(|ui| {
                             ui.add_space(4.0);
@@ -627,7 +758,7 @@ impl App {
 
     fn home(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
-        egui::Frame::none().fill(CARD).stroke(Stroke::new(1.0, LINE)).rounding(Rounding::same(8.0)).inner_margin(egui::Margin::same(26.0)).show(ui, |ui| {
+        card(ui, |ui| {
             ui.set_width(ui.available_width());
             // the name of the game in the folder: from the checked files once they are in, the quick look before
             let title = match (&self.data, &self.game) {
@@ -728,9 +859,7 @@ impl App {
         let mut act: Option<(usize, u8)> = None;
         let n_on = mods.iter().filter(|m| m.on).count();
         let sheet_h = ui.available_height() - 4.0;
-        egui::Frame::none().fill(CARD).rounding(Rounding::same(2.0)).inner_margin(egui::Margin::same(20.0))
-            .shadow(egui::epaint::Shadow { offset: Vec2::new(3.0, 5.0), blur: 10.0, spread: 0.0, color: Color32::from_black_alpha(90) })
-            .show(ui, |ui| {
+        sheet(ui, CARD, false, |ui| {
             ui.set_width(ui.available_width());
             ui.set_height(sheet_h - 40.0);
             ui.horizontal(|ui| {
@@ -781,7 +910,7 @@ impl App {
                             fact(ui, "EXE PATCHES", &m.card.needs_patches.join(", "), CREAM);
                             fact(ui, "NEEDS", &m.card.depends.join(", "), CREAM);
                             fact(ui, "CARRIES", &m.card.embeds.join(", "), MUTED);
-                            fact(ui, "MADE FROM", &m.source_note(), MUTED);
+                            // where a mod's models came from is credited in CREDITS.md on GitHub, not shown here
                             if m.game_files {
                                 fact(ui, "SHARING", "Built from another game's own files: left out of share packs.", RED);
                             }
@@ -879,8 +1008,8 @@ impl App {
         };
         let (state, mods) = (d.state.clone(), d.mods.clone());
         let busy = self.job.is_some();
-        ui.label(bold("PACKS", 30.0).color(SIDE_TEXT));
-        ui.label(RichText::new("A pack is one .dtpack file holding mods and a list of every file's SHA-256. It never holds the game. Send it any way you like; this program sends nothing.").size(13.0).color(SIDE_MUTED));
+        banner_title(ui, "PACKS");
+        ui.label(RichText::new("A pack is one .dtpack file holding mods and a list of every file's SHA-256. It never holds the game. Send it any way you like; this program sends nothing.").size(13.0).color(INK));
         ui.add_space(6.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let page_w = ui.available_width() - 44.0;
@@ -1038,8 +1167,8 @@ impl App {
 
     fn servers_page(&mut self, ui: &mut egui::Ui) {
         use crate::servers;
-        ui.label(bold("SERVERS", 30.0).color(SIDE_TEXT));
-        ui.add(egui::Label::new(RichText::new("Join a Dirt Town server (dtserver). The server's mods are downloaded, checked against the hashes it names and kept in a profile of their own beside the game (the profiles folder, one folder a server): your own mods folder is not touched. Then the game starts with +connect.").size(13.0).color(SIDE_MUTED)).wrap());
+        banner_title(ui, "SERVERS");
+        ui.add(egui::Label::new(RichText::new("Join a Dirt Town server (dtserver). The server's mods are downloaded, checked against the hashes it names and kept in a profile of their own beside the game (the profiles folder, one folder a server): your own mods folder is not touched. Then the game starts with +connect.").size(13.0).color(INK)).wrap());
         ui.add_space(6.0);
         let busy = self.job.is_some();
         card(ui, |ui| {
@@ -1115,7 +1244,7 @@ impl App {
 
     fn problems_page(&mut self, ui: &mut egui::Ui) {
         let Some(game) = self.game.clone() else { return };
-        ui.label(bold("PROBLEMS", 30.0).color(SIDE_TEXT));
+        banner_title(ui, "PROBLEMS");
         let probs = self.problems();
         let Some(d) = &self.data else { return };
         let (state, last) = (d.state.clone(), d.last.clone());
@@ -1164,7 +1293,7 @@ impl App {
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {
-        ui.label(bold("SETTINGS", 30.0).color(SIDE_TEXT));
+        banner_title(ui, "SETTINGS");
         ui.add_space(4.0);
         let busy = self.job.is_some();
         card(ui, |ui| {
@@ -1344,7 +1473,7 @@ impl eframe::App for App {
                 ui.label(type_("Ready.", 14.0).color(MUTED));
             }
         });
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(18.0))).show(ctx, |ui| match self.page {
+        egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(18.0))).show(ctx, |ui| { scene(ui, ui.clip_rect()); match self.page {
             Page::Start => self.start(ui),
             Page::Home => self.home(ui),
             Page::Library => self.library(ui),
@@ -1352,7 +1481,7 @@ impl eframe::App for App {
             Page::Problems => self.problems_page(ui),
             Page::Servers => self.servers_page(ui),
             Page::Settings => self.settings(ui),
-        });
+        } });
         self.dialogs(ctx);
         if self.job.is_some() || self.loading.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));

@@ -1,0 +1,53 @@
+# Credits
+
+Dirt Town is made by **Skyturns**. This launcher and these mods are fan work and aren't made or supported by them.
+
+Many machines in the mod pack are converted from other people's mods for other games. Thank you to everyone below.
+If one of these is yours and you want the credit changed or the mod taken down, open an issue and it'll be done.
+
+## Machines and attachments
+
+| Mod in the pack | Original work |
+|---|---|
+| Bobcat 863 | Farming Simulator 22 mod: Bobcat 863 skid steer |
+| BRM Gloth 4 | RoadCraft mod: BRM Gloth 4 Hornet buggy |
+| Cat 637K | Farming Simulator 22 mod: Caterpillar 637K scraper by JWeezy Construction (FS22_Cat_637K, itch.io) |
+| Cat D4, Cat D7 | Farming Simulator 25 mod: CAT Next Gen Dozers Pack |
+| Cat D6N | Farming Simulator 22 mod: D6N LGP by genamsk (ModHub 245081) |
+| Cat D8T | Farming Simulator 19 mod: Cat D8T dozer |
+| Cat 120M style grader | RoadCraft mod: Cat 120M style motor grader |
+| CRF450R | Farming Simulator 25 mod: Honda CRF450R by TonySolis (the mod ships its own legal agreement) |
+| Crusher bucket | Farming Simulator 22 mod: Excavator Tool Pack by FS Miner, Elsn82, Nonnus |
+| Deere grader | Farming Simulator 25 mod: John Deere 872G motor grader |
+| Ford E-Series | BeamNG.drive mod: Ford E-Series by meow |
+| Ford F-350 | Farming Simulator 25 mods: GWM25 2010 Ford F-350 and GWM25 Wheel Pack by GearWrench Modding |
+| Wheel loader, skid steer and excavator tools | Farming Simulator 25 mods: Wheel Loader Shovel Pack (Macktrucker921), Wheel Loader Tools and Skid Steer Tool Pack (FS Miner), JCB HM049T breaker (CYSG) |
+| JCB 220X | Farming Simulator 25 mod: JCB 220X Excavator by RossN Mods (ModHub 311615) |
+| Chevrolet K10 | MudRunner mod: 1962 Chevrolet K10 pickup |
+| Kenworth T800 | Farming Simulator 19 mod: Kenworth T800 Dump Truck v1.0 by Daddy Rory (4MR) |
+| Kobelco SK480 | Farming Simulator 22 mod: Kobelco SK480 (FS22_Kobelco_SK480_FSM) |
+| Komatsu D355A | BeamNG.drive mod: Komatsu D355A ("killdozer" mod, built without the armour) |
+| Kubota KX080 | Farming Simulator 25 mod: Kubota KX080-4 Mini Excavator Pack by Tri-State Crew |
+| KX080 tools, rotor buckets, V-ditch bucket | Tri-State Crew (KX080-4), FS Miner, Elsn82, Nonnus (FS22 Excavator Tool Pack), Cobra8888 and Jordan (Likufix SW48), kenny456 (Liebherr R924 attachments), RossN Mods (JCB 220X) |
+| Liebherr L580 | Farming Simulator 25 mod: Liebherr L580 Pack by kenny456 (ModHub 359589) |
+| Liebherr R924 | Farming Simulator 25 mod: Liebherr R924 Compact by kenny456 (ModHub 368564) |
+| Liebherr TA230 | Farming Simulator 25 mod: Liebherr TA230 by kenny456 (ModHub 345805) |
+| Likufix drill and hammer | Farming Simulator 25 mod: Liebherr Likufix SW48 by Cobra8888 and Jordan |
+| Mason Mule GX12 | RoadCraft mod: Mason Mule GX12 |
+| Peterbilt 379 | Farming Simulator 25 mod: Peterbilt 379 Pack v1.2.1.0 by Elk Creek Manufacturing / Rockin S Ranch, with the dump body of the Kenworth T800 Dump Truck by Daddy Rory (4MR) |
+| Volvo L90 | Farming Simulator 25 mods: Volvo L90H wheel loader and Dirtdevil99's edit of it |
+
+The sites in the pack (Feature Yard, Flower Quarries, Coupler Yard and others) place copies of these machines and
+share their credits.
+
+## Other
+
+| What | Source |
+|---|---|
+| Demo machine meshes | Dirt Town Demo by Skyturns |
+| Outfit fabrics | ReSkate cosmetics |
+| Real engine sounds | A recording of a Cat 140M cold start |
+| Fonts and logo in the launcher | Read from the player's own copy of Dirt Town at start (Roboto, Apache 2.0; Courier Prime, OFL). Not included here. |
+
+Everything else (the launcher, the sideloader, the plug-in, the bobbleheads, the screening bucket, the water, snow
+and paint shaders, the sites) was made for this project.

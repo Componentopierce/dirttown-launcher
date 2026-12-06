@@ -36,6 +36,11 @@ On the start page, under **3. Your own mods**:
 
 Added mods are switched on. Turn them off or change their order under **Library**.
 
+![The library](docs/library.png)
+
+The launcher borrows the game's own look: its fonts (Roboto, Courier Prime) and logo are read from your copy of the
+game when the launcher starts. The launcher doesn't include any of the game's files.
+
 Only add mods from people you trust. A mod can carry code that runs inside your game.
 
 Want to make one? See [MODDING.md](MODDING.md).

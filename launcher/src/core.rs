@@ -1344,6 +1344,74 @@ pub fn mb(b: u64) -> String {
     }
 }
 
+// ------------------------------------------------------------------ reading one file out of the game's data.pack
+// (2026-12-06) For the launcher's look: the game's own fonts and logo, read from the player's own game at start, so
+// the launcher carries none of the game's files. Read only. DIGP format: past the 4-byte magic every byte is XORed
+// with a 32-byte key by (file offset - 4) mod 32; the header names the index; each entry is zlib or stored.
+// key: df022f76cac10a0a53bec444b6d5165d27bff9685ee55d3fecd6f75a13d27a8a (tools/digp.py)
+const DIGP_KEY: [u8; 32] = [0xdf, 0x02, 0x2f, 0x76, 0xca, 0xc1, 0x0a, 0x0a, 0x53, 0xbe, 0xc4, 0x44, 0xb6, 0xd5, 0x16, 0x5d,
+                            0x27, 0xbf, 0xf9, 0x68, 0x5e, 0xe5, 0x5d, 0x3f, 0xec, 0xd6, 0xf7, 0x5a, 0x13, 0xd2, 0x7a, 0x8a];
+fn digp_read_at(f: &mut File, off: u64, len: usize) -> Res<Vec<u8>> {
+    use std::io::Seek;
+    f.seek(io::SeekFrom::Start(off)).map_err(e("data.pack"))?;
+    let mut b = vec![0u8; len];
+    f.read_exact(&mut b).map_err(e("data.pack"))?;
+    for (i, x) in b.iter_mut().enumerate() {
+        *x ^= DIGP_KEY[((off - 4 + i as u64) & 31) as usize];
+    }
+    Ok(b)
+}
+/// One file of the game's data.pack, unpacked, by its name in the pack (e.g. "fonts/Roboto-Bold.ttf").
+pub fn read_game_file(game: &Path, name: &str) -> Res<Vec<u8>> {
+    let mut f = File::open(game.join(PACK)).map_err(e("data.pack"))?;
+    let mut magic = [0u8; 4];
+    f.read_exact(&mut magic).map_err(e("data.pack"))?;
+    if &magic != b"DIGP" {
+        return Err("data.pack is not a pack this launcher reads".into());
+    }
+    let h = digp_read_at(&mut f, 4, 20)?;
+    let ioff = u64::from_le_bytes(h[4..12].try_into().unwrap());
+    let isz = u64::from_le_bytes(h[12..20].try_into().unwrap());
+    if isz > 64 << 20 {
+        return Err("data.pack's index is not readable".into());
+    }
+    let ix = digp_read_at(&mut f, ioff, isz as usize)?;
+    let rd = |p: usize, n: usize| ix.get(p..p + n).ok_or_else(|| "data.pack's index is cut short".to_string());
+    let count = u32::from_le_bytes(rd(0, 4)?.try_into().unwrap());
+    let mut p = 4;
+    for _ in 0..count {
+        let ln = u16::from_le_bytes(rd(p, 2)?.try_into().unwrap()) as usize;
+        p += 2;
+        let nm = rd(p, ln)?;
+        p += ln;
+        let comp = rd(p, 1)?[0];
+        let off = u64::from_le_bytes(rd(p + 1, 8)?.try_into().unwrap());
+        let usz = u64::from_le_bytes(rd(p + 9, 8)?.try_into().unwrap());
+        let csz = u64::from_le_bytes(rd(p + 17, 8)?.try_into().unwrap());
+        p += 25;
+        if nm != name.as_bytes() {
+            continue;
+        }
+        if csz > 256 << 20 || usz > 256 << 20 {
+            return Err(format!("{name} in data.pack is too big to read here"));
+        }
+        let raw = digp_read_at(&mut f, off, csz as usize)?;
+        if comp == 0 {
+            return Ok(raw);
+        }
+        let mut out = Vec::with_capacity(usz as usize);
+        if flate2::read::ZlibDecoder::new(&raw[..]).read_to_end(&mut out).is_ok() && out.len() as u64 == usz {
+            return Ok(out);
+        }
+        out.clear();
+        if flate2::read::DeflateDecoder::new(&raw[..]).read_to_end(&mut out).is_ok() && out.len() as u64 == usz {
+            return Ok(out);
+        }
+        return Err(format!("{name} in data.pack could not be unpacked"));
+    }
+    Err(format!("{name} is not in data.pack"))
+}
+
 // ------------------------------------------------------------------ the easy start page (2026-12-06)
 // For friends who only have the game and this launcher: the packs that came with the launcher are found by
 // themselves, and a mod someone downloaded (a folder or a .zip) goes in with one button.

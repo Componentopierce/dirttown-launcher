@@ -1,5 +1,8 @@
 //! The launcher's window: a sidebar (Home, Library, Packs, Problems, Settings) and one page beside it.
-//! Colours follow the game's own menu (cream paper f0e7d0, ink 2a2318, red b33a2b), turned dark for a launcher.
+//! 2026-12-06: it looks like the game's own start menu: cream paper cards and yellow job tickets on a dark ground, ink
+//! text, ink-outlined buttons, red pen marks, and the game's fonts (Roboto, Courier Prime) and logo, read at start from
+//! the player's own data.pack (the launcher carries none of the game's files; without them it falls back to
+//! Bahnschrift, then egui's own font, and a drawn logo).
 //! Long jobs (hashing the pack, import, export) run on a worker thread; the window shows their progress.
 
 use crate::core::*;
@@ -18,17 +21,24 @@ pub struct Opts {
     pub shot: Option<PathBuf>,
 }
 
-const BG: Color32 = Color32::from_rgb(0x1b, 0x17, 0x12);
-const SIDE: Color32 = Color32::from_rgb(0x12, 0x0f, 0x0b);
-const CARD: Color32 = Color32::from_rgb(0x26, 0x20, 0x19);
-const CARD_HI: Color32 = Color32::from_rgb(0x33, 0x2b, 0x21);
-const LINE: Color32 = Color32::from_rgb(0x45, 0x3b, 0x2d);
-const CREAM: Color32 = Color32::from_rgb(0xf0, 0xe7, 0xd0);
-const MUTED: Color32 = Color32::from_rgb(0xa5, 0x97, 0x7c);
-const RED: Color32 = Color32::from_rgb(0xd2, 0x4b, 0x3a);
-const AMBER: Color32 = Color32::from_rgb(0xf2, 0xb2, 0x33);
-const GREEN: Color32 = Color32::from_rgb(0x8f, 0xb8, 0x6a);
+// The game's start menu, as colours. The old names stay so every page takes them: CARD is paper, CREAM the ink text
+// on it, AMBER the accent text (a dark mustard that reads on paper), YELLOW the logo and ticket yellow.
+const BG: Color32 = Color32::from_rgb(0x26, 0x2e, 0x22); // dark grass behind the paper, as the game's menu scene
+const SIDE: Color32 = Color32::from_rgb(0x1e, 0x1a, 0x14); // ink-brown board for the sidebar
+const SIDE_TEXT: Color32 = Color32::from_rgb(0xf0, 0xe7, 0xd0);
+const SIDE_MUTED: Color32 = Color32::from_rgb(0xa8, 0x9c, 0x82);
+const CARD: Color32 = Color32::from_rgb(0xf0, 0xe7, 0xd0); // cream paper
+const CARD_HI: Color32 = Color32::from_rgb(0xe4, 0xd8, 0xbb); // a field on the paper
+const TICKET: Color32 = Color32::from_rgb(0xf4, 0xe4, 0xa2); // the yellow job ticket
+const LINE: Color32 = Color32::from_rgb(0xc7, 0xb9, 0x97); // the paper's ruled lines
+const CREAM: Color32 = Color32::from_rgb(0x2a, 0x23, 0x18); // ink: the text on paper
+const MUTED: Color32 = Color32::from_rgb(0x74, 0x68, 0x52);
+const RED: Color32 = Color32::from_rgb(0xb3, 0x3a, 0x2b); // red pen
+const AMBER: Color32 = Color32::from_rgb(0x9a, 0x62, 0x08);
+const YELLOW: Color32 = Color32::from_rgb(0xf2, 0xc0, 0x24);
+const GREEN: Color32 = Color32::from_rgb(0x3d, 0x76, 0x2c);
 const INK: Color32 = Color32::from_rgb(0x2a, 0x23, 0x18);
+const BOLD: &str = "bold"; // Roboto Bold: headings, buttons, the site-register look
 
 #[derive(PartialEq, Clone, Copy)]
 enum Page {
@@ -92,6 +102,8 @@ struct App {
     found: Vec<Found>,
     // the easy start page (2026-12-06): packs that came with the launcher, read once
     bundled: Vec<(PathBuf, Res<PackManifest>)>,
+    // the game's logo, read from its data.pack at start (None: a drawn banner stands in)
+    logo: Option<egui::TextureHandle>,
 }
 
 pub fn run(o: Opts) -> Res<()> {
@@ -116,6 +128,7 @@ pub fn run(o: Opts) -> Res<()> {
         with_game_files: false, confirm: Confirm::None, purge: false, shot: o.shot, frames: 0, shot_asked: false,
         srv_addr: String::new(), srv_list: Vec::new(), srv_note: String::new(), found: find_games(),
         bundled: bundled_packs().into_iter().map(|p| { let m = read_pack(&p); (p, m) }).collect(),
+        logo: None,
     };
     if let Some(p) = o.pack {
         app.open_pack(p);
@@ -127,51 +140,173 @@ pub fn run(o: Opts) -> Res<()> {
         viewport = viewport.with_position([-20000.0, -20000.0]).with_active(false).with_taskbar(false);
     }
     let native = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native("Dirt Town Launcher", native, Box::new(|cc| {
-        style(&cc.egui_ctx);
+    let font_game = app.game.clone().or_else(|| app.found.first().map(|f| f.path.clone()));
+    eframe::run_native("Dirt Town Launcher", native, Box::new(move |cc| {
+        let mut app = app;
+        app.logo = style(&cc.egui_ctx, font_game.as_deref());
         Ok(Box::new(app))
     })).map_err(|x| format!("the window could not be opened: {x}"))
 }
 
-fn style(ctx: &egui::Context) {
-    let mut v = egui::Visuals::dark();
+/// The game's look. Fonts and the logo come out of the player's own data.pack (`game`); without it, Bahnschrift
+/// (every Windows 10/11 has it) stands in, then egui's own font. Returns the logo as a texture, if the game had one.
+fn style(ctx: &egui::Context, game: Option<&std::path::Path>) -> Option<egui::TextureHandle> {
+    let from_game = |name: &str| game.and_then(|g| read_game_file(g, name).ok());
+    let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    let bahn = || std::fs::read(windir.join("Fonts").join("bahnschrift.ttf")).ok();
+    let mut fonts = egui::FontDefinitions::default();
+    let mut put = |key: &str, bytes: Option<Vec<u8>>, family: egui::FontFamily| {
+        if let Some(b) = bytes {
+            fonts.font_data.insert(key.into(), egui::FontData::from_owned(b));
+            fonts.families.entry(family).or_default().insert(0, key.into());
+        }
+    };
+    let body = from_game("fonts/Roboto-Medium.ttf").or_else(bahn);
+    let bold = from_game("fonts/Roboto-Bold.ttf").or_else(bahn);
+    put("body", body, egui::FontFamily::Proportional);
+    put("mono", from_game("fonts/CourierPrime-Bold.ttf"), egui::FontFamily::Monospace);
+    // the bold family falls back to the body fonts, so a missing Roboto Bold never leaves it empty
+    let mut bold_chain: Vec<String> = Vec::new();
+    if let Some(b) = bold {
+        fonts.font_data.insert("bold".into(), egui::FontData::from_owned(b));
+        bold_chain.push("bold".into());
+    }
+    bold_chain.extend(fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default());
+    fonts.families.insert(egui::FontFamily::Name(BOLD.into()), bold_chain);
+    ctx.set_fonts(fonts);
+
+    let mut v = egui::Visuals::light();
     v.panel_fill = BG;
     v.window_fill = CARD;
-    v.extreme_bg_color = SIDE;
+    v.faint_bg_color = CARD_HI;
+    v.extreme_bg_color = Color32::from_rgb(0xfb, 0xf6, 0xe8); // a text box: whiter paper
+    v.code_bg_color = CARD_HI;
     v.override_text_color = Some(CREAM);
-    v.selection.bg_fill = Color32::from_rgb(0x6b, 0x2a, 0x21);
-    v.selection.stroke = Stroke::new(1.0, CREAM);
-    v.hyperlink_color = AMBER;
+    v.selection.bg_fill = TICKET;
+    v.selection.stroke = Stroke::new(1.5, INK);
+    v.hyperlink_color = RED;
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.noninteractive, &mut v.widgets.open] {
-        w.rounding = Rounding::same(4.0);
+        w.rounding = Rounding::same(2.0); // the game's boxes are square-cornered
+        w.fg_stroke = Stroke::new(1.5, INK);
     }
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
-    v.widgets.inactive.bg_fill = CARD_HI;
-    v.widgets.inactive.weak_bg_fill = CARD_HI;
-    v.widgets.hovered.bg_fill = Color32::from_rgb(0x4a, 0x3e, 0x2e);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x4a, 0x3e, 0x2e);
-    v.widgets.active.bg_fill = Color32::from_rgb(0x5a, 0x4b, 0x37);
-    v.widgets.active.weak_bg_fill = Color32::from_rgb(0x5a, 0x4b, 0x37);
+    v.widgets.noninteractive.bg_fill = CARD;
+    // buttons: paper with an ink outline, as the game's CLOSE / SETTINGS / QUIT
+    v.widgets.inactive.bg_fill = CARD;
+    v.widgets.inactive.weak_bg_fill = CARD;
+    v.widgets.inactive.bg_stroke = Stroke::new(1.6, INK);
+    v.widgets.hovered.bg_fill = TICKET;
+    v.widgets.hovered.weak_bg_fill = TICKET;
+    v.widgets.hovered.bg_stroke = Stroke::new(2.0, INK);
+    v.widgets.hovered.expansion = 0.0;
+    v.widgets.active.bg_fill = Color32::from_rgb(0xe8, 0xd2, 0x7c);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(0xe8, 0xd2, 0x7c);
+    v.widgets.active.bg_stroke = Stroke::new(2.0, INK);
+    v.window_rounding = Rounding::same(3.0);
+    v.window_stroke = Stroke::new(1.5, INK);
+    v.window_shadow = egui::epaint::Shadow { offset: Vec2::new(4.0, 6.0), blur: 14.0, spread: 0.0, color: Color32::from_black_alpha(110) };
     ctx.set_visuals(v);
     let mut s = (*ctx.style()).clone();
-    s.spacing.item_spacing = Vec2::new(8.0, 7.0);
-    s.spacing.button_padding = Vec2::new(12.0, 6.0);
+    s.spacing.item_spacing = Vec2::new(10.0, 8.0);
+    s.spacing.button_padding = Vec2::new(14.0, 7.0);
     for (ts, f) in s.text_styles.iter_mut() {
-        f.size = match ts {
-            egui::TextStyle::Heading => 24.0,
-            egui::TextStyle::Small => 12.0,
-            _ => 15.0,
+        *f = match ts {
+            egui::TextStyle::Heading => egui::FontId::new(26.0, egui::FontFamily::Name(BOLD.into())),
+            egui::TextStyle::Button => egui::FontId::new(15.0, egui::FontFamily::Name(BOLD.into())),
+            egui::TextStyle::Small => egui::FontId::new(12.5, egui::FontFamily::Proportional),
+            egui::TextStyle::Monospace => egui::FontId::new(14.0, egui::FontFamily::Monospace),
+            _ => egui::FontId::new(15.0, egui::FontFamily::Proportional),
         };
     }
     ctx.set_style(s);
+
+    // the game's own logo (the yellow banner), when its data.pack has it
+    let png = from_game("ui/logo.png")?;
+    let dec = png::Decoder::new(std::io::Cursor::new(png));
+    let mut dec = dec;
+    dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut r = dec.read_info().ok()?;
+    let mut buf = vec![0u8; r.output_buffer_size()];
+    let info = r.next_frame(&mut buf).ok()?;
+    let (w, h) = (info.width as usize, info.height as usize);
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => buf[..w * h * 4].to_vec(),
+        png::ColorType::GrayscaleAlpha => buf[..w * h * 2].chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        _ => return None,
+    };
+    let img = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
+    Some(ctx.load_texture("logo", img, egui::TextureOptions::LINEAR))
+}
+
+/// Bold text, the game's headings and buttons.
+fn bold(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text).family(egui::FontFamily::Name(BOLD.into())).size(size)
+}
+/// Typewriter text, the game's small print (Courier Prime).
+fn type_(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text).family(egui::FontFamily::Monospace).size(size)
 }
 
 fn chip(ui: &mut egui::Ui, text: &str, fg: Color32) {
-    egui::Frame::none().fill(CARD_HI).stroke(Stroke::new(1.0, fg.gamma_multiply(0.6))).rounding(Rounding::same(3.0)).inner_margin(egui::Margin::symmetric(6.0, 1.0))
-        .show(ui, |ui| ui.label(RichText::new(text).size(11.5).color(fg)));
+    egui::Frame::none().stroke(Stroke::new(1.3, fg)).rounding(Rounding::same(1.0)).inner_margin(egui::Margin::symmetric(6.0, 1.0))
+        .show(ui, |ui| ui.label(type_(text, 12.0).color(fg)));
 }
+/// A sheet of paper with a soft shadow, as the game's register and tickets.
 fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::none().fill(CARD).stroke(Stroke::new(1.0, LINE)).rounding(Rounding::same(6.0)).inner_margin(egui::Margin::same(14.0)).show(ui, add).inner
+    paper(ui, CARD, add)
+}
+fn paper<R>(ui: &mut egui::Ui, fill: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::none().fill(fill).rounding(Rounding::same(2.0)).inner_margin(egui::Margin::same(20.0))
+        .shadow(egui::epaint::Shadow { offset: Vec2::new(3.0, 5.0), blur: 10.0, spread: 0.0, color: Color32::from_black_alpha(90) })
+        .show(ui, add).inner
+}
+/// A step heading on a sheet: the title in bold capitals over a ruled ink line, the step's number at the right in
+/// typewriter (as the game's "NO. 01"), or a red pen tick once it is done.
+fn step_head(ui: &mut egui::Ui, n: &str, title: &str, done: bool) {
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 34.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.text(egui::pos2(rect.left(), rect.top() + 14.0), egui::Align2::LEFT_CENTER, title.to_uppercase(), egui::FontId::new(23.0, egui::FontFamily::Name(BOLD.into())), INK);
+    if done {
+        // a red pen tick, a little crooked
+        let c = egui::pos2(rect.right() - 16.0, rect.top() + 13.0);
+        p.line_segment([c + Vec2::new(-10.0, 0.0), c + Vec2::new(-3.0, 8.0)], Stroke::new(3.0, RED));
+        p.line_segment([c + Vec2::new(-3.0, 8.0), c + Vec2::new(11.0, -11.0)], Stroke::new(3.0, RED));
+    } else {
+        p.text(egui::pos2(rect.right(), rect.top() + 14.0), egui::Align2::RIGHT_CENTER, format!("STEP {n}"), egui::FontId::new(13.0, egui::FontFamily::Monospace), MUTED);
+    }
+    p.line_segment([egui::pos2(rect.left(), rect.bottom() - 4.0), egui::pos2(rect.right(), rect.bottom() - 4.0)], Stroke::new(2.0, INK));
+    ui.add_space(4.0);
+}
+/// One game as a line of the game's site register: its name in bold capitals on a ruled line; the one in use is
+/// circled in red pen, as the game circles the chosen site.
+fn game_tile(ui: &mut egui::Ui, name: &str, sub: &str, selected: bool, enabled: bool) -> egui::Response {
+    let size = Vec2::new(300.0, 52.0);
+    let (rect, resp) = ui.allocate_exact_size(size, if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let hovered = resp.hovered() && enabled;
+    let p = ui.painter();
+    if hovered && !selected {
+        p.rect_filled(rect.shrink2(Vec2::new(0.0, 4.0)), Rounding::same(2.0), CARD_HI);
+    }
+    let x = rect.left() + 18.0;
+    p.text(egui::pos2(x, rect.center().y - 7.0), egui::Align2::LEFT_CENTER, name.to_uppercase(), egui::FontId::new(21.0, egui::FontFamily::Name(BOLD.into())), if selected { RED } else { INK });
+    p.text(egui::pos2(x, rect.center().y + 13.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::new(12.5, egui::FontFamily::Monospace), if selected { RED } else { MUTED });
+    if selected {
+        // the red pen ring: an ellipse drawn twice, a little off, like a hand did it
+        for (dx, dy, k) in [(0.0f32, 0.0f32, 1.0f32), (2.0, -1.5, 0.97)] {
+            let c = rect.center() + Vec2::new(dx, dy);
+            let (a, b) = (rect.width() * 0.5 * k, rect.height() * 0.5 * k);
+            let pts: Vec<egui::Pos2> = (0..=48).map(|i| {
+                let t = i as f32 / 48.0 * std::f32::consts::TAU;
+                c + Vec2::new(a * t.cos(), b * t.sin())
+            }).collect();
+            p.add(egui::Shape::line(pts, Stroke::new(1.8, RED)));
+        }
+    }
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
 }
 fn fact(ui: &mut egui::Ui, label: &str, value: &str, col: Color32) {
     if value.is_empty() {
@@ -182,8 +317,17 @@ fn fact(ui: &mut egui::Ui, label: &str, value: &str, col: Color32) {
         ui.add(egui::Label::new(RichText::new(value).color(col)).wrap());
     });
 }
-fn big_button(ui: &mut egui::Ui, text: &str, fill: Color32, fg: Color32, enabled: bool) -> bool {
-    ui.add_enabled(enabled, egui::Button::new(RichText::new(text).size(22.0).strong().color(fg)).fill(fill).min_size(Vec2::new(210.0, 56.0)).rounding(Rounding::same(6.0))).clicked()
+/// The big button: ink filled with paper letters, as the game's PLAY on a job ticket. `fill`/`fg` are kept for the
+/// callers; the look is the game's either way.
+fn big_button(ui: &mut egui::Ui, text: &str, _fill: Color32, _fg: Color32, enabled: bool) -> bool {
+    let id = ui.next_auto_id();
+    let hot = ui.ctx().read_response(id).map_or(false, |r| r.hovered()) && enabled;
+    let fill = if hot { Color32::from_rgb(0x45, 0x3a, 0x29) } else { INK };
+    let r = ui.add_enabled(enabled, egui::Button::new(bold(text, 24.0).color(CARD)).fill(fill).stroke(Stroke::new(2.0, INK)).min_size(Vec2::new(240.0, 60.0)).rounding(Rounding::same(2.0)));
+    if hot {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    r.clicked()
 }
 
 impl App {
@@ -247,8 +391,21 @@ impl App {
     fn sidebar(&mut self, ctx: &egui::Context, n_problems: usize) {
         egui::SidePanel::left("side").exact_width(214.0).resizable(false).frame(egui::Frame::none().fill(SIDE).inner_margin(egui::Margin::same(14.0))).show(ctx, |ui| {
             ui.add_space(6.0);
-            ui.label(RichText::new("DIRT TOWN").size(26.0).strong().color(CREAM));
-            ui.label(RichText::new("MOD LAUNCHER").size(12.5).color(AMBER));
+            // the game's logo; a drawn yellow banner when the game's data.pack could not be read
+            if let Some(t) = &self.logo {
+                let w = 186.0;
+                let h = w * t.size()[1] as f32 / t.size()[0].max(1) as f32;
+                ui.add(egui::Image::new((t.id(), Vec2::new(w, h))));
+            } else {
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(186.0, 58.0), egui::Sense::hover());
+                let p = ui.painter();
+                let pts = vec![rect.left_top() + Vec2::new(6.0, 6.0), rect.right_top(), rect.right_bottom() - Vec2::new(6.0, 4.0), rect.left_bottom() + Vec2::new(0.0, -2.0)];
+                p.add(egui::Shape::convex_polygon(pts, YELLOW, Stroke::NONE));
+                p.text(rect.center() + Vec2::new(2.0, 2.0), egui::Align2::CENTER_CENTER, "DIRT TOWN", egui::FontId::new(30.0, egui::FontFamily::Name(BOLD.into())), INK);
+                p.text(rect.center(), egui::Align2::CENTER_CENTER, "DIRT TOWN", egui::FontId::new(30.0, egui::FontFamily::Name(BOLD.into())), CARD);
+            }
+            ui.add_space(4.0);
+            ui.label(type_("MOD LAUNCHER", 14.0).color(YELLOW));
             ui.add_space(18.0);
             let n_on = self.data.as_ref().map(|d| d.mods.iter().filter(|m| m.on).count()).unwrap_or(0);
             let items = [
@@ -262,20 +419,24 @@ impl App {
             ];
             for (p, label) in items {
                 let on = self.page == p;
-                let col = if p == Page::Problems && n_problems > 0 { RED } else if on { CREAM } else { MUTED };
-                let b = egui::Button::new(RichText::new(label).size(16.0).color(col)).fill(if on { CARD_HI } else { SIDE }).min_size(Vec2::new(186.0, 36.0)).rounding(Rounding::same(5.0));
-                if ui.add(b).clicked() {
+                // the page you are on is a slip of paper; the others are chalk on the board
+                let col = if on { INK } else if p == Page::Problems && n_problems > 0 { Color32::from_rgb(0xf0, 0x7a, 0x62) } else { SIDE_MUTED };
+                let b = egui::Button::new(bold(label.to_uppercase(), 15.5).color(col)).fill(if on { CARD } else { SIDE }).stroke(Stroke::NONE).min_size(Vec2::new(186.0, 38.0)).rounding(Rounding::same(2.0));
+                let r = ui.add(b);
+                if r.hovered() && !on {
+                    ui.painter().rect_stroke(r.rect, Rounding::same(2.0), Stroke::new(1.2, SIDE_TEXT.gamma_multiply(0.5)));
+                }
+                if r.clicked() {
                     self.page = p;
                 }
             }
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                ui.label(RichText::new("Network: only the Servers page, to the address you give or the LAN.").size(11.0).color(MUTED));
                 let build = match self.data.as_ref().and_then(|d| d.state.game.map(|g| (g.build, d.state.stock()))) {
                     Some((b, true)) => format!("game build {b}"),
                     Some((b, false)) => format!("game not stock (knows build {b})"),
                     None => format!("knows builds {}", known_builds()),
                 };
-                ui.label(RichText::new(format!("launcher {} / sideloader {SIDELOADER_VERSION} / {build}", env!("CARGO_PKG_VERSION"))).size(11.0).color(MUTED));
+                ui.label(type_(format!("launcher {} / sideloader {SIDELOADER_VERSION} / {build}", env!("CARGO_PKG_VERSION")), 11.0).color(SIDE_MUTED));
             });
         });
     }
@@ -304,32 +465,37 @@ impl App {
     /// the launcher, PLAY, and adding your own mods. Everything else stays on the other pages.
     fn start(&mut self, ui: &mut egui::Ui) {
         let busy = self.job.is_some();
-        let step = |ui: &mut egui::Ui, n: &str, t: &str| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(n).size(22.0).strong().color(AMBER));
-                ui.label(RichText::new(t).size(20.0).strong());
-            });
-        };
+        // what steps 1 and 2 show as done
+        let picked = self.game.is_some() && self.data.is_some();
+        let ready = self.data.as_ref().map_or(false, |d| {
+            let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
+            let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
+            let missing = self.bundled.iter().find_map(|(_, m)| m.as_ref().ok().filter(|m| pack_fits(m, &d.state).is_ok()))
+                .map_or(false, |m| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            d.state.stock() && sl_ok && !missing
+        });
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.label(RichText::new("Welcome! Three steps and you're playing.").size(15.0).color(MUTED));
-            ui.add_space(8.0);
+            ui.add_space(4.0);
+            ui.label(bold(if ready { "YOU'RE ALL SET" } else { "LET'S GET YOU DIGGING" }, 34.0).color(SIDE_TEXT));
+            ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(SIDE_MUTED));
+            ui.add_space(16.0);
             // ---------------- 1. the game
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                step(ui, "1", "Pick your game");
+                step_head(ui, "1", "Pick your game", picked);
+                ui.add_space(6.0);
                 if self.found.is_empty() {
                     ui.label(RichText::new("Steam's folders hold neither Dirt Town nor Dirt Town Demo. Install it from Steam, or show us where it is:").color(RED));
                 }
                 ui.horizontal_wrapped(|ui| {
                     for f in self.found.clone() {
                         let on = self.game.as_ref().map_or(false, |g| g == &f.path);
-                        let text = RichText::new(format!("{}\n{}", f.game.name, if on { "selected" } else { "click to use" })).size(17.0).color(if on { INK } else { CREAM });
-                        let b = egui::Button::new(text).fill(if on { AMBER } else { CARD_HI }).min_size(Vec2::new(230.0, 64.0)).rounding(Rounding::same(6.0));
-                        if ui.add_enabled(!busy, b).on_hover_text(f.path.display().to_string()).clicked() && !on {
+                        let sub = if on { "In use".to_string() } else { "Click to use".to_string() };
+                        if game_tile(ui, f.game.name, &sub, on, !busy).on_hover_text(f.path.display().to_string()).clicked() && !on {
                             self.use_game(f.path.clone());
                         }
                     }
-                    if ui.add_enabled(!busy, egui::Button::new("Somewhere else ...")).clicked() {
+                    if ui.add_enabled(!busy, egui::Button::new("SOMEWHERE ELSE ...")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().set_title("The folder that holds dirttown.exe").pick_folder() {
                             if is_game_folder(&p) {
                                 self.use_game(p);
@@ -340,7 +506,7 @@ impl App {
                     }
                 });
             });
-            ui.add_space(10.0);
+            ui.add_space(16.0);
             let Some(game) = self.game.clone() else { return };
             let Some(d) = &self.data else {
                 card(ui, |ui| {
@@ -357,10 +523,11 @@ impl App {
             // the pack that came with the launcher and fits this game
             let fitting = self.bundled.iter().find_map(|(p, m)| m.as_ref().ok().filter(|m| pack_fits(m, &st).is_ok()).map(|m| (p.clone(), m.clone())));
             let pack_missing = fitting.as_ref().map_or(false, |(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
-            // ---------------- 2. set up, then play
-            card(ui, |ui| {
+            // ---------------- 2. set up, then play: the yellow job ticket
+            paper(ui, TICKET, |ui| {
                 ui.set_width(ui.available_width());
-                step(ui, "2", "Get the mods ready, then play");
+                step_head(ui, "2", if ready { "Play" } else { "Get the mods ready" }, ready);
+                ui.add_space(6.0);
                 if !st.stock() {
                     ui.label(RichText::new(match st.updated_to() {
                         Some(b) => format!("Steam updated the game (build {b}). These mods were made for an older build, so the game runs without them until a new launcher comes. You can still play."),
@@ -393,8 +560,11 @@ impl App {
                         }
                         ui.add_space(10.0);
                         ui.vertical(|ui| {
-                            ui.label(RichText::new("Close the game first. This puts one small file (version.dll) beside the game and the mods in its mods folder. No game file is changed.").size(13.0).color(MUTED));
-                            ui.label(RichText::new("Windows or your antivirus may ask about it: it is not signed.").size(12.0).color(MUTED));
+                            ui.add_space(4.0);
+                            ui.label(bold("Close the game first. Takes a few minutes the first time.", 16.0).color(INK));
+                            ui.label(type_("Adds one small file (version.dll) and a mods folder.", 13.5).color(MUTED));
+                            ui.label(type_("Your game files aren't changed. Windows may ask about it:", 13.5).color(MUTED));
+                            ui.label(type_("it isn't signed.", 13.5).color(MUTED));
                         });
                     } else {
                         if big_button(ui, "PLAY", AMBER, INK, !busy) {
@@ -403,46 +573,54 @@ impl App {
                         }
                         ui.add_space(10.0);
                         ui.vertical(|ui| {
-                            ui.label(RichText::new(format!("Ready: {n_on} mods on. Starting from Steam works too.")).color(GREEN));
-                            ui.label(RichText::new("Playing together: everyone needs the same mods. One of you presses HOST in the game, the others Join.").size(12.5).color(MUTED));
+                            ui.add_space(4.0);
+                            ui.label(bold(format!("{n_on} MODS READY"), 19.0).color(GREEN));
+                            ui.label(type_("Playing with friends? Everyone needs the same mods.", 13.5).color(MUTED));
+                            ui.label(type_("One of you presses HOST in the game, the others Join.", 13.5).color(MUTED));
                         });
                     }
                 });
             });
-            ui.add_space(10.0);
+            ui.add_space(16.0);
             // ---------------- 3. your own mods
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                step(ui, "3", "Your own mods (optional)");
-                ui.label(RichText::new("Downloaded a mod? Add its folder or its .zip here, or drop it on this window. It goes into the game's mods folder and is switched on.").size(13.0).color(MUTED));
+                step_head(ui, "3", "Your own mods", false);
+                ui.label(type_("Optional. Downloaded a mod? Add its folder or .zip, or drag it onto this window. It's switched on right away.", 13.5).color(MUTED));
+                ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     let ok = !busy && sl_ok;
-                    if ui.add_enabled(ok, egui::Button::new("Add a mod folder ...")).clicked() {
+                    if ui.add_enabled(ok, egui::Button::new("ADD A MOD FOLDER ...")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().set_title("The mod's folder (the one with mod.toml)").pick_folder() {
                             self.add_own(p);
                         }
                     }
-                    if ui.add_enabled(ok, egui::Button::new("Add a mod .zip ...")).clicked() {
+                    if ui.add_enabled(ok, egui::Button::new("ADD A MOD .ZIP ...")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().add_filter("zip", &["zip"]).pick_file() {
                             self.add_own(p);
                         }
                     }
-                    if ui.add_enabled(ok, egui::Button::new("Add a pack (.dtpack) ...")).clicked() {
+                    if ui.add_enabled(ok, egui::Button::new("ADD A PACK (.DTPACK) ...")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack", &[PACK_EXT]).pick_file() {
                             self.open_pack(p);
                         }
                     }
-                    if ui.button("Switch mods on or off").clicked() {
+                });
+                // the quieter actions: plain text buttons under the three adds
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::new(type_("Switch mods on or off", 14.0).color(RED).underline()).frame(false)).clicked() {
                         self.page = Page::Library;
                     }
-                    if ui.button("Open the mods folder").clicked() {
+                    ui.label(type_("|", 14.0).color(LINE));
+                    if ui.add(egui::Button::new(type_("Open the mods folder", 14.0).color(RED).underline()).frame(false)).clicked() {
                         open_in_explorer(&game.join("mods"));
                     }
                 });
                 if !sl_ok {
-                    ui.label(RichText::new("Do step 2 first.").size(12.5).color(AMBER));
+                    ui.label(bold("FINISH STEP 2 FIRST", 13.5).color(RED));
                 }
-                ui.label(RichText::new("A mod someone else made runs inside your game: only add mods from people you trust. Making your own: see the README.").size(12.0).color(MUTED));
+                ui.add_space(2.0);
+                ui.label(type_("Only add mods from people you trust: a mod can run code inside your game. Want to make one? See MODDING.md.", 12.5).color(MUTED));
             });
         });
     }
@@ -544,100 +722,57 @@ impl App {
         let mods = d.mods.clone();
         let loaded: Option<Vec<String>> = d.last.as_ref().map(|l| l.loaded.clone());
         let probs = self.problems();
-        ui.horizontal(|ui| {
-            ui.heading("Library");
-            ui.add_space(12.0);
-            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("search").desired_width(180.0));
-            if ui.button("All on").clicked() {
-                self.save_rows(mods.iter().map(|m| (m.id.clone(), true)).collect());
-            }
-            if ui.button("All off").clicked() {
-                self.save_rows(mods.iter().map(|m| (m.id.clone(), false)).collect());
-            }
-            if ui.button("Open mods folder").clicked() {
-                open_in_explorer(&game.join("mods"));
-            }
-        });
-        ui.label(RichText::new("Top to bottom is the load order: when two mods carry the same file, the lower one wins. A change takes effect the next time the game starts.").size(12.5).color(MUTED));
-        ui.add_space(4.0);
-        if mods.is_empty() {
-            card(ui, |ui| ui.label("No mods yet. Import a pack a friend sent (Packs), or put a mod's folder into the game's mods folder."));
-            return;
-        }
+        // 2026-12-06: the whole library is one sheet of paper, like the game's site register: a ruled list on the
+        // left, the chosen mod on the right. Tags that only matter for sharing stay in the detail, not in the list.
         let needle = self.search.to_lowercase();
         let mut act: Option<(usize, u8)> = None;
-        let detail_w = 400.0;
-        ui.horizontal_top(|ui| {
-            let list_w = (ui.available_width() - detail_w - 12.0).max(300.0);
-            ui.allocate_ui_with_layout(Vec2::new(list_w, ui.available_height()), egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                egui::ScrollArea::vertical().id_source("mods").auto_shrink([false, false]).show(ui, |ui| {
-                    for (i, m) in mods.iter().enumerate() {
-                        if !needle.is_empty() && !m.card.name.to_lowercase().contains(&needle) && !m.id.contains(&needle) {
-                            continue;
-                        }
-                        let picked = self.picked.as_deref() == Some(m.id.as_str());
-                        let trouble = probs.iter().any(|p| p.0 == m.id);
-                        let fr = egui::Frame::none().fill(if picked { CARD_HI } else { CARD }).rounding(Rounding::same(4.0)).inner_margin(egui::Margin::symmetric(8.0, 5.0));
-                        let resp = fr.show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.horizontal(|ui| {
-                                let mut on = m.on;
-                                if ui.checkbox(&mut on, "").changed() {
-                                    act = Some((i, 0));
-                                }
-                                ui.label(RichText::new(&m.card.name).color(if m.on { CREAM } else { MUTED }));
-                                ui.label(RichText::new(&m.card.version).size(11.5).color(MUTED));
-                                if trouble {
-                                    chip(ui, "PROBLEM", RED);
-                                }
-                                if !m.card.code.is_empty() {
-                                    chip(ui, "CODE", AMBER);
-                                }
-                                if !m.card.plugins.is_empty() {
-                                    chip(ui, "PLUG-IN DLL", RED);
-                                }
-                                if m.game_files {
-                                    chip(ui, "GAME FILES", RED);
-                                } else if m.third_party() {
-                                    chip(ui, "3RD PARTY", MUTED);
-                                }
-                                if let Some(l) = &loaded {
-                                    let was = l.contains(&m.id);
-                                    if m.on && !was {
-                                        chip(ui, "ON AFTER RESTART", AMBER);
-                                    } else if !m.on && was {
-                                        chip(ui, "OFF AFTER RESTART", AMBER);
-                                    }
-                                }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.add_enabled(i + 1 < mods.len(), egui::Button::new("down").small()).clicked() {
-                                        act = Some((i, 2));
-                                    }
-                                    if ui.add_enabled(i > 0, egui::Button::new("up").small()).clicked() {
-                                        act = Some((i, 1));
-                                    }
-                                });
-                            });
-                        }).response.interact(egui::Sense::click());
-                        if resp.clicked() {
-                            self.picked = Some(m.id.clone());
-                        }
+        let n_on = mods.iter().filter(|m| m.on).count();
+        let sheet_h = ui.available_height() - 4.0;
+        egui::Frame::none().fill(CARD).rounding(Rounding::same(2.0)).inner_margin(egui::Margin::same(20.0))
+            .shadow(egui::epaint::Shadow { offset: Vec2::new(3.0, 5.0), blur: 10.0, spread: 0.0, color: Color32::from_black_alpha(90) })
+            .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_height(sheet_h - 40.0);
+            ui.horizontal(|ui| {
+                ui.label(bold("MOD LIBRARY", 26.0).color(INK));
+                ui.label(type_(format!("{n_on} of {} on", mods.len()), 14.0).color(MUTED));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("OPEN FOLDER").clicked() {
+                        open_in_explorer(&game.join("mods"));
                     }
+                    if ui.button("ALL OFF").clicked() {
+                        self.save_rows(mods.iter().map(|m| (m.id.clone(), false)).collect());
+                    }
+                    if ui.button("ALL ON").clicked() {
+                        self.save_rows(mods.iter().map(|m| (m.id.clone(), true)).collect());
+                    }
+                    ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("search").desired_width(170.0));
                 });
             });
+            let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
+            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
+            ui.label(type_("Top to bottom is the load order: the lower mod wins when two carry the same file. Changes apply when the game next starts.", 12.5).color(MUTED));
             ui.add_space(4.0);
-            ui.allocate_ui_with_layout(Vec2::new(detail_w, ui.available_height()), egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                let shown = self.picked.as_ref().and_then(|p| mods.iter().find(|m| &m.id == p)).or(mods.first());
-                if let Some(m) = shown {
-                    card(ui, |ui| {
-                        ui.set_width(detail_w - 30.0);
+            if mods.is_empty() {
+                ui.label("No mods yet. Use SET UP MODS on the Start page, or add your own there.");
+                return;
+            }
+            let detail_w = 360.0;
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                // laid out from the right: the detail column first at the sheet's right edge, then the rule, then the
+                // list takes what is left, so nothing can push past the sheet
+                let list_h = ui.available_height();
+                ui.allocate_ui_with_layout(Vec2::new(detail_w, list_h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                    let shown = self.picked.as_ref().and_then(|p| mods.iter().find(|m| &m.id == p)).or(mods.first());
+                    if let Some(m) = shown {
+                        ui.set_width(detail_w);
                         egui::ScrollArea::vertical().id_source("detail").show(ui, |ui| {
-                            ui.label(RichText::new(&m.card.name).size(22.0).strong());
-                            let by = if m.card.author.is_empty() { String::new() } else { format!("by {}   ", m.card.author) };
-                            ui.label(RichText::new(format!("{by}version {}", if m.card.version.is_empty() { "?" } else { &m.card.version })).size(12.5).color(MUTED));
+                            ui.add(egui::Label::new(bold(m.card.name.to_uppercase(), 22.0).color(INK)).wrap());
+                            let by = if m.card.author.is_empty() { String::new() } else { format!("by {}  ", m.card.author) };
+                            ui.label(type_(format!("{by}version {}", if m.card.version.is_empty() { "?" } else { &m.card.version }), 12.5).color(MUTED));
                             ui.add_space(6.0);
                             if !m.card.description.is_empty() {
-                                ui.add(egui::Label::new(&m.card.description).wrap());
+                                ui.add(egui::Label::new(RichText::new(&m.card.description).size(14.0)).wrap());
                                 ui.add_space(8.0);
                             }
                             fact(ui, "FOLDER", &format!("mods\\{}  ({} files, {})", m.id, m.files, mb(m.bytes)), CREAM);
@@ -646,7 +781,7 @@ impl App {
                             fact(ui, "EXE PATCHES", &m.card.needs_patches.join(", "), CREAM);
                             fact(ui, "NEEDS", &m.card.depends.join(", "), CREAM);
                             fact(ui, "CARRIES", &m.card.embeds.join(", "), MUTED);
-                            fact(ui, "3RD PARTY", &m.source_note(), MUTED);
+                            fact(ui, "MADE FROM", &m.source_note(), MUTED);
                             if m.game_files {
                                 fact(ui, "SHARING", "Built from another game's own files: left out of share packs.", RED);
                             }
@@ -656,16 +791,72 @@ impl App {
                             }
                             ui.add_space(10.0);
                             ui.horizontal(|ui| {
-                                if ui.button("Open folder").clicked() {
+                                if ui.button("OPEN FOLDER").clicked() {
                                     open_in_explorer(&game.join("mods").join(&m.id));
                                 }
-                                if ui.button(RichText::new("Remove ...").color(RED)).clicked() {
+                                if ui.button(RichText::new("REMOVE ...").color(RED)).clicked() {
                                     self.confirm = Confirm::RemoveMod(m.id.clone());
                                 }
                             });
                         });
+                    }
+                });
+                // a rule between the list and the detail
+                let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, list_h), egui::Sense::hover());
+                ui.painter().line_segment([r.center_top(), r.center_bottom()], Stroke::new(1.0, LINE));
+                ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), list_h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                    egui::ScrollArea::vertical().id_source("mods").auto_shrink([false, false]).show(ui, |ui| {
+                        for (i, m) in mods.iter().enumerate() {
+                            if !needle.is_empty() && !m.card.name.to_lowercase().contains(&needle) && !m.id.contains(&needle) {
+                                continue;
+                            }
+                            let picked = self.picked.as_deref() == Some(m.id.as_str()) || (self.picked.is_none() && i == 0);
+                            let trouble = probs.iter().any(|p| p.0 == m.id);
+                            let fr = egui::Frame::none().fill(if picked { TICKET } else { Color32::TRANSPARENT }).inner_margin(egui::Margin::symmetric(6.0, 3.0));
+                            let resp = fr.show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    let mut on = m.on;
+                                    if ui.checkbox(&mut on, "").changed() {
+                                        act = Some((i, 0));
+                                    }
+                                    ui.label(bold(m.card.name.to_uppercase(), 15.0).color(if m.on { INK } else { MUTED }));
+                                    if trouble {
+                                        chip(ui, "PROBLEM", RED);
+                                    }
+                                    if let Some(l) = &loaded {
+                                        let was = l.contains(&m.id);
+                                        if m.on != was {
+                                            chip(ui, if m.on { "ON AFTER RESTART" } else { "OFF AFTER RESTART" }, AMBER);
+                                        }
+                                    }
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if picked {
+                                            // move it in the load order: only on the chosen row, so the list stays quiet
+                                            if ui.add_enabled(i + 1 < mods.len(), egui::Button::new(type_("DOWN", 12.0)).small()).clicked() {
+                                                act = Some((i, 2));
+                                            }
+                                            if ui.add_enabled(i > 0, egui::Button::new(type_("UP", 12.0)).small()).clicked() {
+                                                act = Some((i, 1));
+                                            }
+                                        } else {
+                                            ui.label(type_(&m.card.version, 11.5).color(MUTED));
+                                        }
+                                    });
+                                });
+                            }).response.interact(egui::Sense::click());
+                            // the register's ruled line under each row
+                            let y = resp.rect.bottom();
+                            ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
+                            if resp.clicked() {
+                                self.picked = Some(m.id.clone());
+                            }
+                            if resp.hovered() && !picked {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
+                        }
                     });
-                }
+                });
             });
         });
         if let Some((i, what)) = act {
@@ -688,8 +879,8 @@ impl App {
         };
         let (state, mods) = (d.state.clone(), d.mods.clone());
         let busy = self.job.is_some();
-        ui.heading("Packs");
-        ui.label(RichText::new("A pack is one .dtpack file holding mods and a list of every file's SHA-256. It never holds the game. Send it any way you like; this program sends nothing.").size(12.5).color(MUTED));
+        ui.label(bold("PACKS", 30.0).color(SIDE_TEXT));
+        ui.label(RichText::new("A pack is one .dtpack file holding mods and a list of every file's SHA-256. It never holds the game. Send it any way you like; this program sends nothing.").size(13.0).color(SIDE_MUTED));
         ui.add_space(6.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let page_w = ui.available_width() - 44.0;
@@ -847,8 +1038,8 @@ impl App {
 
     fn servers_page(&mut self, ui: &mut egui::Ui) {
         use crate::servers;
-        ui.heading("Servers");
-        ui.add(egui::Label::new(RichText::new("Join a Dirt Town server (dtserver). The server's mods are downloaded, checked against the hashes it names and kept in a profile of their own beside the game (the profiles folder, one folder a server): your own mods folder is not touched. Then the game starts with +connect.").size(12.5).color(MUTED)).wrap());
+        ui.label(bold("SERVERS", 30.0).color(SIDE_TEXT));
+        ui.add(egui::Label::new(RichText::new("Join a Dirt Town server (dtserver). The server's mods are downloaded, checked against the hashes it names and kept in a profile of their own beside the game (the profiles folder, one folder a server): your own mods folder is not touched. Then the game starts with +connect.").size(13.0).color(SIDE_MUTED)).wrap());
         ui.add_space(6.0);
         let busy = self.job.is_some();
         card(ui, |ui| {
@@ -924,7 +1115,7 @@ impl App {
 
     fn problems_page(&mut self, ui: &mut egui::Ui) {
         let Some(game) = self.game.clone() else { return };
-        ui.heading("Problems");
+        ui.label(bold("PROBLEMS", 30.0).color(SIDE_TEXT));
         let probs = self.problems();
         let Some(d) = &self.data else { return };
         let (state, last) = (d.state.clone(), d.last.clone());
@@ -973,14 +1164,14 @@ impl App {
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Settings");
+        ui.label(bold("SETTINGS", 30.0).color(SIDE_TEXT));
         ui.add_space(4.0);
         let busy = self.job.is_some();
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("GAME FOLDER").size(12.0).color(MUTED));
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.game_text).desired_width(520.0));
+                ui.add(egui::TextEdit::singleline(&mut self.game_text).desired_width(360.0));
                 if ui.button("Use this folder").clicked() {
                     let p = PathBuf::from(self.game_text.trim().trim_matches('"'));
                     if is_game_folder(&p) {
@@ -1137,12 +1328,12 @@ impl eframe::App for App {
         }
         let n_problems = self.problems().len();
         self.sidebar(ctx, n_problems);
-        egui::TopBottomPanel::bottom("status").frame(egui::Frame::none().fill(SIDE).inner_margin(egui::Margin::symmetric(14.0, 8.0))).show(ctx, |ui| {
+        egui::TopBottomPanel::bottom("status").frame(egui::Frame::none().fill(CARD_HI).stroke(Stroke::new(1.5, INK)).inner_margin(egui::Margin::symmetric(14.0, 8.0))).show(ctx, |ui| {
             if let Some(j) = &self.job {
                 let (done, total) = (j.progress.done.load(Ordering::Relaxed), j.progress.total.load(Ordering::Relaxed).max(1));
                 let what = j.progress.what.lock().map(|s| s.clone()).unwrap_or_default();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{}: {what}", j.title)).color(AMBER));
+                    ui.label(type_(format!("{}: {what}", j.title), 14.0).color(AMBER));
                     ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(260.0).text(format!("{} of {}", mb(done), mb(total))));
                 });
             } else if self.loading.is_some() && self.data.is_none() {
@@ -1150,7 +1341,7 @@ impl eframe::App for App {
             } else if !self.toast.0.is_empty() {
                 ui.add(egui::Label::new(RichText::new(&self.toast.0).color(if self.toast.1 { RED } else { GREEN })).wrap());
             } else {
-                ui.label(RichText::new("Ready.").color(MUTED));
+                ui.label(type_("Ready.", 14.0).color(MUTED));
             }
         });
         egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(18.0))).show(ctx, |ui| match self.page {

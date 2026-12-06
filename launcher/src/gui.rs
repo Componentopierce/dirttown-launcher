@@ -1043,21 +1043,18 @@ impl App {
                             let by = if m.card.author.is_empty() { String::new() } else { format!("by {}  ", m.card.author) };
                             ui.label(type_(format!("{by}version {}", if m.card.version.is_empty() { "?" } else { &m.card.version }), 12.5).color(MUTED));
                             ui.add_space(6.0);
-                            if !m.card.description.is_empty() {
+                            // no build notes (2026-12-06, the user: "get rid of all this"); a real description stays
+                            let note = { let l = m.card.description.to_ascii_lowercase(); l.contains("tools/") || l.contains(".py") || l.starts_with("full port") || l.contains("2026-") };
+                            if !m.card.description.is_empty() && !note {
                                 ui.add(egui::Label::new(RichText::new(&m.card.description).size(14.0)).wrap());
                                 ui.add_space(8.0);
                             }
-                            fact(ui, "FOLDER", &format!("mods\\{}  ({} files, {})", m.id, m.files, mb(m.bytes)), CREAM);
-                            fact(ui, "CODE", &m.card.code.join(", "), AMBER);
-                            fact(ui, "PLUG-IN DLL", &m.card.plugins.join(", "), RED);
-                            fact(ui, "EXE PATCHES", &m.card.needs_patches.join(", "), CREAM);
-                            fact(ui, "NEEDS", &m.card.depends.join(", "), CREAM);
-                            fact(ui, "CARRIES", &m.card.embeds.join(", "), MUTED);
+                            // only what a player needs: where it is, and what is wrong (2026-12-06, the user)
+                            fact(ui, "FOLDER", &format!("mods\\{}  ({})", m.id, mb(m.bytes)), CREAM);
                             // where a mod's models came from is credited in CREDITS.md on GitHub, not shown here
                             if m.game_files {
                                 fact(ui, "SHARING", "Built from another game's own files: left out of share packs.", RED);
                             }
-                            fact(ui, "CAME FROM", if m.from_pack { "a share pack (its file list is checked at every start)" } else { "" }, MUTED);
                             for p in probs.iter().filter(|p| p.0 == m.id) {
                                 fact(ui, "PROBLEM", &p.1, RED);
                             }

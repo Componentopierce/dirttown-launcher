@@ -202,6 +202,7 @@ pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_b
 }
 
 // ------------------------------------------------------------------ drawing with the game's own kit
+#[allow(dead_code)] // head, muted and link: the game-look manager's, kept for the MODS button and later use
 struct Ui {
     dl: usize,
     body: usize,
@@ -224,6 +225,7 @@ impl Ui {
         let f: unsafe extern "system" fn(usize, *const [f32; 2], *const [f32; 2], u32, f32, i32) = std::mem::transmute(BASE + KIT.add_rect_filled);
         f(self.dl, &[x0, y0], &[x1, y1], col, 0.0, 0);
     }
+    #[allow(dead_code)] // the game's own card; the manager draws the launcher's sheet since 2026-12-06
     unsafe fn panel(&self, x0: f32, y0: f32, x1: f32, y1: f32, accent: i32) {
         let f: unsafe extern "system" fn(usize, u64, u64, i32, u8) = std::mem::transmute(BASE + KIT.panel);
         let pack = |a: f32, b: f32| (a.to_bits() as u64) | ((b.to_bits() as u64) << 32);
@@ -388,97 +390,135 @@ unsafe fn draw(m: &mut Menu) {
         return;
     }
 
-    // the open manager: one big card, the list on its left, a mod's own card on its right
+    // the open manager (2026-12-06, the user: "change look of mod manager to match our launcher"): the launcher's sheet
+    // of graph paper with tape at the corners, a yellow banner title, tab chips, the mod register with tick boxes,
+    // bold capital names and ruled lines, the picked row on a yellow ticket, and an ink SAVE button
+    let lk = Look::new();
     ui.rect(0.0, 0.0, w, h, 0x8c00_0000);
-    let (pw, ph) = ((w * 0.84).min(fs * 92.0), h * 0.88);
+    let (pw, ph) = ((w * 0.86).min(fs * 94.0), h * 0.88);
     let (x0, y0) = ((w - pw) * 0.5, (h - ph) * 0.5);
     let (x1, y1) = (x0 + pw, y0 + ph);
-    ui.panel(x0, y0, x1, y1, 0);
-    let pad = fs * 1.2;
-    let mut y = y0 + pad * 0.8;
-    ui.text(head, s_title, x0 + pad, y, ui.ink, "MOD MANAGER");
+    sheet(&ui, &lk, fs, x0, y0, x1, y1);
+    let pad = fs * 1.3;
+    let mut y = y0 + pad * 0.9;
+    let hb = if bold != 0 { bold } else { head };
+    let banner_w = banner(&ui, &lk, hb, s_title * 1.1, x0 + pad, y, "MOD MANAGER");
     let st = crate::STATUS.get().map(|s| s.as_str()).unwrap_or("");
-    ui.text(body, s_small, x0 + pad + s_title * 0.62 * 12.0, y + (s_title - s_small) * 0.6, ui.muted,
-            &format!("{st}; {} file reads served from mod folders", crate::SERVED.load(Ordering::Relaxed)));
-    // the two views
-    let tab_y = y + s_title * 1.25;
+    // the status line, cut to the sheet (text is not measured: about 0.6 of the size a character)
+    let sx = x0 + pad + banner_w + fs * 0.8;
+    let fit = ((x1 - pad - sx) / (s_small * 0.6)).max(10.0) as usize;
+    let status = format!("{st}; {} file reads served from mod folders", crate::SERVED.load(Ordering::Relaxed));
+    let status: String = if status.chars().count() > fit { status.chars().take(fit.saturating_sub(3)).collect::<String>() + "..." } else { status };
+    ui.text(body, s_small, sx, y + s_title * 0.55, lk.muted, &status);
+    // the two views, as the launcher's chips
+    let tab_y = y + s_title * 1.7 + fs * 0.8;
     let mut tx = x0 + pad;
     let n_on = m.rows.iter().filter(|r| r.on).count();
     let t_mods = format!("MODS {n_on}/{}", m.rows.len());
-    if ui.link(tx, tab_y, s_head, &t_mods, if m.problems { ui.muted } else { ui.ink }) {
+    if chip_button(&ui, &lk, hb, s_head * 0.92, tx, tab_y, &t_mods, !m.problems, false) {
         m.problems = false;
     }
-    tx += (t_mods.len() as f32 + 2.5) * s_head * 0.6;
+    tx += chip_w(s_head * 0.92, &t_mods) + fs * 0.6;
     let t_prob = format!("PROBLEMS {}", issues.len());
-    if ui.link(tx, tab_y, s_head, &t_prob, if !issues.is_empty() { ui.red } else if m.problems { ui.ink } else { ui.muted }) {
+    if chip_button(&ui, &lk, hb, s_head * 0.92, tx, tab_y, &t_prob, m.problems, !issues.is_empty()) {
         m.problems = true;
     }
-    tx += (t_prob.len() as f32 + 2.5) * s_head * 0.6;
-    ui.text(body, s_small, tx, tab_y + (s_head - s_small) * 0.7, ui.muted,
+    tx += chip_w(s_head * 0.92, &t_prob) + fs * 1.0;
+    ui.text(body, s_small, tx, tab_y + s_head * 0.35, lk.muted,
             &format!("code running: {}", if m.features.is_empty() { "none".to_string() } else { m.features.join(", ") }));
-    y = tab_y + s_head * 1.5;
-    ui.rect(x0 + pad, y, x1 - pad, y + 2.0, ui.ink);
-    y += fs * 0.5;
-    let foot = s_body * 4.2;
+    y = tab_y + s_head * 1.75;
+    ui.rect(x0 + pad, y, x1 - pad, y + 2.0, lk.ink);
+    y += fs * 0.6;
+    let foot = s_body * 4.6;
+    let mut page_note = String::new();
     let list_top = y;
     let list_bottom = y1 - foot;
 
     if m.problems {
         // everything the last start found, as the log has it
         if issues.is_empty() {
-            ui.text(body, s_body, x0 + pad, y, ui.muted, "The last start found no problem: the game's build is the one this was made for, every patch found its bytes,");
-            ui.text(body, s_body, x0 + pad, y + s_body * 1.4, ui.muted, "and every loaded mod's folder, needs and pack files were there. The full record is dirttown_loader.log in the game's folder.");
+            ui.text(body, s_body, x0 + pad, y, lk.muted, "The last start found no problem: the game's build is the one this was made for, every patch found its bytes,");
+            ui.text(body, s_body, x0 + pad, y + s_body * 1.4, lk.muted, "and every loaded mod's folder, needs and pack files were there. The full record is dirttown_loader.log in the game's folder.");
         }
         for i in &issues {
             if y + s_body * 2.8 > list_bottom {
-                ui.text(body, s_small, x0 + pad, y, ui.red, "... more in dirttown_loader.log");
+                ui.text(body, s_small, x0 + pad, y, lk.red, "... more in dirttown_loader.log");
                 break;
             }
             let who = if i.mod_id.is_empty() { "SIDELOADER".to_string() } else { i.mod_id.to_uppercase() };
-            ui.text(head, s_small, x0 + pad, y + (s_body - s_small) * 0.6, ui.red, &who);
-            y = ui.wrapped(s_body, x0 + pad + s_small * 0.62 * 24.0, y, pw - pad * 2.0 - s_small * 0.62 * 24.0, 3, ui.ink, &i.text) + s_body * 0.35;
+            ui.text(hb, s_small, x0 + pad, y + (s_body - s_small) * 0.6, lk.red, &who);
+            y = ui.wrapped(s_body, x0 + pad + s_small * 0.62 * 24.0, y, pw - pad * 2.0 - s_small * 0.62 * 24.0, 3, lk.ink, &i.text) + s_body * 0.35;
+            ui.rect(x0 + pad, y - s_body * 0.2, x1 - pad, y - s_body * 0.2 + 1.0, lk.line);
         }
     } else {
         let enabled: BTreeSet<String> = m.rows.iter().filter(|r| r.on).map(|r| r.id.clone()).collect();
         let known: BTreeSet<String> = m.rows.iter().map(|r| r.id.clone()).collect();
         let split = x0 + pw * 0.56; // the list ends here, the card begins
-        let row_h = s_body * 1.55;
+        let row_h = s_body * 1.75;
         let per_page = ((list_bottom - y) / row_h).floor().max(1.0) as usize;
         let pages = m.rows.len().div_ceil(per_page).max(1);
         m.page = m.page.min(pages - 1);
-        let (c_on, c_up, c_dn, c_name, c_ver, c_state) = (x0 + pad, x0 + pad + s_body * 3.2, x0 + pad + s_body * 5.4, x0 + pad + s_body * 8.0, x0 + pw * 0.335, x0 + pw * 0.395);
+        let (lx0, lx1) = (x0 + pad, split - pad * 0.6);
         let mut act: Option<(usize, u8)> = None;
         let mut hover: Option<usize> = None;
+        let picked_i = m.picked.as_ref().and_then(|p| m.rows.iter().position(|r| &r.id == p)).unwrap_or(0);
         for i in m.page * per_page..((m.page + 1) * per_page).min(m.rows.len()) {
             let r = &m.rows[i];
-            let is_picked = m.picked.as_deref() == Some(r.id.as_str());
-            if ui.over(x0 + pad * 0.5, y, split - pad * 0.5, y + row_h) {
+            let is_picked = i == picked_i;
+            let row_over = ui.over(lx0, y, lx1, y + row_h);
+            if is_picked {
+                ui.rect(lx0, y, lx1, y + row_h, lk.ticket);
+            } else if row_over {
+                ui.rect(lx0, y, lx1, y + row_h, lk.field);
+            }
+            if row_over {
                 hover = Some(i);
-                ui.rect(x0 + pad * 0.5, y, split - pad * 0.5, y + row_h, 0x1c18_232a); // the game's own row highlight colour
-                if click {
-                    act = Some((i, 3));
-                }
-            } else if is_picked {
-                ui.rect(x0 + pad * 0.5, y, split - pad * 0.5, y + row_h, 0x1018_232a);
             }
-            let ty = y + (row_h - s_body) * 0.5;
-            if ui.link(c_on, ty, s_body, if r.on { "ON" } else { "off" }, if r.on { ui.ink } else { ui.muted }) {
-                act = Some((i, 0));
+            // the register's ruled line
+            ui.rect(lx0, y + row_h - 1.0, lx1, y + row_h, lk.line);
+            let cy = y + row_h * 0.5;
+            // the tick box
+            let bs = s_body * 0.95;
+            let (bx0, by0) = (lx0 + fs * 0.35, cy - bs * 0.5);
+            let box_hot = ui.over(bx0 - 2.0, by0 - 2.0, bx0 + bs + 2.0, by0 + bs + 2.0);
+            ui.rect(bx0, by0, bx0 + bs, by0 + bs, lk.paper);
+            outline(&ui, bx0, by0, bx0 + bs, by0 + bs, 1.6, if box_hot { lk.red } else { lk.ink });
+            if r.on {
+                tick(&ui, bx0, by0, bs, lk.ink);
             }
-            if i > 0 && ui.link(c_up, ty, s_body, "up", ui.muted) {
-                act = Some((i, 1));
-            }
-            if i + 1 < m.rows.len() && ui.link(c_dn, ty, s_body, "dn", ui.muted) {
-                act = Some((i, 2));
-            }
-            let name: String = r.m.name.chars().take(34).collect();
-            ui.text(body, s_body, c_name, ty, if r.on { ui.ink } else { ui.muted }, &name);
-            ui.text(body, s_small, c_ver, ty + (s_body - s_small) * 0.7, ui.muted, &r.m.version);
+            let tx = bx0 + bs + fs * 0.6;
+            let name: String = r.m.name.to_uppercase().chars().take(30).collect();
+            ui.text(hb, s_body * 1.02, tx, cy - s_body * 0.55, if r.on { lk.ink } else { lk.muted }, &name);
             let trouble = issues.iter().any(|x| x.mod_id == r.id)
                 || (r.on && (r.m.depends.iter().any(|d| !enabled.contains(d)) || r.m.conflicts.iter().any(|c| enabled.contains(c))));
             let (state, pending) = state_of(r, &m.rows, &m.loaded);
-            let (text, col) = if trouble { ("PROBLEM", ui.red) } else { (state, if pending { ui.red } else { ui.muted }) };
-            ui.text(body, s_small, c_state, ty + (s_body - s_small) * 0.7, col, text);
+            // at the right: UP / DOWN on the picked row (as the launcher), else the version and any state as a chip
+            let mut rx = lx1 - fs * 0.4;
+            if is_picked {
+                let bw = chip_w(s_small, "DOWN");
+                if i + 1 < m.rows.len() && chip_button(&ui, &lk, hb, s_small, rx - bw, cy - s_small * 0.75, "DOWN", false, false) {
+                    act = Some((i, 2));
+                }
+                rx -= bw + fs * 0.3;
+                let bw = chip_w(s_small, "UP");
+                if i > 0 && chip_button(&ui, &lk, hb, s_small, rx - bw, cy - s_small * 0.75, "UP", false, false) {
+                    act = Some((i, 1));
+                }
+                rx -= bw + fs * 0.5;
+            } else {
+                let v = &r.m.version;
+                let vw = v.len() as f32 * s_small * 0.55;
+                ui.text(body, s_small, rx - vw, cy - s_small * 0.55, lk.muted, v);
+                rx -= vw + fs * 0.6;
+            }
+            let label = if trouble { "PROBLEM".to_string() } else if pending { state.to_uppercase() } else { String::new() };
+            if !label.is_empty() {
+                let cw = chip_w(s_small * 0.85, &label);
+                chip(&ui, body, s_small * 0.85, rx - cw, cy - s_small * 0.6, &label, if trouble { lk.red } else { lk.amber });
+            }
+            if ui.click && row_over && act.is_none() {
+                act = Some((i, if box_hot { 0 } else { 3 }));
+            }
             y += row_h;
         }
         if let Some((i, what)) = act {
@@ -486,65 +526,58 @@ unsafe fn draw(m: &mut Menu) {
                 0 => m.rows[i].on = !m.rows[i].on,
                 1 => m.rows.swap(i, i - 1),
                 2 => m.rows.swap(i, i + 1),
-                _ => m.picked = Some(m.rows[i].id.clone()),
+                _ => {}
             }
+            // the picked row follows a move, as in the launcher
+            let at = match what { 1 => i - 1, 2 => i + 1, _ => i };
+            m.picked = Some(m.rows[at].id.clone());
             if what < 3 {
                 m.dirty = true;
                 m.saved_note.clear();
             }
         }
-        if pages > 1 {
-            ui.text(body, s_small, split - pad - s_small * 9.0, list_bottom - s_small * 1.3, ui.muted, &format!("page {} of {pages}", m.page + 1));
-        }
+        page_note = if pages > 1 { format!("page {} of {pages}", m.page + 1) } else { String::new() };
 
-        // the card of the row under the mouse, else of the picked one, else of the first
-        ui.rect(split, list_top, split + 2.0, list_bottom - s_body * 0.3, 0x3018_232a);
-        let shown = hover.or_else(|| m.picked.as_ref().and_then(|p| m.rows.iter().position(|r| &r.id == p))).or(if m.rows.is_empty() { None } else { Some(0) });
+        // a rule between the list and the card
+        ui.rect(split, list_top, split + 1.0, list_bottom - s_body * 0.3, lk.line);
+        let shown = hover.or(Some(picked_i)).filter(|_| !m.rows.is_empty());
         if let Some(r) = shown.and_then(|i| m.rows.get(i)) {
             let (cx, cw) = (split + pad, x1 - pad - (split + pad));
-            let mut cy = list_top + s_body * 0.2;
-            let name: String = r.m.name.chars().take(40).collect();
-            ui.text(head, s_head * 1.15, cx, cy, ui.ink, &name.to_uppercase());
-            cy += s_head * 1.6;
+            let mut cy = list_top + s_body * 0.3;
+            let name: String = r.m.name.chars().take(34).collect();
+            ui.text(hb, s_head * 1.35, cx, cy, lk.ink, &name.to_uppercase());
+            cy += s_head * 1.8;
             let by = if r.m.author.is_empty() { String::new() } else { format!("by {}   ", r.m.author) };
-            ui.text(body, s_small, cx, cy, ui.muted, &format!("{by}version {}   folder mods\\{}", if r.m.version.is_empty() { "?" } else { &r.m.version }, r.id));
+            ui.text(body, s_small, cx, cy, lk.muted, &format!("{by}version {}", if r.m.version.is_empty() { "?" } else { &r.m.version }));
             cy += s_small * 1.9;
-            if !r.m.description.is_empty() {
-                cy = ui.wrapped(s_body, cx, cy, cw, 9, ui.ink, &r.m.description) + s_body * 0.5;
+            // 2026-12-06, the user ("get rid of all this"): no build notes, no state or patch lines; only a real
+            // description, and only what is wrong (a missing mod it needs, a clash, a problem at the last start)
+            if !r.m.description.is_empty() && !build_note(&r.m.description) {
+                cy = ui.wrapped(s_body, cx, cy, cw, 9, lk.ink, &r.m.description) + s_body * 0.6;
             }
-            let mut fact = |cy: &mut f32, label: &str, value: &str, col: u32| {
+            let fact = |cy: &mut f32, label: &str, value: &str, col: u32| {
                 if value.is_empty() {
                     return;
                 }
-                ui.text(head, s_small, cx, *cy + (s_body - s_small) * 0.5, ui.muted, label);
+                ui.text(hb, s_small * 0.95, cx, *cy + (s_body - s_small) * 0.5, lk.muted, label);
                 *cy = ui.wrapped(s_small * 1.1, cx + s_small * 0.62 * 13.0, *cy, cw - s_small * 0.62 * 13.0, 4, col, value) + s_small * 0.3;
             };
-            let state = {
-                let (s, _) = state_of(r, &m.rows, &m.loaded);
-                match s {
-                    "loaded" => "loaded in this run".to_string(),
-                    "" => "off".to_string(),
-                    other => format!("{other}: the file table and the patches are made when the game starts"),
-                }
-            };
-            fact(&mut cy, "STATE", &state, ui.ink);
-            fact(&mut cy, "CODE", &r.m.code.join(", "), ui.ink);
-            fact(&mut cy, "PLUG-IN DLL", &r.m.plugins.join(", "), ui.red);
-            fact(&mut cy, "EXE PATCHES", &r.m.needs_patches.join(", "), ui.ink);
-            let needs: Vec<String> = r.m.depends.iter().map(|d| if enabled.contains(d) { d.clone() } else if known.contains(d) { format!("{d} (OFF)") } else { format!("{d} (NOT INSTALLED)") }).collect();
-            fact(&mut cy, "NEEDS", &needs.join(", "), if r.on && r.m.depends.iter().any(|d| !enabled.contains(d)) { ui.red } else { ui.ink });
+            let missing: Vec<String> = r.m.depends.iter().filter(|d| !enabled.contains(*d))
+                .map(|d| if known.contains(d) { format!("{d} (OFF)") } else { format!("{d} (NOT INSTALLED)") }).collect();
+            if r.on {
+                fact(&mut cy, "NEEDS", &missing.join(", "), lk.red);
+            }
             let clash: Vec<&str> = r.m.conflicts.iter().filter(|c| enabled.contains(*c)).map(|s| s.as_str()).collect();
-            fact(&mut cy, "SHARES FILES", &clash.join(", "), ui.red);
-            fact(&mut cy, "3RD PARTY", &r.m.source, ui.muted);
+            fact(&mut cy, "SHARES FILES", &clash.join(", "), lk.red);
             for i in issues.iter().filter(|x| x.mod_id == r.id) {
-                fact(&mut cy, "PROBLEM", &i.text, ui.red);
+                fact(&mut cy, "PROBLEM", &i.text, lk.red);
             }
         }
     }
 
-    // foot: what a change means, save, close, paging
+    // foot: what a change means, then the buttons (SAVE in ink, as the launcher's PLAY)
     let fy = y1 - foot + s_body * 0.4;
-    ui.rect(x0 + pad, fy - s_body * 0.3, x1 - pad, fy - s_body * 0.3 + 2.0, ui.ink);
+    ui.rect(x0 + pad, fy - s_body * 0.3, x1 - pad, fy - s_body * 0.3 + 2.0, lk.ink);
     let now: Vec<String> = m.rows.iter().filter(|r| r.on).map(|r| r.id.clone()).collect();
     let note = if !m.saved_note.is_empty() {
         m.saved_note.clone()
@@ -553,15 +586,18 @@ unsafe fn draw(m: &mut Menu) {
     } else {
         "Every change needs a restart: SAVE, quit the game and start it again (mod files, exe patches and code features are set up once, as the game starts).".to_string()
     };
-    ui.text(body, s_small, x0 + pad, fy + s_body * 0.2, if m.dirty { ui.red } else { ui.muted }, &note);
-    let by = fy + s_body * 1.7;
+    ui.text(body, s_small, x0 + pad, fy + s_body * 0.1, if m.dirty { lk.red } else { lk.muted }, &note);
+    let by = fy + s_body * 1.45;
+    let bh = s_head * 1.75;
     let mut bx = x0 + pad;
-    if ui.link(bx, by, s_head, "SAVE", if m.dirty { ui.ink } else { ui.muted }) && m.dirty {
+    let sw = s_head * 0.62 * 4.0 + fs * 2.4;
+    if big_button(&ui, &lk, hb, s_head, bx, by, sw, bh, "SAVE", m.dirty) && m.dirty {
         save(m);
     }
-    bx += s_head * 0.6 * 6.0;
+    bx += sw + fs * 0.8;
     let esc = GetAsyncKeyState(0x1b) as u16 & 0x8000 != 0 && mx >= 0.0;
-    if ui.link(bx, by, s_head, "CLOSE", ui.ink) || esc {
+    let cw = s_head * 0.62 * 5.0 + fs * 2.0;
+    if outline_button(&ui, &lk, hb, s_head, bx, by, cw, bh, "CLOSE") || esc {
         if m.dirty {
             // closing without saving puts the list back as it is on disk
             let order: Vec<String> = std::fs::read_to_string(m.mods_dir.join("loadorder.toml")).ok()
@@ -571,16 +607,155 @@ unsafe fn draw(m: &mut Menu) {
         }
         m.open = false;
     }
-    bx += s_head * 0.6 * 8.0;
+    bx += cw + fs * 1.6;
     if !m.problems {
-        if m.page > 0 && ui.link(bx, by, s_head, "PREV", ui.ink) {
+        let pw2 = s_head * 0.62 * 4.0 + fs * 1.6;
+        if m.page > 0 && outline_button(&ui, &lk, hb, s_head * 0.9, bx, by, pw2, bh, "PREV") {
             m.page -= 1;
         }
-        bx += s_head * 0.6 * 6.0;
-        if ui.link(bx, by, s_head, "NEXT", ui.ink) {
+        bx += pw2 + fs * 0.6;
+        if outline_button(&ui, &lk, hb, s_head * 0.9, bx, by, pw2, bh, "NEXT") {
             m.page += 1; // clamped to the last page where the list is drawn
         }
+        ui.text(body, s_small, bx + pw2 + fs * 0.8, by + (bh - s_small) * 0.5, lk.muted, &page_note);
     }
+}
+
+/// A description that is the project's own build note ("full port 2026-12-04: ... tools/x.py ..."), not words for players.
+pub fn build_note(d: &str) -> bool {
+    let l = d.to_ascii_lowercase();
+    l.contains("tools/") || l.contains(".py") || l.starts_with("full port") || l.contains("2026-")
+}
+
+// ------------------------------------------------------------------ the launcher's look, with the game's draw kit
+// Colours are ImGui's ABGR. The same values as the launcher's gui.rs (2026-12-06).
+const fn rgb(r: u32, g: u32, b: u32) -> u32 {
+    0xff00_0000 | (b << 16) | (g << 8) | r
+}
+struct Look {
+    ink: u32,
+    muted: u32,
+    red: u32,
+    amber: u32,
+    paper: u32,
+    field: u32,
+    ticket: u32,
+    line: u32,
+    yellow: u32,
+}
+impl Look {
+    fn new() -> Look {
+        Look {
+            ink: rgb(0x2a, 0x23, 0x18),
+            muted: rgb(0x74, 0x68, 0x52),
+            red: rgb(0xb3, 0x3a, 0x2b),
+            amber: rgb(0x9a, 0x62, 0x08),
+            paper: rgb(0xf0, 0xe7, 0xd0),
+            field: rgb(0xe4, 0xd8, 0xbb),
+            ticket: rgb(0xf4, 0xe4, 0xa2),
+            line: rgb(0xc7, 0xb9, 0x97),
+            yellow: rgb(0xf2, 0xc0, 0x24),
+        }
+    }
+}
+unsafe fn outline(ui: &Ui, x0: f32, y0: f32, x1: f32, y1: f32, t: f32, col: u32) {
+    ui.rect(x0, y0, x1, y0 + t, col);
+    ui.rect(x0, y1 - t, x1, y1, col);
+    ui.rect(x0, y0, x0 + t, y1, col);
+    ui.rect(x1 - t, y0, x1, y1, col);
+}
+/// A tick in the box: two strokes made of small squares (the kit has no lines).
+unsafe fn tick(ui: &Ui, x: f32, y: f32, s: f32, col: u32) {
+    let t = (s * 0.13).max(2.0);
+    let pts = 10;
+    for k in 0..=pts {
+        let f = k as f32 / pts as f32;
+        // short stroke down-right, then long stroke up-right
+        let (ax, ay) = (x + s * (0.18 + 0.2 * f), y + s * (0.52 + 0.24 * f));
+        ui.rect(ax - t * 0.5, ay - t * 0.5, ax + t * 0.5, ay + t * 0.5, col);
+        let (bx, by) = (x + s * (0.38 + 0.44 * f), y + s * (0.76 - 0.56 * f));
+        ui.rect(bx - t * 0.5, by - t * 0.5, bx + t * 0.5, by + t * 0.5, col);
+    }
+}
+/// The sheet: a soft shadow, cream paper, a faint graph-paper grid (a stronger line every fifth), a thin dark edge,
+/// and two strips of tape at the top corners.
+unsafe fn sheet(ui: &Ui, lk: &Look, fs: f32, x0: f32, y0: f32, x1: f32, y1: f32) {
+    for k in 0..6 {
+        let o = fs * (0.15 + 0.12 * k as f32);
+        ui.rect(x0 + o * 0.6, y0 + o, x1 + o * 0.6, y1 + o, 0x1400_0000);
+    }
+    ui.rect(x0, y0, x1, y1, lk.paper);
+    let step = (fs * 0.72).max(8.0);
+    let (faint, strong) = (0x1014_1006u32, 0x1e14_1006u32);
+    let mut k = 1;
+    let mut y = y0 + step;
+    while y < y1 - 2.0 {
+        ui.rect(x0 + 1.0, y, x1 - 1.0, y + 1.0, if k % 5 == 0 { strong } else { faint });
+        y += step;
+        k += 1;
+    }
+    k = 1;
+    let mut x = x0 + step;
+    while x < x1 - 2.0 {
+        ui.rect(x, y0 + 1.0, x + 1.0, y1 - 1.0, if k % 5 == 0 { strong } else { faint });
+        x += step;
+        k += 1;
+    }
+    outline(ui, x0, y0, x1, y1, 1.0, 0x2800_0000);
+    let tape = 0xc8b0_dce8u32; // e8dcb0 at 200
+    let (tw, th) = (fs * 3.4, fs * 0.95);
+    ui.rect(x0 + fs * 0.2, y0 - th * 0.45, x0 + fs * 0.2 + tw, y0 + th * 0.55, tape);
+    ui.rect(x1 - fs * 0.2 - tw, y0 - th * 0.45, x1 - fs * 0.2, y0 + th * 0.55, tape);
+}
+/// A page title on a yellow banner, ink letters with a cream shadow, an ink edge. Returns its width.
+unsafe fn banner(ui: &Ui, lk: &Look, font: usize, size: f32, x: f32, y: f32, text: &str) -> f32 {
+    let w = text.len() as f32 * size * 0.64 + size * 1.4;
+    let h = size * 1.55;
+    ui.rect(x + size * 0.18, y + size * 0.2, x + w + size * 0.18, y + h + size * 0.2, 0x5a00_0000);
+    ui.rect(x, y, x + w, y + h, lk.yellow);
+    outline(ui, x, y, x + w, y + h, 2.0, lk.ink);
+    let ty = y + (h - size) * 0.5;
+    ui.text(font, size, x + size * 0.72, ty + 2.0, lk.paper, text);
+    ui.text(font, size, x + size * 0.7, ty, lk.ink, text);
+    w
+}
+fn chip_w(size: f32, s: &str) -> f32 {
+    s.len() as f32 * size * 0.62 + size * 1.2
+}
+/// A small outlined label (the launcher's chips), not clickable.
+unsafe fn chip(ui: &Ui, font: usize, size: f32, x: f32, y: f32, s: &str, col: u32) {
+    let (w, h) = (chip_w(size, s), size * 1.35);
+    outline(ui, x, y, x + w, y + h, 1.3, col);
+    ui.text(font, size, x + size * 0.6, y + (h - size) * 0.5, col, s);
+}
+/// A chip that is a button: ticket yellow with an ink edge when `on`, the paper field otherwise; red while hot.
+unsafe fn chip_button(ui: &Ui, lk: &Look, font: usize, size: f32, x: f32, y: f32, s: &str, on: bool, alarm: bool) -> bool {
+    let (w, h) = (chip_w(size, s), size * 1.5);
+    let hot = ui.over(x, y, x + w, y + h);
+    ui.rect(x, y, x + w, y + h, if on { lk.ticket } else { lk.field });
+    outline(ui, x, y, x + w, y + h, if on { 1.8 } else { 1.0 }, if hot { lk.red } else if on { lk.ink } else { lk.line });
+    let col = if hot || alarm { lk.red } else if on { lk.ink } else { lk.muted };
+    ui.text(font, size, x + size * 0.6, y + (h - size) * 0.5, col, s);
+    hot && ui.click
+}
+/// The big ink button with paper letters, as the launcher's PLAY. Greyed (muted fill) when not `enabled`.
+unsafe fn big_button(ui: &Ui, lk: &Look, font: usize, size: f32, x: f32, y: f32, w: f32, h: f32, s: &str, enabled: bool) -> bool {
+    let hot = enabled && ui.over(x, y, x + w, y + h);
+    let fill = if !enabled { lk.muted } else if hot { rgb(0x45, 0x3a, 0x29) } else { lk.ink };
+    ui.rect(x, y, x + w, y + h, fill);
+    outline(ui, x, y, x + w, y + h, 2.0, lk.ink);
+    ui.text(font, size, x + (w - s.len() as f32 * size * 0.62) * 0.5, y + (h - size) * 0.5, lk.paper, s);
+    hot && ui.click
+}
+/// An ink-outlined button on the paper (the launcher's ordinary buttons).
+unsafe fn outline_button(ui: &Ui, lk: &Look, font: usize, size: f32, x: f32, y: f32, w: f32, h: f32, s: &str) -> bool {
+    let hot = ui.over(x, y, x + w, y + h);
+    if hot {
+        ui.rect(x, y, x + w, y + h, lk.field);
+    }
+    outline(ui, x, y, x + w, y + h, if hot { 2.0 } else { 1.6 }, lk.ink);
+    ui.text(font, size, x + (w - s.len() as f32 * size * 0.62) * 0.5, y + (h - size) * 0.5, if hot { lk.red } else { lk.ink }, s);
+    hot && ui.click
 }
 
 /// A way to drive the manager without the mouse, for tests and scripts: a text file mods\menu.cmd, one command a line

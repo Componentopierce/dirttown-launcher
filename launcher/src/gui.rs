@@ -712,14 +712,21 @@ impl App {
             let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
             let missing = self.bundled.iter().find_map(|(_, m)| m.as_ref().ok().filter(|m| pack_fits(m, &d.state).is_ok()))
                 .map_or(false, |m| m.mods.iter().any(|x| !installed.contains(&x.id)));
-            d.state.stock() && sl_ok && !missing
+            d.state.stock() && sl_ok && !missing && d.mods.iter().any(|m| m.on)
         });
+        // 2026-12-06, a player's v1.3.0 screenshot: no pack beside the exe (the .exe downloaded alone) and no mods in
+        // the game said "YOU'RE ALL SET ... 0 MODS READY". Now it asks for the mods first.
+        let no_mods = self.data.as_ref().map_or(false, |d| d.state.stock() && !d.mods.iter().any(|m| m.on))
+            && !self.bundled.iter().any(|(_, m)| m.is_ok());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
-            banner_title(ui, if ready { "YOU'RE ALL SET" } else { "LET'S GET YOU DIGGING" });
+            banner_title(ui, if ready { "YOU'RE ALL SET" } else if no_mods { "GET THE MODS FIRST" } else { "LET'S GET YOU DIGGING" });
             ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
             ui.add_space(16.0);
-            self.update_banner(ui);
+            // with no mods at all, step 2 offers the pack itself; the ticket shows only for a new launcher
+            if !no_mods || self.update.as_ref().map_or(false, |u| u.newer_launcher()) {
+                self.update_banner(ui);
+            }
             // ---------------- 1. the game
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -776,6 +783,32 @@ impl App {
                     if big_button(ui, "PLAY WITHOUT MODS", AMBER, INK, !busy) {
                         let r = play(&game);
                         self.say(r);
+                    }
+                    return;
+                }
+                if no_mods {
+                    ui.add(egui::Label::new(RichText::new("The mods aren't here yet. Download the zip from the release (not just the .exe), right-click it, Extract All, and open DirtTownLauncher.exe from that folder. Or download the mods pack from here:").size(15.0).color(RED)).wrap());
+                    ui.add_space(6.0);
+                    let pack = self.update.as_ref().and_then(|u| u.pack.clone().map(|p| (u.clone(), p)));
+                    match pack {
+                        Some((rel, p)) => {
+                            if big_button(ui, &format!("DOWNLOAD THE MODS ({})", mb(p.size)), AMBER, INK, !busy) {
+                                // the updater's own pack step only: the launcher stays as it is
+                                let mut rel = rel;
+                                rel.launcher = None;
+                                self.cancel.store(false, Ordering::Relaxed);
+                                self.restart.store(false, Ordering::Relaxed);
+                                let (cancel, g2) = (self.cancel.clone(), game.clone());
+                                self.run_job("Updating", move |pr| {
+                                    let (said, _) = crate::updater::run(&rel, Some(&g2), pr, &cancel)?;
+                                    Ok(said)
+                                });
+                            }
+                            ui.label(type_("Close the game first. It downloads beside the launcher, is checked, then set up.", 12.5).color(MUTED));
+                        }
+                        None => {
+                            ui.label(type_(if self.update_rx.is_some() { "Looking for the mods pack on GitHub ..." } else { "The mods pack could not be found online (or the update check is off under Settings). Download the zip from the release page." }, 13.0).color(MUTED));
+                        }
                     }
                     return;
                 }

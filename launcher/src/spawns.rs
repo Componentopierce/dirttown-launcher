@@ -83,12 +83,24 @@ pub fn on_mods(game: &Path) -> Vec<String> {
 /// mod's id (empty for the game).
 pub fn find_file(game: &Path, on: &[String], rel: &str) -> Option<(Vec<u8>, String)> {
     for id in on.iter().rev() {
-        let p = game.join("mods").join(id).join(rel);
+        let p = mod_path(game, id, rel);
         if crate::locked::is_file(&p) {
             return crate::locked::read(&p).ok().map(|b| (b, id.clone()));
         }
     }
     read_game_file(game, rel).ok().map(|b| (b, String::new()))
+}
+
+/// A file of a mod by its path in the mod: `mods/<id>/<rel>`, or inside a locked mod's container
+/// (`mods/<id>/mod.dtenc/<rel>`, locked.rs). 2026-12-06, v1.3.2's locked pack: the plain path never found a locked
+/// mod's mesh, so the Maps page said "t800.mesh is not in the mods or the game" for the Cat 637K, Kenworth T800,
+/// Peterbilt 379 and Liebherr TA230 (their configs come from driver_clips, their meshes from their own mods).
+pub fn mod_path(game: &Path, id: &str, rel: &str) -> PathBuf {
+    let dir = game.join("mods").join(id);
+    match crate::locked::container_file(&dir) {
+        Some(c) if !dir.join(rel).is_file() => c.join(rel),
+        _ => dir.join(rel),
+    }
 }
 
 fn color3(v: Option<&toml::Value>) -> Option<[f32; 3]> {
@@ -299,6 +311,8 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
         }
     }
     out.retain(|k, m| m.class != "tractor" || seen_rows.contains(k) || m.kind.is_empty());
+    // the scenery mod's carrier (an invisible hauler that holds the props) is not a machine to place
+    out.retain(|_, m| !m.kind.contains("scenery"));
     let mut v: Vec<Machine> = out.into_values().collect();
     // a name: the mod's own when it brings one machine, else the variant's
     let mut per_mod: BTreeMap<String, usize> = BTreeMap::new();
@@ -333,6 +347,12 @@ pub fn machine_mesh(game: &Path, on: &[String], m: &Machine) -> Option<Vec<u8>> 
             if let Ok(b) = crate::locked::read(&dir.join(&m.mesh)) {
                 return Some(b);
             }
+        }
+    }
+    // the machine's own mod first (a later mod may carry only its config, as driver_clips does), then any
+    if !m.from.is_empty() {
+        if let Ok(b) = crate::locked::read(&mod_path(game, &m.from, &format!("machines/{}", m.mesh))) {
+            return Some(b);
         }
     }
     find_file(game, on, &format!("machines/{}", m.mesh)).map(|x| x.0)
@@ -374,7 +394,7 @@ fn num(v: f64) -> String {
 
 /// A loaded mod has `sites/<site>/machines/<name>` already (the machine's home site): nothing to write there.
 fn site_has(game: &Path, on: &[String], site: &str, name: &str) -> bool {
-    on.iter().any(|id| crate::locked::is_file(&game.join("mods").join(id).join("sites").join(site).join("machines").join(name)))
+    on.iter().any(|id| crate::locked::is_file(&mod_path(game, id, &format!("sites/{site}/machines/{name}"))))
 }
 
 /// A machine's config and the folder its mod keeps it in, from the data root ("machines", or

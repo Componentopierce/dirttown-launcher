@@ -232,7 +232,16 @@ fn cli(args: &[String]) -> Res<()> {
                 println!("map {:24} {:28} {}", s.id, s.name, if s.from.is_empty() { "the game" } else { &s.from });
             }
             for m in spawns::machines(&game, &on) {
-                println!("machine {:36} {:40} {} {}", m.key(), m.name, if m.from.is_empty() { "the game" } else { &m.from }, m.file);
+                // --meshes: whether the Maps page's 3D view finds the machine's mesh (plain or locked mods)
+                let mesh = if has("--meshes") {
+                    match spawns::machine_mesh(&game, &on, &m) {
+                        Some(b) => format!("  mesh {} OK ({} KB)", m.mesh, b.len() / 1024),
+                        None => format!("  mesh {} NOT FOUND", m.mesh),
+                    }
+                } else {
+                    String::new()
+                };
+                println!("machine {:36} {:40} {} {}{mesh}", m.key(), m.name, if m.from.is_empty() { "the game" } else { &m.from }, m.file);
             }
             for (i, s) in spawns::read_spawns(&game).iter().enumerate() {
                 println!("added {i}: {}/{} on {} at {} {} {}", s.class, s.kind, s.site, s.x, s.z, s.yaw_deg);

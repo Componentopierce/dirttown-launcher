@@ -1,0 +1,66 @@
+# Dirt Town Launcher
+
+A small launcher that puts mods into **Dirt Town** (Steam) for you. You need the game and this launcher. Nothing else.
+
+![The start page](docs/start_page.png)
+
+## For players: set up in three clicks
+
+1. Download the latest release zip and unzip it anywhere (your Desktop is fine). Keep the `.dtpack` file next to
+   `DirtTownLauncher.exe`.
+2. Start `DirtTownLauncher.exe`.
+   - **Step 1:** click your game, **Dirt Town** or **Dirt Town Demo**. The launcher finds them through Steam.
+     If yours isn't listed, use **Somewhere else ...** and pick the folder that holds `dirttown.exe`.
+   - **Step 2:** close the game, then press **SET UP MODS**. This takes a few minutes the first time.
+   - When it says "All set", press **PLAY**. Starting the game from Steam works too.
+3. Windows or your antivirus may warn you about the launcher or `version.dll`, because they aren't signed.
+
+To play together, everyone needs the same mods. One of you presses **HOST** in the game and the others **Join**.
+
+### What it changes
+
+It adds one file, `version.dll`, next to the game, plus a `mods` folder. It never changes `dirttown.exe` or
+`data.pack`. To go back to the plain game, open **Settings** and press **Remove**, or in Steam run **Properties >
+Installed Files > Verify integrity of game files**.
+
+After a Steam update, the mods switch themselves off and the game runs without them until a new release comes out.
+
+## Adding your own mods
+
+On the start page, under **3. Your own mods**:
+
+- **Add a mod folder ...**: a folder that holds a `mod.toml`.
+- **Add a mod .zip ...**: a zip you downloaded. The launcher finds the mod inside it.
+- **Add a pack (.dtpack) ...**: a pack a friend made. You see what's in it and choose whether to install it.
+- You can also drag a folder or zip onto the window.
+
+Added mods are switched on. Turn them off or change their order under **Library**.
+
+Only add mods from people you trust. A mod can carry code that runs inside your game.
+
+Want to make one? See [MODDING.md](MODDING.md).
+
+## Building from source
+
+You need Rust (stable, MSVC toolchain) on Windows.
+
+```powershell
+.\scripts\build.ps1
+```
+
+This builds the sideloader (`loader/`, which also reads `breaker/src`) and then the launcher (`launcher/`), which
+carries that `version.dll` inside it. The output goes to `dist/`.
+
+| Folder | What it is |
+|---|---|
+| `launcher/` | The window and command line: finds the game, installs the sideloader, manages mods and packs. |
+| `loader/` | `version.dll`, the sideloader. It loads the mods into memory as the game starts. |
+| `breaker/src/` | Two files from the plug-in that the sideloader's build reads (the hydraulic hammer and scraper). |
+
+The launcher also has a command line. Run `DirtTownLauncher.exe status`, `setup`, `add-own <folder or zip>`,
+`list`, `enable <id>`, `disable <id>`, `import <pack>` or `export <pack>`, each with `--game <folder>` if needed.
+
+## Mod packs are not in this repository
+
+Release packs (`.dtpack`) are attached to releases, not committed. Some mods in them use other people's models, so
+they're shared with friends only.

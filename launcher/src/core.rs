@@ -1,0 +1,1469 @@
+//! Everything the launcher does to files, with no window: finding the game, the build check, the sideloader, the mod
+//! list and load order, share packs (.dtpack), restoring stock. The window (gui.rs) and the command line (main.rs)
+//! both call into here. Nothing in this file opens a network connection. 2026-11-25, game build 26690600.
+//! 2026-12-04: two games are known, the demo (build 26690600) and the full game (build 27140130), in the table GAMES.
+//! Which one a folder holds is worked out from the exe's SHA-256 (its size, steam_appid.txt and the folder's name are
+//! the quick look before the hash, and the guess when the exe is no stock exe). On the full game the launcher writes
+//! version.dll, the mods folder and its own settings, and never dirttown.exe or data.pack.
+//!
+//! A game folder under the sideloader:
+//!   version.dll               the sideloader (built from loader/, carried inside this exe)
+//!   mods\<id>\mod.toml ...    one folder a mod, its files laid out as the game's data tree
+//!   mods\loadorder.toml       order = [...] (what loads, later wins), off = [...]
+//!   mods\.installed\<id>.toml the file list of a mod that came from a pack (the sideloader checks it at start)
+//!   mods\last_start.toml      written by the sideloader: what the last start loaded and what went wrong
+//! A share pack is a zip: pack.toml (manifest: game build, mods, every file's size and SHA-256) and mods/<id>/...
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+pub type Res<T> = Result<T, String>;
+
+/// One stock build of one game (2026-12-04). A pack records these values; the sideloader carries the two hashes.
+#[derive(Debug)]
+pub struct KnownGame {
+    /// Steam's name for it, its folder under steamapps\common, and the name a pack records
+    pub name: &'static str,
+    pub app_id: u32,
+    pub build: u64,
+    pub exe_sha256: &'static str,
+    pub pack_sha256: &'static str,
+    pub exe_size: u64,
+    pub pack_size: u64,
+    /// The older installer route (exe patched on disk, data.pack rebuilt, .orig backups, dt_breaker.dll beside the
+    /// exe) only ever existed here: Restore puts the .orig files back. false: the launcher never writes dirttown.exe
+    /// or data.pack, and nothing beside the exe but version.dll.
+    pub installer_route: bool,
+    /// The game can dial `+connect host:port` (the demo's own TCP + UDP transport, opened by the `coop` patch group):
+    /// what a dtserver join needs. The full game's exe imports no winsock: it hosts and joins through Steam only.
+    pub dtserver_join: bool,
+}
+pub static FULL: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27140130, // exe 0.1.0-32f1c090b71d, installed 2026-12-04
+    exe_sha256: "2c00bcf74f0c00ba3afa26fb5290cf8ffe9e77e64d12885ad0e3b2d5cff731ee",
+    pack_sha256: "50aa0cd265220977800b8cd3fd660cb6b15089bda5784a34d8408dbcf21456c7",
+    exe_size: 31_878_144,
+    pack_size: 297_636_888,
+    installer_route: false,
+    dtserver_join: false,
+};
+pub static DEMO: KnownGame = KnownGame {
+    name: "Dirt Town Demo",
+    app_id: 5471710,
+    build: 26690600,
+    exe_sha256: "d8fddd701778b9c4e19ffeedc68243d49bac983c87e6900cc6d14f6997c0e898",
+    pack_sha256: "11cfc6ea042f327f3a6819517c9075ee4dadd209e1347dfc11dd96213f694264",
+    exe_size: 24_559_104,
+    pack_size: 190_849_807,
+    installer_route: true,
+    dtserver_join: true,
+};
+/// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
+/// --game or the saved setting names the other.
+pub static GAMES: [&KnownGame; 2] = [&FULL, &DEMO];
+/// "26690600 and 27140130", for messages.
+pub fn known_builds() -> String {
+    let mut b: Vec<u64> = GAMES.iter().map(|g| g.build).collect();
+    b.sort();
+    b.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" and ")
+}
+
+pub const EXE: &str = "dirttown.exe";
+pub const PACK: &str = "data.pack";
+pub const DLL: &str = "version.dll";
+pub const PACK_FORMAT: u32 = 1;
+pub const PACK_EXT: &str = "dtpack";
+
+/// The sideloader this launcher installs, carried inside the exe. build.rs picks the file: DT_SIDELOADER_DLL if set,
+/// else loader/ built with `cargo build --release --target-dir target_sideload`.
+pub static SIDELOADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/version.dll"));
+pub const SIDELOADER_VERSION: &str = env!("DT_SIDELOADER_VERSION_BUILT");
+/// Text every build of the sideloader carries (its first log line).
+const MARK: &[u8] = b"Dirt Town mod loader";
+
+fn holds(hay: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && hay.windows(needle.len()).any(|w| w == needle)
+}
+/// Whether the carried sideloader knows a build: it checks the exe and the pack against SHA-256 text it holds, so a
+/// DLL that knows a build has both of that build's hashes in its bytes (the demo-only 2.0.0 has the demo's two, the
+/// ported one has all four; checked on both files 2026-12-04). On a build it does not know it does nothing.
+pub fn sideloader_knows(g: &KnownGame) -> bool {
+    static KNOWS: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    let v = KNOWS.get_or_init(|| GAMES.iter().map(|k| holds(SIDELOADER, k.exe_sha256.as_bytes()) && holds(SIDELOADER, k.pack_sha256.as_bytes())).collect());
+    GAMES.iter().position(|k| k.build == g.build).map_or(false, |i| v[i])
+}
+/// "sideloader 2.0.0, knows build 26690600 and 27140130"
+pub fn sideloader_line() -> String {
+    let mut b: Vec<u64> = GAMES.iter().filter(|g| sideloader_knows(g)).map(|g| g.build).collect();
+    b.sort();
+    format!("sideloader {SIDELOADER_VERSION}, {} bytes, knows build {}", SIDELOADER.len(), if b.is_empty() { "NONE of this launcher's".to_string() } else { b.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" and ") })
+}
+
+/// Files the older installer route leaves beside the exe (dt_breaker.dll and its settings and sounds). Demo only.
+pub const OLD_ROUTE_FILES: [&str; 6] = ["dt_breaker.dll", "dt_breaker.wav", "dt_blower.toml", "dt_blower_run.wav", "dt_blower_snow.wav", "dt_wings.toml"];
+/// Files the sideloader and its code features write in the game's folder.
+pub const OUR_LOGS: [&str; 4] = ["dirttown_loader.log", "dt_scraper.log", "dt_blower.log", "dt_wings.log"];
+
+fn e<T: std::fmt::Display>(what: &str) -> impl Fn(T) -> String + '_ {
+    move |err| format!("{what}: {err}")
+}
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+pub fn sha_bytes(b: &[u8]) -> String {
+    hex(&Sha256::digest(b))
+}
+pub fn sha_file(p: &Path) -> Res<String> {
+    let mut f = File::open(p).map_err(e(&p.display().to_string()))?;
+    let mut h = Sha256::new();
+    io::copy(&mut f, &mut h).map_err(e("reading"))?;
+    Ok(hex(&h.finalize()))
+}
+
+/// Progress of a long job, read by the window while a worker thread runs it.
+#[derive(Default)]
+pub struct Progress {
+    pub done: AtomicU64,
+    pub total: AtomicU64,
+    pub what: Mutex<String>,
+}
+impl Progress {
+    pub fn say(&self, s: &str) {
+        if let Ok(mut g) = self.what.lock() {
+            *g = s.to_string();
+        }
+    }
+}
+
+// ------------------------------------------------------------------ finding the game
+#[cfg(windows)]
+fn steam_roots() -> Vec<PathBuf> {
+    use winreg::enums::*;
+    // for tests on scratch folders: one made-up Steam folder in place of the registry's
+    if let Some(p) = std::env::var_os("DT_LAUNCHER_STEAM_ROOT") {
+        return vec![PathBuf::from(p)];
+    }
+    let mut v = Vec::new();
+    for (hive, key, val) in [
+        (HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"),
+    ] {
+        if let Ok(k) = winreg::RegKey::predef(hive).open_subkey(key) {
+            if let Ok(s) = k.get_value::<String, _>(val) {
+                v.push(PathBuf::from(s.replace('/', "\\")));
+            }
+        }
+    }
+    v.push(PathBuf::from(r"C:\Program Files (x86)\Steam"));
+    v
+}
+#[cfg(not(windows))]
+fn steam_roots() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// The value of the first `"key"  "value"` line of one of Steam's text files (libraryfolders.vdf, appmanifest_*.acf).
+fn vdf_value(text: &str, key: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        // 		"path"		"D:\\SteamLibrary"
+        let q: Vec<&str> = line.split('"').collect();
+        (q.len() >= 4 && q[1].eq_ignore_ascii_case(key)).then(|| q[3].replace("\\\\", "\\"))
+    })
+}
+fn same_path(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().trim_end_matches(['\\', '/']).eq_ignore_ascii_case(b.to_string_lossy().trim_end_matches(['\\', '/']))
+}
+
+/// A game folder found in one of Steam's library folders.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub path: PathBuf,
+    /// which game Steam installed there (by its app id's manifest, or by the folder's name): not hashed yet
+    pub game: &'static KnownGame,
+    /// Steam's appmanifest_<app id>.acf names this folder (false: only the folder is there)
+    pub manifest: bool,
+    /// the build Steam says is installed (appmanifest "buildid")
+    pub steam_build: Option<u64>,
+}
+
+/// Every known game Steam's library folders hold, the preferred first: the full game before the demo, a folder
+/// Steam's manifest names before one that is only there. Read only: libraryfolders.vdf, the manifests, the folders.
+pub fn find_games() -> Vec<Found> {
+    let mut libs: Vec<PathBuf> = Vec::new();
+    for root in steam_roots() {
+        let mut add = vec![root.clone()];
+        if let Ok(t) = fs::read_to_string(root.join("steamapps").join("libraryfolders.vdf")) {
+            for line in t.lines() {
+                if let Some(p) = vdf_value(line, "path") {
+                    add.push(PathBuf::from(p));
+                }
+            }
+        }
+        for l in add {
+            if !libs.iter().any(|o| same_path(o, &l)) {
+                libs.push(l);
+            }
+        }
+    }
+    let mut out: Vec<Found> = Vec::new();
+    for g in GAMES {
+        for l in &libs {
+            let apps = l.join("steamapps");
+            let acf = fs::read_to_string(apps.join(format!("appmanifest_{}.acf", g.app_id))).ok();
+            let dir = acf.as_deref().and_then(|t| vdf_value(t, "installdir")).unwrap_or_else(|| g.name.to_string());
+            let p = apps.join("common").join(dir);
+            if p.join(EXE).is_file() && !out.iter().any(|o| same_path(&o.path, &p)) {
+                let steam_build = acf.as_deref().and_then(|t| vdf_value(t, "buildid")).and_then(|b| b.parse().ok());
+                out.push(Found { path: p, game: g, manifest: acf.is_some(), steam_build });
+            }
+        }
+    }
+    let rank = |f: &Found| (GAMES.iter().position(|g| g.build == f.game.build).unwrap_or(usize::MAX), !f.manifest);
+    out.sort_by_key(rank);
+    out
+}
+
+/// The one of `found` to use when nobody named a folder: the first (the full game before the demo). Two copies of
+/// that same game that Steam knows equally well are an error: the person has to say which.
+pub fn pick_found(found: &[Found]) -> Res<Option<&Found>> {
+    let Some(top) = found.first() else { return Ok(None) };
+    let same: Vec<String> = found.iter().filter(|f| f.game.build == top.game.build && f.manifest == top.manifest).map(|f| f.path.display().to_string()).collect();
+    if same.len() > 1 {
+        return Err(format!("more than one copy of {} found ({}); pass --game DIR or set the folder under Settings", top.game.name, same.join(", ")));
+    }
+    Ok(Some(top))
+}
+
+/// The build Steam says it has in this folder, when the folder is <library>\steamapps\common\<installdir> of `g`.
+fn steam_build_of(game: &Path, g: &KnownGame) -> Option<u64> {
+    let common = game.parent()?;
+    if !common.file_name()?.to_string_lossy().eq_ignore_ascii_case("common") {
+        return None;
+    }
+    let t = fs::read_to_string(common.parent()?.join(format!("appmanifest_{}.acf", g.app_id))).ok()?;
+    if !vdf_value(&t, "installdir")?.eq_ignore_ascii_case(&game.file_name()?.to_string_lossy()) {
+        return None;
+    }
+    vdf_value(&t, "buildid")?.parse().ok()
+}
+
+/// The quick look at a folder, nothing hashed: which game it seems to hold, and what said so. The exe's size first
+/// (the two stock exes differ in size), then a test copy's steam_appid.txt, then the folder's name.
+pub fn guess_game(game: &Path) -> Option<(&'static KnownGame, &'static str)> {
+    let size = fs::metadata(game.join(EXE)).map(|m| m.len()).ok();
+    if let Some(g) = GAMES.iter().copied().find(|g| Some(g.exe_size) == size) {
+        return Some((g, "the exe's size"));
+    }
+    let app: Option<u32> = fs::read_to_string(game.join("steam_appid.txt")).ok().and_then(|t| t.trim().parse().ok());
+    if let Some(g) = GAMES.iter().copied().find(|g| Some(g.app_id) == app) {
+        return Some((g, "steam_appid.txt"));
+    }
+    let name = game.file_name()?.to_string_lossy().to_string();
+    GAMES.iter().copied().find(|g| g.name.eq_ignore_ascii_case(&name)).map(|g| (g, "the folder's name"))
+}
+
+/// The game whose stock exe this folder's dirttown.exe is, by SHA-256 (hashed only if the size is a stock exe's).
+pub fn game_by_exe(game: &Path) -> (Option<&'static KnownGame>, FileState) {
+    let p = game.join(EXE);
+    let Ok(md) = fs::metadata(&p) else { return (None, FileState::Missing) };
+    if !md.is_file() {
+        return (None, FileState::Missing);
+    }
+    if !GAMES.iter().any(|g| g.exe_size == md.len()) {
+        return (None, FileState::Changed(format!("{} bytes", md.len())));
+    }
+    match sha_file(&p) {
+        Ok(h) => match GAMES.iter().copied().find(|g| g.exe_sha256 == h) {
+            Some(g) => (Some(g), FileState::Stock),
+            None => (None, FileState::Changed(h)),
+        },
+        Err(_) => (None, FileState::Missing),
+    }
+}
+
+/// Which game a folder holds, for starting it: by the exe's hash, else the quick look.
+pub fn which_game(game: &Path) -> Option<&'static KnownGame> {
+    game_by_exe(game).0.or_else(|| guess_game(game).map(|x| x.0))
+}
+
+// ------------------------------------------------------------------ the state of a game folder
+#[derive(Clone, PartialEq, Debug)]
+pub enum FileState {
+    Stock,
+    Changed(String),
+    Missing,
+}
+#[derive(Clone, PartialEq, Debug)]
+pub enum Sideloader {
+    Missing,
+    Current,
+    /// a version.dll that is not the one this launcher carries (an older sideloader, or something else)
+    Other(String),
+}
+#[derive(Clone, Debug)]
+pub struct GameState {
+    /// Which game the folder holds: by the exe's SHA-256 when it is a stock exe (`sure`), else the quick look's
+    /// guess (`told_by` says what it went by). None: nothing tells.
+    pub game: Option<&'static KnownGame>,
+    pub sure: bool,
+    pub told_by: &'static str,
+    /// the build Steam's manifest names for this folder, when it is a Steam install of `game`
+    pub steam_build: Option<u64>,
+    pub exe: FileState,
+    /// against the stock pack of `game`
+    pub pack: FileState,
+    pub exe_orig: bool,
+    pub pack_orig: bool,
+    pub sideloader: Sideloader,
+    pub old_route: Vec<String>,
+}
+impl GameState {
+    pub fn stock(&self) -> bool {
+        self.exe == FileState::Stock && self.pack == FileState::Stock
+    }
+    /// The stock build in the folder, if its files are that.
+    pub fn stock_game(&self) -> Option<&'static KnownGame> {
+        if self.stock() { self.game } else { None }
+    }
+    /// The game's name for a heading: the folder's game, or plain "Dirt Town" when nothing tells.
+    pub fn title(&self) -> &'static str {
+        self.game.map_or("Dirt Town", |g| g.name)
+    }
+    /// Steam has another build of this game than the one the launcher knows: the game has updated.
+    pub fn updated_to(&self) -> Option<u64> {
+        match (self.game, self.steam_build) {
+            (Some(g), Some(b)) if b != g.build && !self.stock() => Some(b),
+            _ => None,
+        }
+    }
+    /// The game files, in one line: which game and build, stock or not and why.
+    pub fn files_line(&self) -> String {
+        if self.exe == FileState::Missing || self.pack == FileState::Missing {
+            return "dirttown.exe or data.pack is missing".to_string();
+        }
+        if let Some(g) = self.stock_game() {
+            return format!("{} build {}: game files are stock", g.name, g.build);
+        }
+        let which = match (self.exe != FileState::Stock, self.pack != FileState::Stock) {
+            (true, true) => "dirttown.exe and data.pack are",
+            (true, false) => "dirttown.exe is",
+            _ => "data.pack is",
+        };
+        let why = if let (Some(b), Some(g)) = (self.updated_to(), self.game) {
+            format!(" (Steam has build {b} installed and this launcher knows build {}: the game has updated, and mods stay off until the sideloader is ported to the new build)", g.build)
+        } else if self.exe_orig || self.pack_orig {
+            " (patched on disk by the older installer, .orig backups are there)".to_string()
+        } else {
+            " (a game update, or patched on disk)".to_string()
+        };
+        match self.game {
+            Some(g) if self.sure => format!("{} build {}: {which} not stock{why}", g.name, g.build),
+            Some(g) if self.updated_to().is_some() => format!("{} (going by {}): {which} not stock{why}", g.name, self.told_by),
+            Some(g) => format!("{} (going by {}): {which} not the stock files of build {}{why}", g.name, self.told_by, g.build),
+            None => format!("{which} not stock, and neither the exe's size nor the folder's name says which game this is{why}"),
+        }
+    }
+    /// One line a person can act on.
+    pub fn summary(&self) -> String {
+        let sl = match &self.sideloader {
+            Sideloader::Missing => "sideloader not installed".to_string(),
+            Sideloader::Current => match self.stock_game() {
+                Some(g) if !sideloader_knows(g) => format!("sideloader {SIDELOADER_VERSION} installed, but that sideloader does not know build {}: it loads nothing here", g.build),
+                _ => format!("sideloader {SIDELOADER_VERSION} installed"),
+            },
+            Sideloader::Other(_) => "the version.dll in the game folder is not the sideloader this launcher carries (another build of it, or something else)".to_string(),
+        };
+        format!("{}; {sl}", self.files_line())
+    }
+}
+
+/// A file against a stock file's size and SHA-256; hashed only if the size is the stock one.
+fn file_state(p: &Path, want: &str, want_size: u64) -> FileState {
+    let Ok(md) = fs::metadata(p) else { return FileState::Missing };
+    if !md.is_file() {
+        return FileState::Missing;
+    }
+    if md.len() != want_size {
+        return FileState::Changed(format!("{} bytes", md.len()));
+    }
+    match sha_file(p) {
+        Ok(h) if h == want => FileState::Stock,
+        Ok(h) => FileState::Changed(h),
+        Err(_) => FileState::Missing,
+    }
+}
+
+/// Works out which game the folder holds, hashes the exe and the pack (the pack takes a second or more) and looks at
+/// what else is in the folder. Reads only.
+pub fn game_state(game: &Path) -> GameState {
+    let dll = game.join(DLL);
+    let sideloader = match fs::read(&dll) {
+        Err(_) => Sideloader::Missing,
+        Ok(b) if b == SIDELOADER => Sideloader::Current,
+        Ok(b) => Sideloader::Other(sha_bytes(&b)),
+    };
+    let (by_hash, exe) = game_by_exe(game);
+    let guess = guess_game(game);
+    let (g, told_by) = match (by_hash, guess) {
+        (Some(g), _) => (Some(g), "the exe's SHA-256"),
+        (None, Some((g, how))) => (Some(g), how),
+        (None, None) => (None, ""),
+    };
+    let pack = match g {
+        Some(g) => file_state(&game.join(PACK), g.pack_sha256, g.pack_size),
+        None if game.join(PACK).is_file() => FileState::Changed(String::new()),
+        None => FileState::Missing,
+    };
+    GameState {
+        game: g,
+        sure: by_hash.is_some(),
+        told_by,
+        steam_build: g.and_then(|g| steam_build_of(game, g)),
+        exe,
+        pack,
+        exe_orig: game.join("dirttown.exe.orig").is_file(),
+        pack_orig: game.join("data.pack.orig").is_file(),
+        sideloader,
+        old_route: if g.map_or(true, |g| g.installer_route) { OLD_ROUTE_FILES.iter().filter(|f| game.join(f).is_file()).map(|s| s.to_string()).collect() } else { Vec::new() },
+    }
+}
+
+pub fn is_game_folder(game: &Path) -> bool {
+    game.join(EXE).is_file() && game.join(PACK).is_file()
+}
+
+/// A running game holds its exe: opening it for writing fails.
+pub fn game_running(game: &Path) -> bool {
+    game.join(EXE).is_file() && fs::OpenOptions::new().write(true).open(game.join(EXE)).is_err()
+}
+fn need_closed(game: &Path) -> Res<()> {
+    if game_running(game) {
+        return Err("Dirt Town is running (or its exe is locked). Close the game and try again.".into());
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ the sideloader
+pub fn install_sideloader(game: &Path) -> Res<String> {
+    if !is_game_folder(game) {
+        return Err(format!("{} does not hold dirttown.exe and data.pack", game.display()));
+    }
+    need_closed(game)?;
+    // a stock build the carried sideloader does not know: it would stand down there, so it is not put in
+    let (known, _) = game_by_exe(game);
+    if let Some(g) = known {
+        if !sideloader_knows(g) {
+            return Err(format!("The sideloader this launcher carries ({SIDELOADER_VERSION}) does not know {} build {}, so it would load no mods there: nothing was changed. Use a launcher built with the sideloader for that build.", g.name, g.build));
+        }
+    }
+    let dll = game.join(DLL);
+    let mut note = String::new();
+    if let Ok(b) = fs::read(&dll) {
+        if b == SIDELOADER {
+            fs::create_dir_all(game.join("mods")).map_err(e("making the mods folder"))?;
+            return Ok(format!("sideloader {SIDELOADER_VERSION} is already installed"));
+        }
+        // another build of this sideloader is simply replaced; anything else is kept: beside the exe on the demo (as
+        // always), inside the mods folder everywhere else, so that nothing but version.dll is written beside the exe
+        let ours = b.windows(MARK.len()).any(|w| w == MARK);
+        if ours {
+            note = " (it replaces another build of the sideloader)".to_string();
+        } else if known.or_else(|| guess_game(game).map(|x| x.0)).map_or(false, |g| g.installer_route) {
+            let keep = game.join("version.dll.before-launcher");
+            fs::write(&keep, &b).map_err(e("keeping the old version.dll"))?;
+            note = " (the version.dll that was there is not this sideloader; it is kept as version.dll.before-launcher)".to_string();
+        } else {
+            fs::create_dir_all(game.join("mods")).map_err(e("making the mods folder"))?;
+            fs::write(game.join("mods").join("version.dll.before-launcher"), &b).map_err(e("keeping the old version.dll"))?;
+            note = " (the version.dll that was there is not this sideloader; it is kept as mods\\version.dll.before-launcher)".to_string();
+        }
+    }
+    fs::write(&dll, SIDELOADER).map_err(e("writing version.dll"))?;
+    fs::create_dir_all(game.join("mods")).map_err(e("making the mods folder"))?;
+    Ok(format!("sideloader {SIDELOADER_VERSION} installed: version.dll, {} bytes{note}", SIDELOADER.len()))
+}
+
+pub fn remove_sideloader(game: &Path) -> Res<String> {
+    need_closed(game)?;
+    let dll = game.join(DLL);
+    if !dll.is_file() {
+        return Ok("no version.dll in the game folder".to_string());
+    }
+    fs::remove_file(&dll).map_err(e("removing version.dll"))?;
+    Ok("version.dll removed: the game starts without mods (the mods folder is kept)".to_string())
+}
+
+/// What Restore did, line by line, and what it would not do.
+#[derive(Debug, Default)]
+pub struct Restored {
+    pub done: Vec<String>,
+    /// One sentence: a game file is not stock and this launcher does not write game files in this folder.
+    pub refused: Option<String>,
+}
+
+/// Stock again: the sideloader out. With `purge` the mods folder and the logs go too.
+/// On the demo (and in a folder nothing tells the game of, as before): where the older installer patched the exe or
+/// the pack on disk, the .orig copies are put back (only if they hash as the demo's stock files), and that route's
+/// own files beside the exe are moved into `modded_backup`, never deleted.
+/// On the full game dirttown.exe and data.pack are never written and nothing else beside the exe is moved: if one of
+/// the two is not stock, `refused` says so (2026-12-04; Steam's own files stay Steam's).
+pub fn restore_stock(game: &Path, purge: bool) -> Res<Restored> {
+    need_closed(game)?;
+    let st = game_state(game);
+    let mut r = Restored::default();
+    if game.join(DLL).is_file() {
+        fs::remove_file(game.join(DLL)).map_err(e("removing version.dll"))?;
+        r.done.push("version.dll removed".to_string());
+    }
+    // the game whose stock files may be put back from .orig copies: the demo; None on any game without that route
+    let writes: Option<&KnownGame> = match st.game {
+        Some(g) if g.installer_route => Some(g),
+        Some(_) => None,
+        None => Some(&DEMO),
+    };
+    match writes {
+        Some(g) => {
+            for (name, want, size) in [(EXE, g.exe_sha256, g.exe_size), (PACK, g.pack_sha256, g.pack_size)] {
+                let p = game.join(name);
+                if file_state(&p, want, size) == FileState::Stock {
+                    r.done.push(format!("{name} is stock"));
+                    continue;
+                }
+                let o = game.join(format!("{name}.orig"));
+                if !o.is_file() {
+                    r.done.push(format!("{name} is NOT stock and there is no {name}.orig: use Steam's \"Verify integrity of game files\""));
+                    continue;
+                }
+                if sha_file(&o)? != want {
+                    r.done.push(format!("{name}.orig is not the stock file either: use Steam's \"Verify integrity of game files\""));
+                    continue;
+                }
+                let n = game.join(format!("{name}.new"));
+                fs::copy(&o, &n).map_err(e("copying the backup"))?;
+                fs::rename(&n, &p).map_err(e("putting the stock file back"))?;
+                r.done.push(format!("{name}: stock file put back from {name}.orig"));
+            }
+            let old: Vec<&str> = OLD_ROUTE_FILES.iter().copied().filter(|f| game.join(f).is_file()).collect();
+            if !old.is_empty() {
+                let keep = game.join("modded_backup");
+                fs::create_dir_all(&keep).map_err(e("making modded_backup"))?;
+                for f in &old {
+                    fs::rename(game.join(f), keep.join(f)).map_err(e(f))?;
+                }
+                r.done.push(format!("moved into modded_backup: {}", old.join(", ")));
+            }
+        }
+        None => {
+            let g = st.game.unwrap();
+            let mut bad = Vec::new();
+            for (name, state) in [(EXE, &st.exe), (PACK, &st.pack)] {
+                if *state == FileState::Stock {
+                    r.done.push(format!("{name} is stock"));
+                } else {
+                    bad.push(name);
+                }
+            }
+            if !bad.is_empty() {
+                r.refused = Some(format!("{} {} not the stock file of {} build {}, and on the full game this launcher never writes dirttown.exe or data.pack (they are Steam's files): use Steam's \"Verify integrity of game files\".",
+                    bad.join(" and "), if bad.len() > 1 { "are" } else { "is" }, g.name, g.build));
+            }
+        }
+    }
+    if purge {
+        if game.join("mods").is_dir() {
+            fs::remove_dir_all(game.join("mods")).map_err(e("removing the mods folder"))?;
+            r.done.push("mods folder removed".to_string());
+        }
+        for f in OUR_LOGS.iter().chain(["version.dll.before-launcher"].iter()) {
+            if game.join(f).is_file() {
+                fs::remove_file(game.join(f)).ok();
+                r.done.push(format!("{f} removed"));
+            }
+        }
+    }
+    Ok(r)
+}
+
+// ------------------------------------------------------------------ mods
+#[derive(Deserialize, Serialize, Default, Clone, Debug)]
+pub struct Card {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub needs_patches: Vec<String>,
+    #[serde(default)]
+    pub depends: Vec<String>,
+    #[serde(default)]
+    pub embeds: Vec<String>,
+    #[serde(default)]
+    pub conflicts: Vec<String>,
+    #[serde(default)]
+    pub code: Vec<String>,
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    /// false: never goes into a share pack unless asked for by name with the game-files switch
+    #[serde(default)]
+    pub redistribute: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ModEntry {
+    pub id: String,
+    pub on: bool,
+    pub card: Card,
+    pub files: usize,
+    pub bytes: u64,
+    /// built from another game's own files (RoadCraft): left out of share packs by default
+    pub game_files: bool,
+    pub from_pack: bool,
+    /// third party mods whose machine files this one carries its own copy of (a site does that)
+    pub carries_third: Vec<String>,
+}
+impl ModEntry {
+    pub fn third_party(&self) -> bool {
+        !self.card.source.trim().is_empty() || !self.carries_third.is_empty()
+    }
+    /// What to tell a person about whose work is in it.
+    pub fn source_note(&self) -> String {
+        if !self.card.source.trim().is_empty() {
+            self.card.source.clone()
+        } else if !self.carries_third.is_empty() {
+            format!("carries its own copies of third party mods: {}", self.carries_third.join(", "))
+        } else {
+            String::new()
+        }
+    }
+}
+
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+fn pretty(id: &str) -> String {
+    id.split('_').filter(|w| !w.is_empty()).map(|w| {
+        let mut c = w.chars();
+        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+    }).collect::<Vec<_>>().join(" ")
+}
+
+/// mod.toml of a mod folder. A missing name is made from the id; a missing description is the file's leading comment.
+pub fn read_card(dir: &Path, id: &str) -> Card {
+    let text = fs::read_to_string(dir.join("mod.toml")).unwrap_or_default();
+    let mut c: Card = toml::from_str(&text).unwrap_or_default();
+    c.id = id.to_string();
+    if c.name.is_empty() {
+        c.name = pretty(id);
+    }
+    if c.description.is_empty() {
+        let d = text.lines().take_while(|l| l.starts_with('#')).map(|l| l.trim_start_matches('#').trim()).collect::<Vec<_>>().join(" ");
+        if !d.is_empty() && !d.starts_with("Written by tools/") && !d.starts_with("Parked") {
+            c.description = d;
+        }
+    }
+    c
+}
+
+/// A mod made from another game's own files: its `source` says so (the project writes "RoadCraft (Steam ...), user's
+/// install" for those), or mod.toml says `redistribute = false`.
+pub fn from_game_files(c: &Card) -> bool {
+    let s = c.source.to_lowercase();
+    c.redistribute == Some(false) || s.contains("user's install") || s.contains("own game files") || s.starts_with("roadcraft (steam")
+}
+
+pub fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    let mut v: Vec<_> = rd.flatten().collect();
+    v.sort_by_key(|x| x.file_name());
+    for x in v {
+        let name = x.file_name().to_string_lossy().to_string();
+        let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+        let p = x.path();
+        if p.is_dir() {
+            walk(&p, &r, out);
+        } else {
+            out.push((r, p));
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct LoadOrder {
+    #[serde(default)]
+    order: Vec<String>,
+    #[serde(default)]
+    off: Vec<String>,
+}
+
+fn mod_folders(mods: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(mods).into_iter().flatten().flatten().filter(|x| x.path().is_dir())
+        .map(|x| x.file_name().to_string_lossy().to_string()).filter(|n| !n.starts_with('_') && !n.starts_with('.')).collect();
+    v.sort();
+    v
+}
+
+/// The installed mods: those in the load order first, in that order, then the rest (off) by name.
+pub fn list_mods(game: &Path) -> Vec<ModEntry> {
+    list_mods_in(&game.join("mods"))
+}
+/// The same for any mods folder (a server profile's, 2026-11-29).
+pub fn list_mods_in(mods: &Path) -> Vec<ModEntry> {
+    let mods = mods.to_path_buf();
+    let folders = mod_folders(&mods);
+    let lo_path = mods.join("loadorder.toml");
+    let lo: LoadOrder = fs::read_to_string(&lo_path).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
+    let no_file = !lo_path.is_file();
+    let mut ids: Vec<(String, bool)> = lo.order.iter().filter(|i| folders.contains(i)).map(|i| (i.clone(), true)).collect();
+    for f in &folders {
+        if !ids.iter().any(|(i, _)| i == f) {
+            ids.push((f.clone(), no_file)); // without a loadorder.toml the sideloader loads every folder
+        }
+    }
+    let mut out: Vec<ModEntry> = ids.into_iter().map(|(id, on)| {
+        let dir = mods.join(&id);
+        let card = read_card(&dir, &id);
+        let mut files = Vec::new();
+        walk(&dir, "", &mut files);
+        let bytes = files.iter().filter_map(|(_, p)| fs::metadata(p).ok()).map(|m| m.len()).sum();
+        let game_files = from_game_files(&card);
+        let from_pack = mods.join(".installed").join(format!("{id}.toml")).is_file();
+        ModEntry { id, on, card, files: files.len(), bytes, game_files, from_pack, carries_third: Vec::new() }
+    }).collect();
+    // a site that carries its own copy of a game-file mod's machine is game-file work too
+    let gf: BTreeSet<String> = out.iter().filter(|m| m.game_files).map(|m| m.id.clone()).collect();
+    let third: BTreeSet<String> = out.iter().filter(|m| !m.card.source.trim().is_empty()).map(|m| m.id.clone()).collect();
+    for m in out.iter_mut() {
+        if m.card.embeds.iter().any(|x| gf.contains(x)) {
+            m.game_files = true;
+        }
+        m.carries_third = m.card.embeds.iter().filter(|x| third.contains(*x)).cloned().collect();
+    }
+    out
+}
+
+pub fn save_order(game: &Path, rows: &[(String, bool)]) -> Res<()> {
+    save_order_in(&game.join("mods"), rows)
+}
+pub fn save_order_in(mods: &Path, rows: &[(String, bool)]) -> Res<()> {
+    let mods = mods.to_path_buf();
+    fs::create_dir_all(&mods).map_err(e("making the mods folder"))?;
+    let mut t = String::from("# The mods that load, in this order. When two carry the same file, the later one wins.\n# Written by the Dirt Town launcher. `off` is only its memory of what is switched off.\norder = [\n");
+    for (id, _) in rows.iter().filter(|r| r.1) {
+        t.push_str(&format!("  \"{id}\",\n"));
+    }
+    t.push_str("]\noff = [\n");
+    for (id, _) in rows.iter().filter(|r| !r.1) {
+        t.push_str(&format!("  \"{id}\",\n"));
+    }
+    t.push_str("]\n");
+    let (p, tmp) = (mods.join("loadorder.toml"), mods.join("loadorder.toml.new"));
+    fs::write(&tmp, t).map_err(e("writing loadorder.toml"))?;
+    fs::rename(&tmp, &p).map_err(e("writing loadorder.toml"))
+}
+
+pub fn set_enabled(game: &Path, ids: &[String], on: bool) -> Res<Vec<String>> {
+    let mut rows: Vec<(String, bool)> = list_mods(game).into_iter().map(|m| (m.id, m.on)).collect();
+    let mut unknown = Vec::new();
+    for id in ids {
+        match rows.iter_mut().find(|r| &r.0 == id) {
+            Some(r) => r.1 = on,
+            None => unknown.push(id.clone()),
+        }
+    }
+    save_order(game, &rows)?;
+    Ok(unknown)
+}
+
+/// Copies a mod folder into the game's mods folder under `id` (a leading underscore of the source name is dropped by
+/// the caller). `card_extra` lines (name, author, description) are added to the copy's mod.toml where it has none.
+pub fn add_folder(game: &Path, src: &Path, id: &str, card_extra: &BTreeMap<String, String>) -> Res<(usize, u64)> {
+    if !valid_id(id) {
+        return Err(format!("{id}: a mod's folder name may hold letters, digits, _ and - only"));
+    }
+    if !src.is_dir() {
+        return Err(format!("{} is not a folder", src.display()));
+    }
+    let dst = game.join("mods").join(id);
+    if dst.exists() {
+        fs::remove_dir_all(&dst).map_err(e("replacing the mod's folder"))?;
+    }
+    let mut files = Vec::new();
+    walk(src, "", &mut files);
+    let mut bytes = 0;
+    for (rel, p) in &files {
+        let to = dst.join(rel);
+        fs::create_dir_all(to.parent().unwrap()).map_err(e("making a folder"))?;
+        bytes += fs::copy(p, &to).map_err(e(rel))?;
+    }
+    fs::create_dir_all(&dst).map_err(e("making the mod's folder"))?;
+    // the copy's card: id as installed, and the extra keys it lacks
+    let mt = dst.join("mod.toml");
+    let mut text = fs::read_to_string(&mt).unwrap_or_default();
+    let have: toml::Table = toml::from_str(&text).unwrap_or_default();
+    if have.get("id").and_then(|v| v.as_str()) != Some(id) {
+        let mut lines: Vec<String> = text.lines().filter(|l| !l.trim_start().starts_with("id ") && !l.trim_start().starts_with("id=")).map(String::from).collect();
+        lines.push(format!("id = \"{id}\""));
+        text = lines.join("\n") + "\n";
+    }
+    for (k, v) in card_extra {
+        if !have.contains_key(k) && !v.is_empty() {
+            if !text.ends_with('\n') && !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(&format!("{k} = {}\n", toml::Value::String(v.clone())));
+        }
+    }
+    fs::write(&mt, text).map_err(e("writing mod.toml"))?;
+    fs::remove_file(game.join("mods").join(".installed").join(format!("{id}.toml"))).ok();
+    Ok((files.len(), bytes))
+}
+
+pub fn remove_mod(game: &Path, id: &str) -> Res<()> {
+    if !valid_id(id) {
+        return Err(format!("{id} is not a mod id"));
+    }
+    need_closed(game)?;
+    let dir = game.join("mods").join(id);
+    if dir.is_dir() {
+        fs::remove_dir_all(&dir).map_err(e("removing the mod's folder"))?;
+    }
+    fs::remove_file(game.join("mods").join(".installed").join(format!("{id}.toml"))).ok();
+    let rows: Vec<(String, bool)> = list_mods(game).into_iter().map(|m| (m.id, m.on)).collect();
+    save_order(game, &rows)
+}
+
+// ------------------------------------------------------------------ what the last start found
+#[derive(Deserialize, Default, Clone, Debug)]
+pub struct LastStart {
+    #[serde(default)]
+    pub sideloader: String,
+    #[serde(default)]
+    pub unix_time: u64,
+    #[serde(default)]
+    pub build_ok: bool,
+    #[serde(default)]
+    pub build_note: String,
+    #[serde(default)]
+    pub patches_applied: u32,
+    #[serde(default)]
+    pub patches_skipped: u32,
+    #[serde(default)]
+    pub loaded: Vec<String>,
+    #[serde(default)]
+    pub features: Vec<String>,
+    #[serde(default)]
+    pub issue: Vec<StartIssue>,
+}
+#[derive(Deserialize, Default, Clone, Debug)]
+pub struct StartIssue {
+    #[serde(default, rename = "mod")]
+    pub mod_id: String,
+    #[serde(default)]
+    pub text: String,
+}
+pub fn last_start(game: &Path) -> Option<LastStart> {
+    toml::from_str(&fs::read_to_string(game.join("mods").join("last_start.toml")).ok()?).ok()
+}
+
+/// Problems the launcher can see without starting the game: the build, the sideloader, needs between mods.
+pub fn preflight(game: &Path, st: &GameState, mods: &[ModEntry]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if !st.stock() {
+        out.push((String::new(), format!("{}. The sideloader only works on the stock files of a build it knows ({}) and stands down otherwise.", st.files_line(), known_builds())));
+    }
+    if let Some(g) = st.stock_game() {
+        if !sideloader_knows(g) {
+            out.push((String::new(), format!("The sideloader this launcher carries ({SIDELOADER_VERSION}) does not know {} build {}: it loads no mods there. A launcher built with the sideloader for that build is needed.", g.name, g.build)));
+        }
+    }
+    match &st.sideloader {
+        Sideloader::Missing => out.push((String::new(), "The sideloader is not installed: the game starts without mods.".to_string())),
+        Sideloader::Other(_) => out.push((String::new(), "The version.dll in the game folder is not this launcher's sideloader. Install the sideloader to replace it.".to_string())),
+        Sideloader::Current => {}
+    }
+    if !st.old_route.is_empty() && st.stock() {
+        out.push((String::new(), format!("Files of the older installer route are still beside the exe ({}). They do nothing on a stock exe; Restore stock moves them away.", st.old_route.join(", "))));
+    }
+    let on: BTreeSet<&str> = mods.iter().filter(|m| m.on).map(|m| m.id.as_str()).collect();
+    let all: BTreeSet<&str> = mods.iter().map(|m| m.id.as_str()).collect();
+    for m in mods.iter().filter(|m| m.on) {
+        for d in &m.card.depends {
+            if !on.contains(d.as_str()) {
+                out.push((m.id.clone(), format!("needs the mod {d}, which is {}", if all.contains(d.as_str()) { "switched off" } else { "not installed" })));
+            }
+        }
+        for p in &m.card.plugins {
+            if !game.join("mods").join(&m.id).join(p).is_file() {
+                out.push((m.id.clone(), format!("lists the plug-in {p}, which is not in its folder")));
+            }
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------------ share packs
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct PackManifest {
+    pub format: u32,
+    pub name: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub made_unix: u64,
+    #[serde(default)]
+    pub made_with: String,
+    #[serde(default)]
+    pub sideloader_min: String,
+    pub game: PackGame,
+    /// the mods in load order (later wins)
+    pub order: Vec<String>,
+    #[serde(default, rename = "mod")]
+    pub mods: Vec<PackMod>,
+}
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct PackGame {
+    pub name: String,
+    pub app_id: u32,
+    pub build: u64,
+    pub exe_sha256: String,
+    pub pack_sha256: String,
+}
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct PackMod {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub description: String,
+    /// what third-party work the files came from; empty for the pack maker's own
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub third_party: bool,
+    #[serde(default)]
+    pub game_files: bool,
+    #[serde(default)]
+    pub code: Vec<String>,
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    #[serde(default)]
+    pub needs_patches: Vec<String>,
+    #[serde(default)]
+    pub depends: Vec<String>,
+    #[serde(default)]
+    pub bytes: u64,
+    #[serde(default, rename = "file")]
+    pub files: Vec<PackFile>,
+}
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+pub struct PackFile {
+    pub path: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+fn safe_rel(p: &str) -> bool {
+    !p.is_empty() && !p.starts_with('/') && !p.contains('\\') && !p.contains(':') && p.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
+}
+
+fn open_zip(p: &Path) -> Res<zip::ZipArchive<File>> {
+    zip::ZipArchive::new(File::open(p).map_err(e(&p.display().to_string()))?).map_err(|_| format!("{} is not a pack file (not a zip)", p.display()))
+}
+
+/// The manifest of a pack file, checked for shape: format, ids, paths.
+pub fn read_pack(path: &Path) -> Res<PackManifest> {
+    let mut z = open_zip(path)?;
+    let mut text = String::new();
+    z.by_name("pack.toml").map_err(|_| "this file has no pack.toml: not a Dirt Town share pack".to_string())?.read_to_string(&mut text).map_err(e("pack.toml"))?;
+    let m: PackManifest = toml::from_str(&text).map_err(e("pack.toml"))?;
+    if m.format != PACK_FORMAT {
+        return Err(format!("this launcher reads pack format {PACK_FORMAT}; the pack is format {} (made with a newer launcher?)", m.format));
+    }
+    for md in &m.mods {
+        if !valid_id(&md.id) {
+            return Err(format!("the pack names a mod \"{}\", which is not a valid id", md.id));
+        }
+        for f in &md.files {
+            if !safe_rel(&f.path) {
+                return Err(format!("the pack names a file \"{}\" in {}, which is not a plain relative path", f.path, md.id));
+            }
+        }
+        for p in &md.plugins {
+            if !safe_rel(p) {
+                return Err(format!("the pack names a plug-in \"{p}\" in {}, which is not a plain relative path", md.id));
+            }
+        }
+    }
+    Ok(m)
+}
+
+/// Why a pack cannot go into this game, if it cannot: the build it was made for, the files in the game folder.
+pub fn pack_fits(m: &PackManifest, st: &GameState) -> Res<()> {
+    // a pack is for one build: the demo's mods do not go into the full game, nor the other way (2026-12-04)
+    if let Some(g) = st.game {
+        if m.game.exe_sha256 != g.exe_sha256 || m.game.pack_sha256 != g.pack_sha256 {
+            return Err(format!("This pack was made for {} build {}, and this game folder holds {} build {}{}: mods need porting between builds, so nothing was imported.",
+                m.game.name, m.game.build, g.name, g.build, if st.sure { String::new() } else { format!(" (going by {})", st.told_by) }));
+        }
+    }
+    if !st.stock() {
+        return Err(format!("This game folder is not a stock build this launcher knows ({}; it knows build {}), and the pack was made for {} build {}. Put the stock files back first ({}). Nothing was changed.",
+            st.files_line(), known_builds(), m.game.name, m.game.build,
+            if st.game.map_or(false, |g| g.installer_route) { "Restore stock, or Steam's \"Verify integrity of game files\"" } else { "Steam's \"Verify integrity of game files\"" }));
+    }
+    Ok(())
+}
+
+#[derive(Debug, Default)]
+pub struct ImportReport {
+    pub added: Vec<String>,
+    pub replaced: Vec<String>,
+    pub files: usize,
+    pub bytes: u64,
+}
+
+/// Imports a pack: every file is checked against the manifest's size and SHA-256 as it is unpacked into
+/// mods\.incoming; only when all of a pack's mods are whole are they moved into place. `only`: a subset of its mods.
+pub fn import_pack(game: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
+    import_pack_into(game, &game.join("mods"), path, only, allow_plugins, st, pr)
+}
+/// The same into any mods folder: a server profile's `profiles\<server>\mods` (2026-11-29), so a server's pack never
+/// touches the player's own mods.
+pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
+    let m = read_pack(path)?;
+    pack_fits(&m, st)?;
+    need_closed(game)?;
+    let chosen: Vec<&PackMod> = m.mods.iter().filter(|md| only.map_or(true, |o| o.contains(&md.id))).collect();
+    if chosen.is_empty() {
+        return Err("none of the pack's mods was chosen".into());
+    }
+    let with_code: Vec<String> = chosen.iter().filter(|md| !md.plugins.is_empty()).map(|md| format!("{} ({})", md.id, md.plugins.join(", "))).collect();
+    if !with_code.is_empty() && !allow_plugins {
+        return Err(format!("this pack carries plug-in DLLs, which is program code that runs inside the game: {}. Import it only if you trust who made it, with plug-ins allowed. Nothing was changed.", with_code.join("; ")));
+    }
+    let mods = mods.to_path_buf();
+    let incoming = mods.join(".incoming");
+    if incoming.exists() {
+        fs::remove_dir_all(&incoming).map_err(e("clearing mods\\.incoming"))?;
+    }
+    pr.total.store(chosen.iter().map(|md| md.files.iter().map(|f| f.size).sum::<u64>()).sum(), Ordering::Relaxed);
+    pr.done.store(0, Ordering::Relaxed);
+    let mut z = open_zip(path)?;
+    let mut rep = ImportReport::default();
+    let result = (|| -> Res<()> {
+        for md in &chosen {
+            pr.say(&format!("unpacking and checking {}", md.id));
+            let dir = incoming.join(&md.id);
+            fs::create_dir_all(&dir).map_err(e("making a folder"))?;
+            for f in &md.files {
+                let name = format!("mods/{}/{}", md.id, f.path);
+                let mut zf = z.by_name(&name).map_err(|_| format!("the pack lists {name} but does not hold it"))?;
+                let to = dir.join(&f.path);
+                fs::create_dir_all(to.parent().unwrap()).map_err(e("making a folder"))?;
+                let mut out = io::BufWriter::new(File::create(&to).map_err(e(&name))?);
+                let mut h = Sha256::new();
+                let mut buf = vec![0u8; 1 << 16];
+                let mut n = 0u64;
+                loop {
+                    let k = zf.read(&mut buf).map_err(|x| format!("{name} could not be unpacked ({x}): the pack file is damaged. Nothing was installed."))?;
+                    if k == 0 {
+                        break;
+                    }
+                    n += k as u64;
+                    if n > f.size {
+                        break;
+                    }
+                    h.update(&buf[..k]);
+                    out.write_all(&buf[..k]).map_err(e(&name))?;
+                    pr.done.fetch_add(k as u64, Ordering::Relaxed);
+                }
+                out.flush().map_err(e(&name))?;
+                if n != f.size || hex(&h.finalize()) != f.sha256 {
+                    return Err(format!("{name} does not match the pack's own list (size or SHA-256): the pack file is damaged or was changed. Nothing was installed."));
+                }
+                rep.files += 1;
+                rep.bytes += n;
+            }
+            if !dir.join("mod.toml").is_file() {
+                return Err(format!("the pack's mod {} has no mod.toml. Nothing was installed.", md.id));
+            }
+        }
+        Ok(())
+    })();
+    if let Err(x) = result {
+        fs::remove_dir_all(&incoming).ok();
+        return Err(x);
+    }
+    // all whole: move into place, write the file lists, extend the load order
+    pr.say("moving the mods into place");
+    fs::create_dir_all(mods.join(".installed")).map_err(e("making mods\\.installed"))?;
+    let before: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    for md in &chosen {
+        let dst = mods.join(&md.id);
+        if dst.exists() {
+            fs::remove_dir_all(&dst).map_err(e("replacing a mod's folder"))?;
+            rep.replaced.push(md.id.clone());
+        } else {
+            rep.added.push(md.id.clone());
+        }
+        fs::rename(incoming.join(&md.id), &dst).map_err(e("moving a mod into place"))?;
+        let mut t = format!("# The files of {} as the pack \"{}\" listed them. Written by the launcher at import; the sideloader checks names and sizes at start.\npack = {}\n", md.id, m.name, toml::Value::String(m.name.clone()));
+        for f in &md.files {
+            t.push_str(&format!("\n[[file]]\npath = {}\nsize = {}\nsha256 = \"{}\"\n", toml::Value::String(f.path.clone()), f.size, f.sha256));
+        }
+        fs::write(mods.join(".installed").join(format!("{}.toml", md.id)), t).map_err(e("writing the file list"))?;
+    }
+    fs::remove_dir_all(&incoming).ok();
+    let mut rows = before;
+    for id in m.order.iter().filter(|i| chosen.iter().any(|md| &md.id == *i)) {
+        match rows.iter_mut().find(|r| &r.0 == id) {
+            Some(r) => r.1 = true,
+            None => rows.push((id.clone(), true)),
+        }
+    }
+    save_order_in(&mods, &rows)?;
+    Ok(rep)
+}
+
+#[derive(Debug, Default)]
+pub struct ExportReport {
+    pub mods: Vec<String>,
+    pub third_party: Vec<String>,
+    pub left_out: Vec<String>,
+    pub files: usize,
+    pub bytes: u64,
+    pub pack_bytes: u64,
+}
+
+/// Which of `ids` a pack may carry: mods built from another game's own files are left out unless `with_game_files`.
+/// A chosen mod that needs one that is not chosen (and is installed) is an error, so a pack is never half a thing.
+pub fn export_plan(all: &[ModEntry], ids: &[String], with_game_files: bool) -> Res<(Vec<String>, Vec<String>)> {
+    let mut take = Vec::new();
+    let mut left = Vec::new();
+    for id in ids {
+        let Some(m) = all.iter().find(|m| &m.id == id) else { return Err(format!("{id} is not an installed mod")) };
+        if m.game_files && !with_game_files {
+            left.push(id.clone());
+        } else {
+            take.push(id.clone());
+        }
+    }
+    for id in &take {
+        let m = all.iter().find(|m| &m.id == id).unwrap();
+        for d in &m.card.depends {
+            if !take.contains(d) {
+                return Err(format!("{id} needs the mod {d}, which the pack would not carry{}. Add it or leave {id} out.", if left.contains(d) { " (it is built from another game's files)" } else { "" }));
+            }
+        }
+    }
+    // keep the installed load order
+    let order: Vec<String> = all.iter().filter(|m| take.contains(&m.id)).map(|m| m.id.clone()).collect();
+    Ok((order, left))
+}
+
+pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Path, name: &str, author: &str, pr: &Progress) -> Res<ExportReport> {
+    // the pack records the build its mods were made for: the stock exe in this folder says which
+    let Some(kg) = game_by_exe(game).0 else {
+        return Err(format!("dirttown.exe in {} is not a stock exe this launcher knows (build {}), so the pack could not say which build its mods are for. No pack was written.", game.display(), known_builds()));
+    };
+    let out_name = out.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if [EXE, PACK, DLL].contains(&out_name.as_str()) || out.is_dir() {
+        return Err(format!("{} is not a place for a pack file (a game file's name, or a folder). No pack was written.", out.display()));
+    }
+    let all = list_mods(game);
+    let (order, left_out) = export_plan(&all, ids, with_game_files)?;
+    if order.is_empty() {
+        return Err("no mod left to put in the pack".into());
+    }
+    let chosen: Vec<&ModEntry> = order.iter().map(|id| all.iter().find(|m| &m.id == id).unwrap()).collect();
+    pr.total.store(chosen.iter().map(|m| m.bytes).sum(), Ordering::Relaxed);
+    pr.done.store(0, Ordering::Relaxed);
+    let tmp = out.with_extension("dtpack.part");
+    let mut rep = ExportReport { left_out, ..Default::default() };
+    let result = (|| -> Res<()> {
+        let mut zw = zip::ZipWriter::new(io::BufWriter::with_capacity(1 << 20, File::create(&tmp).map_err(e(&tmp.display().to_string()))?));
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
+        let mut man = PackManifest {
+            format: PACK_FORMAT,
+            name: name.to_string(),
+            author: author.to_string(),
+            made_unix: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+            made_with: format!("Dirt Town launcher {}", env!("CARGO_PKG_VERSION")),
+            sideloader_min: SIDELOADER_VERSION.to_string(),
+            game: PackGame { name: kg.name.to_string(), app_id: kg.app_id, build: kg.build, exe_sha256: kg.exe_sha256.to_string(), pack_sha256: kg.pack_sha256.to_string() },
+            order: order.clone(),
+            mods: Vec::new(),
+        };
+        for m in &chosen {
+            pr.say(&format!("packing {}", m.id));
+            let mut files = Vec::new();
+            walk(&game.join("mods").join(&m.id), "", &mut files);
+            let mut pm = PackMod {
+                id: m.id.clone(), name: m.card.name.clone(), version: m.card.version.clone(), author: m.card.author.clone(), description: m.card.description.clone(),
+                source: m.source_note(), third_party: m.third_party(), game_files: m.game_files, code: m.card.code.clone(), plugins: m.card.plugins.clone(),
+                needs_patches: m.card.needs_patches.clone(), depends: m.card.depends.clone(), bytes: 0, files: Vec::new(),
+            };
+            for (rel, p) in files {
+                let low = rel.to_lowercase();
+                if [EXE, PACK, "dirttown.exe.orig", "data.pack.orig"].iter().any(|g| low.ends_with(g)) {
+                    return Err(format!("{}/{rel} is a game file; a pack never carries the game", m.id));
+                }
+                zw.start_file(format!("mods/{}/{rel}", m.id), opts).map_err(e(&rel))?;
+                let mut f = File::open(&p).map_err(e(&rel))?;
+                let mut h = Sha256::new();
+                let mut buf = vec![0u8; 1 << 16];
+                let mut n = 0u64;
+                loop {
+                    let k = f.read(&mut buf).map_err(e(&rel))?;
+                    if k == 0 {
+                        break;
+                    }
+                    h.update(&buf[..k]);
+                    zw.write_all(&buf[..k]).map_err(e(&rel))?;
+                    n += k as u64;
+                    pr.done.fetch_add(k as u64, Ordering::Relaxed);
+                }
+                pm.bytes += n;
+                pm.files.push(PackFile { path: rel, size: n, sha256: hex(&h.finalize()) });
+            }
+            rep.files += pm.files.len();
+            rep.bytes += pm.bytes;
+            if pm.third_party {
+                rep.third_party.push(m.id.clone());
+            }
+            rep.mods.push(m.id.clone());
+            man.mods.push(pm);
+        }
+        zw.start_file("pack.toml", opts).map_err(e("pack.toml"))?;
+        let text = format!("# Dirt Town share pack. Open it with DirtTownLauncher.exe (Packs, Import). It holds mods only, no game file.\n{}", toml::to_string(&man).map_err(e("pack.toml"))?);
+        zw.write_all(text.as_bytes()).map_err(e("pack.toml"))?;
+        zw.finish().map_err(e("finishing the pack"))?.flush().map_err(e("finishing the pack"))?;
+        Ok(())
+    })();
+    if let Err(x) = result {
+        fs::remove_file(&tmp).ok();
+        return Err(x);
+    }
+    fs::rename(&tmp, out).or_else(|_| fs::remove_file(out).and_then(|_| fs::rename(&tmp, out))).map_err(e("writing the pack file"))?;
+    rep.pack_bytes = fs::metadata(out).map(|m| m.len()).unwrap_or(0);
+    Ok(rep)
+}
+
+// ------------------------------------------------------------------ starting the game
+/// Starts the game. A copy with a steam_appid.txt (a test copy) is started directly; the Steam install is started
+/// through Steam, so Steam's own launch (overlay, play time) is as always. The sideloader loads either way.
+pub fn play(game: &Path) -> Res<String> {
+    if game_running(game) {
+        return Err("Dirt Town is already running.".into());
+    }
+    if started_directly(game) {
+        let child = std::process::Command::new(game.join(EXE)).current_dir(game).spawn().map_err(e("starting dirttown.exe"))?;
+        Ok(format!("started dirttown.exe directly (pid {})", child.id()))
+    } else {
+        // Steam starts an app by its id: the demo and the full game have their own
+        let g = which_game(game).ok_or_else(|| format!("which game {} holds could not be told (its exe is no build this launcher knows, and neither its size nor the folder's name says), so Steam was not asked: start it from Steam", game.display()))?;
+        std::process::Command::new("cmd").args(["/C", "start", "", &format!("steam://rungameid/{}", g.app_id)]).spawn().map_err(e("asking Steam to start the game"))?;
+        Ok(format!("asked Steam to start {} (app {})", g.name, g.app_id))
+    }
+}
+/// A copy with a steam_appid.txt, or a folder outside Steam's libraries (a test copy), is started by its exe.
+pub fn started_directly(game: &Path) -> bool {
+    game.join("steam_appid.txt").is_file() || !game.to_string_lossy().to_lowercase().contains("steamapps")
+}
+
+pub fn open_in_explorer(p: &Path) {
+    let _ = std::process::Command::new("explorer").arg(p).spawn();
+}
+
+// ------------------------------------------------------------------ the launcher's own settings
+#[derive(Deserialize, Serialize, Default, Clone)]
+pub struct Config {
+    #[serde(default)]
+    pub game: String,
+    /// the name put on exported packs; empty unless the person types one
+    #[serde(default)]
+    pub author: String,
+}
+fn config_path() -> Option<PathBuf> {
+    // for tests: a settings file of their own, so the person's is neither read nor written
+    if let Some(p) = std::env::var_os("DT_LAUNCHER_CONFIG") {
+        return Some(PathBuf::from(p));
+    }
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("DirtTownLauncher").join("config.toml"))
+}
+/// The game folder to use when none was named on the command line: the saved setting while it still holds a game,
+/// else what Steam's library folders hold, the full game before the demo. The second value says how it was found.
+pub fn default_game(cfg: &Config) -> Res<Option<(PathBuf, String)>> {
+    if !cfg.game.is_empty() && is_game_folder(Path::new(&cfg.game)) {
+        return Ok(Some((PathBuf::from(&cfg.game), "the folder saved in the launcher's settings".to_string())));
+    }
+    let found = find_games();
+    let Some(top) = pick_found(&found)? else { return Ok(None) };
+    let others: Vec<String> = found.iter().filter(|f| !same_path(&f.path, &top.path)).map(|f| format!("{} in {}", f.game.name, f.path.display())).collect();
+    Ok(Some((top.path.clone(), format!("{} found through Steam{}", top.game.name, if others.is_empty() { String::new() } else { format!("; also there: {} (--game DIR or Settings picks it)", others.join(", ")) }))))
+}
+pub fn load_config() -> Config {
+    config_path().and_then(|p| fs::read_to_string(p).ok()).and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()
+}
+pub fn save_config(c: &Config) {
+    if let Some(p) = config_path() {
+        let _ = fs::create_dir_all(p.parent().unwrap());
+        let _ = fs::write(p, toml::to_string(c).unwrap_or_default());
+    }
+}
+
+pub fn mb(b: u64) -> String {
+    if b >= 1 << 30 {
+        format!("{:.2} GB", b as f64 / (1u64 << 30) as f64)
+    } else if b >= 1 << 20 {
+        format!("{:.0} MB", b as f64 / (1u64 << 20) as f64)
+    } else {
+        format!("{:.0} KB", (b as f64 / 1024.0).max(1.0))
+    }
+}
+
+// ------------------------------------------------------------------ the easy start page (2026-12-06)
+// For friends who only have the game and this launcher: the packs that came with the launcher are found by
+// themselves, and a mod someone downloaded (a folder or a .zip) goes in with one button.
+
+/// .dtpack files beside the launcher's exe and in a `packs` folder beside it: the packs that came with the launcher.
+pub fn bundled_packs() -> Vec<PathBuf> {
+    let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return Vec::new() };
+    let mut out = Vec::new();
+    for d in [dir.clone(), dir.join("packs")] {
+        let Ok(rd) = fs::read_dir(&d) else { continue };
+        let mut v: Vec<PathBuf> = rd.flatten().map(|x| x.path())
+            .filter(|p| p.is_file() && p.extension().map_or(false, |x| x.eq_ignore_ascii_case(PACK_EXT))).collect();
+        v.sort();
+        out.extend(v);
+    }
+    out
+}
+
+/// The start page's one button: the sideloader if it is missing, then the pack that came with the launcher (its
+/// plug-ins allowed: the pack beside the launcher came with it, and its README names them).
+pub fn easy_setup(game: &Path, pack: Option<&Path>, st: &GameState, pr: &Progress) -> Res<String> {
+    let mut said = Vec::new();
+    if st.sideloader != Sideloader::Current {
+        pr.say("putting version.dll beside the game");
+        install_sideloader(game)?;
+        said.push("the sideloader is in".to_string());
+    }
+    if let Some(p) = pack {
+        let r = import_pack(game, p, None, true, st, pr)?;
+        said.push(format!("{} mods installed", r.added.len() + r.replaced.len()));
+    }
+    if said.is_empty() {
+        return Ok("Nothing to do: everything is set up.".into());
+    }
+    Ok(format!("All set: {}. Press PLAY.", said.join(", ")))
+}
+
+/// The pack beside the launcher that fits this game, if any.
+pub fn fitting_bundled(st: &GameState) -> Option<PathBuf> {
+    bundled_packs().into_iter().find(|p| read_pack(p).map_or(false, |m| pack_fits(&m, st).is_ok()))
+}
+
+/// A mod id from a folder or file name someone downloaded: lower case, anything but letters, digits, _ and - made _,
+/// no leading _ or . (the sideloader skips those folders). "" when nothing is left.
+pub fn id_from_name(name: &str) -> String {
+    let s: String = name.trim().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '_' }).collect();
+    let s = s.trim_start_matches(['_', '.', '-']).trim_end_matches('_').to_string();
+    s.chars().take(64).collect()
+}
+
+/// Adds a mod folder someone downloaded and switches it on (a new folder is off by default once a load order exists).
+/// Returns the id it was installed under.
+pub fn add_own_folder(game: &Path, src: &Path) -> Res<String> {
+    need_closed(game)?;
+    let name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    // a mod.toml with its own id wins over the folder's name
+    let card_id = fs::read_to_string(src.join("mod.toml")).ok().and_then(|t| toml::from_str::<toml::Table>(&t).ok())
+        .and_then(|t| t.get("id").and_then(|v| v.as_str()).map(id_from_name)).filter(|i| valid_id(i));
+    let id = card_id.unwrap_or_else(|| id_from_name(&name));
+    if !valid_id(&id) {
+        return Err(format!("\"{name}\" could not be turned into a mod name; rename the folder to letters and digits"));
+    }
+    add_folder(game, src, &id, &BTreeMap::new())?;
+    set_enabled(game, &[id.clone()], true)?;
+    Ok(id)
+}
+
+/// Adds a mod that came as a .zip: unpacked into mods\.incoming_zip (paths checked), its root found (the folder that
+/// holds mod.toml, or the zip's one top folder, or the zip itself), then added as a folder. A .zip that is really a
+/// share pack (pack.toml inside) is refused here: packs go through the Packs page, which checks every file.
+pub fn add_own_zip(game: &Path, zip_path: &Path) -> Res<String> {
+    need_closed(game)?;
+    let mut z = zip::ZipArchive::new(File::open(zip_path).map_err(e(&zip_path.display().to_string()))?)
+        .map_err(|_| format!("{} is not a zip file", zip_path.display()))?;
+    if z.by_name("pack.toml").is_ok() {
+        return Err("this zip is a Dirt Town share pack: open it under Packs instead".into());
+    }
+    let tmp = game.join("mods").join(".incoming_zip");
+    if tmp.exists() {
+        fs::remove_dir_all(&tmp).map_err(e("clearing mods\\.incoming_zip"))?;
+    }
+    let stem = zip_path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let unpack = tmp.join("x");
+    let r = (|| -> Res<String> {
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).map_err(|x| format!("the zip is damaged ({x})"))?;
+            let Some(rel) = f.enclosed_name() else { return Err(format!("the zip holds an unsafe path \"{}\"; nothing was added", f.name())) };
+            let to = unpack.join(rel);
+            if f.is_dir() {
+                fs::create_dir_all(&to).map_err(e("making a folder"))?;
+                continue;
+            }
+            fs::create_dir_all(to.parent().unwrap()).map_err(e("making a folder"))?;
+            let mut out = File::create(&to).map_err(e(f.name()))?;
+            io::copy(&mut f, &mut out).map_err(|x| format!("the zip is damaged ({x})"))?;
+        }
+        // the root: where mod.toml is (shallowest), else the single top folder, else the zip itself
+        let mut files = Vec::new();
+        walk(&unpack, "", &mut files);
+        let card = files.iter().filter(|(r, _)| r.rsplit('/').next() == Some("mod.toml")).min_by_key(|(r, _)| r.matches('/').count());
+        let root = match card {
+            Some((_, p)) => p.parent().unwrap().to_path_buf(),
+            None => {
+                let tops: Vec<PathBuf> = fs::read_dir(&unpack).into_iter().flatten().flatten().map(|x| x.path()).collect();
+                if tops.len() == 1 && tops[0].is_dir() { tops[0].clone() } else { unpack.clone() }
+            }
+        };
+        if files.is_empty() {
+            return Err("the zip is empty".into());
+        }
+        // name it after the zip when the root is the zip itself or a nameless folder
+        let src = if root == unpack {
+            let named = tmp.join(id_from_name(&stem));
+            fs::rename(&unpack, &named).map_err(e("naming the mod's folder"))?;
+            named
+        } else {
+            root
+        };
+        add_own_folder(game, &src)
+    })();
+    fs::remove_dir_all(&tmp).ok();
+    r
+}

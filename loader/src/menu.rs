@@ -1,0 +1,715 @@
+//! The mod manager, drawn on the game's main menu in the game's own look.
+//!
+//! How the game draws its menus (read 2026-11-24, build 26690600, static reading; RVAs):
+//!   The start screen is `MainMenu_Draw` 0xc8c3f0 (result block, ?, site rows, menu state, ?, ?). It runs inside the
+//!   game's Dear ImGui frame: it opens one borderless ImGui window named "start screen" over the whole display and
+//!   draws everything by hand on that window's draw list with ImDrawList calls, using the game's own small kit:
+//!     0x1145620  ImGuiIO *GetIO()                      (context pointer at 0x1e084e8, IO at +0x30, DisplaySize at IO+8)
+//!     0x11492f0  float GetFontSize()
+//!     0x1145860  ImDrawList *GetForegroundDrawList(ImGuiViewport *)   (0x11456b0 is the background one)
+//!     0x11bddf0  ImDrawList::AddText(font, size, &pos, col, begin, end, wrap, clip)
+//!     0x11a8720  ImDrawList::AddRectFilled(&min, &max, col, rounding, flags)
+//!     0xcd8890   ImFont *body_font(bool)      0xcd88c0  ImFont *heading_font()
+//!     0xcb9450   float ui_size(int role)      text sizes: 2, 4, 8 with the heading font; 3, 5, 9 with the body font
+//!     0xcd8970   void palette(u32 out[5], int accent)   out[0] ink 2a2318, out[1] muted 6a5c44 (736652 for accent 3),
+//!                                                       out[2] mid, out[3] paper (f0e7d0 / efe0a6 / efd5cd / f1e6c0), out[4] red b33a2b
+//!     0xcd8da0   void panel(drawlist, ImVec2 min, ImVec2 max, int accent, bool notched)   the paper card: ten soft shadow
+//!                                                       rects, a top-to-bottom gradient, faint stripes, a thin dark outline
+//!   So the look is cream paper cards with dark brown ink and one red. The manager calls the same functions, so font,
+//!   colours, card shape and scale are the game's own. Mouse hits in the game's menu go through ImGui items; this
+//!   screen reads the mouse from Windows instead (cursor position in the game window, left button), to stay clear of
+//!   ImGui structure layouts that were not read.
+//! While the manager is open the game's own start screen is not run at all, so it cannot react to the same click or key.
+//! While it is closed this code reads nothing but the mouse position and the left button.
+//!
+//! The manager screen (2026-11-25): a list on the left (ON / off, name, version, state: loaded, "on after restart",
+//! "off after restart", "moved", trouble in red), a card on the right for the row under the mouse or the last one
+//! clicked (name, author, version, description wrapped, what it needs, where it came from, its problems), and a
+//! PROBLEMS view with everything the last start found (crate::ISSUES). Every change takes a restart: the file table
+//! and the patches are made once, before the game's own start-up.
+
+use std::collections::BTreeSet;
+use std::ffi::c_void;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::Mutex;
+
+// The kit's addresses. Demo: the RVAs above (static reading, 2026-11-24). Full game, build 27140130 (2026-12-04): the
+// same functions, matched by tools/full_port_match.py (code-identical except the start screen) and found at load by
+// signature. The full game split the demo's MainMenu_Draw: the start screen 0x121d320 opens the "start screen" window
+// and draws the saves list, the bottom bar and the job ticket, and calls 0x120aec0 for the site register. It takes
+// seven arguments (result block, ?, rows, state, three more on the stack) and its result block is 24 bytes, which it
+// zeroes itself first ("nothing chosen").
+#[derive(Clone, Copy)]
+struct Kit {
+    main_menu: usize,
+    get_io: usize,
+    font_size: usize,
+    fg_drawlist: usize,
+    add_text: usize,
+    add_rect_filled: usize,
+    body_font: usize,
+    head_font: usize,
+    palette: usize,
+    panel: usize,
+}
+const DEMO_KIT: Kit = Kit {
+    main_menu: 0xc8c3f0,
+    get_io: 0x1145620,
+    font_size: 0x11492f0,
+    fg_drawlist: 0x1145860,
+    add_text: 0x11bddf0,
+    add_rect_filled: 0x11a8720,
+    body_font: 0xcd8890,
+    head_font: 0xcd88c0,
+    palette: 0xcd8970,
+    panel: 0xcd8da0,
+};
+const FULL_KIT_SIGS: [crate::sig::Sig; 10] = [
+    crate::sig::Sig { name: "start screen", rva: 0x121d320, delta: 0, pat: "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec 68 05 00 00 c5 f8 11 b4 24 c0 04 00 00" },
+    crate::sig::Sig { name: "ImGui GetIO", rva: 0x17659e0, delta: 0, pat: "48 8b 05 ?? ?? ?? ?? 48 83 c0 30 c3" },
+    crate::sig::Sig { name: "ImGui GetFontSize", rva: 0x17696b0, delta: 0, pat: "48 8b 05 ?? ?? ?? ?? f3 0f 10 80 38 13 00 00 c3 48 8b 05 ?? ?? ?? ?? 48 8b 80 50 13 00 00" },
+    crate::sig::Sig { name: "ImGui GetForegroundDrawList", rva: 0x1765c20, delta: 0, pat: "57 56 53 48 83 ec 40 48 8b 3d ?? ?? ?? ?? 48 89 cb 48 85 c9 0f 84 ?? ?? ?? ?? 48 8b b3 c0 00 00 00" },
+    crate::sig::Sig { name: "ImDrawList AddText", rva: 0x17de1b0, delta: 0, pat: "48 81 ec 88 00 00 00 0f 11 74 24 60 0f 11 7c 24 70 4c 8b 84 24 c0 00 00 00" },
+    crate::sig::Sig { name: "ImDrawList AddRectFilled", rva: 0x17c8ae0, delta: 0, pat: "53 48 83 ec 30 48 89 cb 49 89 d2 4d 89 c3" },
+    crate::sig::Sig { name: "body font", rva: 0x1293d70, delta: 0, pat: "84 c9 74 ?? 48 8b 05 ?? ?? ?? ?? 48 85 c0" },
+    crate::sig::Sig { name: "heading font", rva: 0x1293da0, delta: 0, pat: "48 8b 05 ?? ?? ?? ?? 48 85 c0 74 ?? c3 0f 1f 00 e9 ?? ?? ?? ?? 66 66 2e 0f 1f 84 00 00 00 00 00 48 8b 05 ?? ?? ?? ??" },
+    crate::sig::Sig { name: "palette", rva: 0x1293e50, delta: 0, pat: "56 53 48 81 ec a8 00 00 00 c5 f8 11 74 24 70 c5 f8 11 bc 24 80 00 00 00 c5 78 11 84 24 90 00 00 00 c5 f8 10 05 ?? ?? ?? ??" },
+    crate::sig::Sig { name: "paper panel", rva: 0x1294280, delta: 0, pat: "55 57 56 53 48 81 ec 08 01 00 00 c5 f8 11 74 24 60 c5 f8 11 7c 24 70 c5 78 11 84 24 80 00 00 00 c5 78 11 8c 24 90 00 00 00 c5 78 11 94 24 a0 00 00 00 c5 78 11 9c 24 b0 00 00 00 c5 78 11 a4 24 c0 00 00 00 c5 78 11 ac 24 d0 00 00 00 c5 78 11 b4 24 e0 00 00 00 c5 78 11 bc 24 f0 00 00 00 c4 41 20 57 db" },
+];
+static mut KIT: Kit = DEMO_KIT;
+/// Test switch for the full game (2026-12-04), the plug-in's autostart moved into the loader: a file
+/// <game>\dt_autostart.toml (site = "<stem>", wait_frames = 90, action = 1) makes the start screen answer PLAY on that
+/// site's row once, as if it had been clicked, and is then renamed dt_autostart.toml.used. Only test copies carry it.
+/// The answer block (read 2026-12-04 in the main loop 0x1407a5060): u32 action at +0 (the main loop switches on it,
+/// 16 cases, table 0x141b72458), u64 row at +8 (an index into the site files, 0x28 bytes a path), u64 at +0x10.
+struct Auto {
+    site: String,
+    wait: u32,
+    action: u32,
+    file: PathBuf,
+    frames: u32,
+    done: bool,
+    listed: bool,
+}
+static AUTO: Mutex<Option<Auto>> = Mutex::new(None);
+
+/// The bottom bar with SETTINGS and QUIT, in units of the display height: (top, bottom, right end, box inset, box line).
+/// Demo: measured on a 3440 x 1440 screenshot, 2026-11-24. Full game: on a 1280 x 720 one of the copy, 2026-12-04
+/// (bar x 151..331, y 657..697; boxes inset 5 px, line 2 px).
+static mut BAR: [f32; 5] = [0.9556, 0.9847, 0.268, 0.0042, 0.0021];
+
+#[link(name = "user32")]
+extern "system" {
+    fn GetForegroundWindow() -> usize;
+    fn GetWindowThreadProcessId(hwnd: usize, pid: *mut u32) -> u32;
+    fn GetCursorPos(p: *mut [i32; 2]) -> i32;
+    fn ScreenToClient(hwnd: usize, p: *mut [i32; 2]) -> i32;
+    fn GetClientRect(hwnd: usize, r: *mut [i32; 4]) -> i32;
+    fn GetAsyncKeyState(vk: i32) -> i16;
+}
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCurrentProcessId() -> u32;
+}
+
+type Manifest = crate::ModToml;
+#[derive(Clone)]
+struct Row {
+    id: String,
+    on: bool,
+    m: Manifest,
+}
+struct Menu {
+    open: bool,
+    rows: Vec<Row>,
+    loaded: Vec<String>, // what this run of the game loaded, in order
+    features: Vec<String>, // the code features that started this run
+    dirty: bool,
+    saved_note: String,
+    page: usize,
+    was_down: bool,
+    mods_dir: PathBuf,
+    picked: Option<String>, // the row whose card shows when the mouse is on none
+    problems: bool,         // the PROBLEMS view in place of the list
+}
+static MENU: Mutex<Option<Menu>> = Mutex::new(None);
+static mut T_MAIN_MENU: usize = 0;
+static mut BASE: usize = 0;
+
+type FnMainMenu = unsafe extern "system" fn(*mut [u64; 2], usize, usize, usize, usize, usize) -> *mut [u64; 2];
+
+fn read_rows(mods_dir: &std::path::Path, order: &[String]) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for id in order {
+        if mods_dir.join(id).is_dir() {
+            rows.push(Row { id: id.clone(), on: true, m: crate::mod_card(mods_dir, id).0 });
+        }
+    }
+    let mut rest: Vec<String> = std::fs::read_dir(mods_dir).into_iter().flatten().flatten().filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !n.starts_with('_') && !n.starts_with('.') && !order.contains(n)).collect();
+    rest.sort();
+    for id in rest {
+        let m = crate::mod_card(mods_dir, &id).0;
+        rows.push(Row { id, on: false, m });
+    }
+    rows
+}
+
+/// Called once at start-up, after the mods are loaded. `loaded` is the load order in effect for this run.
+pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_by_default: bool, features: Vec<String>) -> String {
+    BASE = base;
+    let mut rows = read_rows(&mods_dir, &loaded);
+    if all_on_by_default {
+        rows.iter_mut().for_each(|r| r.on = true);
+    }
+    if let Ok(mut g) = MENU.lock() {
+        *g = Some(Menu { open: false, rows, loaded, features, dirty: false, saved_note: String::new(), page: 0, was_down: false, mods_dir, picked: None, problems: false });
+    }
+    let full = crate::build() == crate::BUILD_FULL;
+    if full {
+        match crate::sig::resolve(base, &FULL_KIT_SIGS) {
+            Ok(r) => {
+                KIT = Kit { main_menu: r[0], get_io: r[1], font_size: r[2], fg_drawlist: r[3], add_text: r[4], add_rect_filled: r[5], body_font: r[6], head_font: r[7], palette: r[8], panel: r[9] };
+                BAR = [657.0 / 720.0, 697.0 / 720.0, 331.0 / 720.0, 5.0 / 720.0, 2.0 / 720.0];
+            }
+            Err(bad) => return format!("menu: the start screen's kit was not all found by its signatures ({}); no mod manager in game this run", bad.join("; ")),
+        }
+    } else if crate::build() != crate::BUILD_DEMO {
+        return "menu: no mod manager on this build".to_string();
+    }
+    if full {
+        let f = crate::STATE.get().map(|st| st.game.join("dt_autostart.toml"));
+        if let Some(f) = f.filter(|f| f.is_file()) {
+            let v: toml::Value = std::fs::read_to_string(&f).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or(toml::Value::Integer(0));
+            let site = v.get("site").and_then(|x| x.as_str()).unwrap_or("").to_ascii_lowercase();
+            let wait = v.get("wait_frames").and_then(|x| x.as_integer()).unwrap_or(90).max(1) as u32;
+            let action = v.get("action").and_then(|x| x.as_integer()).unwrap_or(1) as u32;
+            crate::log(&format!("autostart: {} asks for PLAY (action {action}) on the site '{site}' after {wait} start-screen frames", f.display()));
+            if let Ok(mut g) = AUTO.lock() {
+                *g = Some(Auto { site, wait, action, file: f, frames: 0, done: false, listed: false });
+            }
+        }
+    }
+    let hook = if full { h_start_screen as usize } else { h_main_menu as usize };
+    match crate::detour(base + KIT.main_menu, hook) {
+        Ok(t) => {
+            T_MAIN_MENU = t;
+            format!("menu: the start screen {:#x} is hooked; a MODS button on the main menu opens the mod manager", KIT.main_menu)
+        }
+        Err(e) => format!("menu: the start screen could not be hooked ({e}); no mod manager in game this run"),
+    }
+}
+
+// ------------------------------------------------------------------ drawing with the game's own kit
+struct Ui {
+    dl: usize,
+    body: usize,
+    head: usize,
+    ink: u32,
+    muted: u32,
+    red: u32,
+    mx: f32,
+    my: f32,
+    click: bool,
+}
+impl Ui {
+    unsafe fn text(&self, font: usize, size: f32, x: f32, y: f32, col: u32, s: &str) {
+        let f: unsafe extern "system" fn(usize, usize, f32, *const [f32; 2], u32, *const u8, *const u8, f32, *const c_void) =
+            std::mem::transmute(BASE + KIT.add_text);
+        let pos = [x.round(), y.round()];
+        f(self.dl, font, size, &pos, col, s.as_ptr(), s.as_ptr().add(s.len()), 0.0, std::ptr::null());
+    }
+    unsafe fn rect(&self, x0: f32, y0: f32, x1: f32, y1: f32, col: u32) {
+        let f: unsafe extern "system" fn(usize, *const [f32; 2], *const [f32; 2], u32, f32, i32) = std::mem::transmute(BASE + KIT.add_rect_filled);
+        f(self.dl, &[x0, y0], &[x1, y1], col, 0.0, 0);
+    }
+    unsafe fn panel(&self, x0: f32, y0: f32, x1: f32, y1: f32, accent: i32) {
+        let f: unsafe extern "system" fn(usize, u64, u64, i32, u8) = std::mem::transmute(BASE + KIT.panel);
+        let pack = |a: f32, b: f32| (a.to_bits() as u64) | ((b.to_bits() as u64) << 32);
+        f(self.dl, pack(x0, y0), pack(x1, y1), accent, 0);
+    }
+    fn over(&self, x0: f32, y0: f32, x1: f32, y1: f32) -> bool {
+        self.mx >= x0 && self.mx < x1 && self.my >= y0 && self.my < y1
+    }
+    /// A word that can be clicked: red while the mouse is on it. The width is an estimate (text is not measured).
+    unsafe fn link(&self, x: f32, y: f32, size: f32, s: &str, col: u32) -> bool {
+        let (w, h) = (s.len() as f32 * size * 0.6, size * 1.15);
+        let hot = self.over(x - size * 0.2, y, x + w, y + h);
+        if hot {
+            self.rect(x - size * 0.2, y + h - 2.0, x + w, y + h, self.red);
+        }
+        self.text(self.head, size, x, y, if hot { self.red } else { col }, s);
+        hot && self.click
+    }
+    /// Body text wrapped by a character count (text is not measured: about 0.5 of the size a character). Returns the y after it.
+    unsafe fn wrapped(&self, size: f32, x: f32, mut y: f32, width: f32, max_lines: usize, col: u32, s: &str) -> f32 {
+        let per = ((width / (size * 0.58)).floor() as usize).max(12);
+        let (mut line, mut n) = (String::new(), 0);
+        for word in s.split_whitespace() {
+            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > per {
+                n += 1;
+                if n == max_lines {
+                    line.push_str(" ...");
+                }
+                self.text(self.body, size, x, y, col, &line);
+                y += size * 1.3;
+                line.clear();
+                if n == max_lines {
+                    return y;
+                }
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        if !line.is_empty() {
+            self.text(self.body, size, x, y, col, &line);
+            y += size * 1.3;
+        }
+        y
+    }
+}
+
+/// Mouse position in the game's own UI units and whether the left button went down this frame.
+unsafe fn mouse(w: f32, h: f32, was_down: &mut bool) -> (f32, f32, bool) {
+    let hwnd = GetForegroundWindow();
+    let mut pid = 0u32;
+    if hwnd == 0 || GetWindowThreadProcessId(hwnd, &mut pid) == 0 || pid != GetCurrentProcessId() {
+        *was_down = false;
+        return (-1.0, -1.0, false); // the game is not in front: no input at all
+    }
+    let (mut p, mut r) = ([0i32; 2], [0i32; 4]);
+    if GetCursorPos(&mut p) == 0 || ScreenToClient(hwnd, &mut p) == 0 || GetClientRect(hwnd, &mut r) == 0 || r[2] <= 0 || r[3] <= 0 {
+        return (-1.0, -1.0, false);
+    }
+    let down = GetAsyncKeyState(1) as u16 & 0x8000 != 0;
+    let click = down && !*was_down;
+    *was_down = down;
+    (p[0] as f32 * w / r[2] as f32, p[1] as f32 * h / r[3] as f32, click)
+}
+
+fn save(m: &mut Menu) {
+    let on: Vec<&Row> = m.rows.iter().filter(|r| r.on).collect();
+    let off: Vec<&Row> = m.rows.iter().filter(|r| !r.on).collect();
+    let mut t = String::from("# The mods that load, in this order. When two carry the same file, the later one wins.\n# Written by the in-game mod manager. `off` is only the manager's memory of what is switched off.\norder = [\n");
+    for r in &on {
+        t.push_str(&format!("  \"{}\",\n", r.id));
+    }
+    t.push_str("]\noff = [\n");
+    for r in &off {
+        t.push_str(&format!("  \"{}\",\n", r.id));
+    }
+    t.push_str("]\n");
+    let p = m.mods_dir.join("loadorder.toml");
+    let tmp = m.mods_dir.join("loadorder.toml.new");
+    let ok = std::fs::write(&tmp, t).is_ok() && std::fs::rename(&tmp, &p).is_ok();
+    let now: Vec<String> = on.iter().map(|r| r.id.clone()).collect();
+    m.dirty = false;
+    m.saved_note = if !ok {
+        "Could not write mods\\loadorder.toml.".to_string()
+    } else if now == m.loaded {
+        "Saved. This is what is loaded now.".to_string()
+    } else {
+        "Saved. Restart the game to apply.".to_string()
+    };
+    crate::log(&format!("menu: loadorder.toml {} ({} on, {} off)", if ok { "written" } else { "could NOT be written" }, on.len(), off.len()));
+}
+
+/// What a row says about itself against what this run loaded: (text, is it a pending change).
+/// "moved" compares places among the mods that are both on now and loaded in this run, so switching one mod off
+/// does not mark every mod below it.
+fn state_of(r: &Row, rows: &[Row], loaded: &[String]) -> (&'static str, bool) {
+    let was = loaded.iter().position(|l| l == &r.id);
+    let place_now = rows.iter().filter(|x| x.on && loaded.contains(&x.id)).position(|x| x.id == r.id);
+    let place_was = loaded.iter().filter(|l| rows.iter().any(|x| x.on && &x.id == *l)).position(|l| l == &r.id);
+    match (r.on, was) {
+        (true, Some(_)) if place_now == place_was => ("loaded", false),
+        (true, Some(_)) => ("moved, restart", true),
+        (true, None) => ("on after restart", true),
+        (false, Some(_)) => ("off after restart", true),
+        (false, None) => ("", false),
+    }
+}
+
+unsafe fn draw(m: &mut Menu) {
+    let io: usize = std::mem::transmute::<usize, unsafe extern "system" fn() -> usize>(BASE + KIT.get_io)();
+    let (w, h) = (*((io + 8) as *const f32), *((io + 12) as *const f32));
+    if !(w > 100.0 && h > 100.0) {
+        return;
+    }
+    let fs: f32 = std::mem::transmute::<usize, unsafe extern "system" fn() -> f32>(BASE + KIT.font_size)();
+    let dl: usize = std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(BASE + KIT.fg_drawlist)(0);
+    if dl == 0 || !(fs > 4.0) {
+        return;
+    }
+    let body: usize = std::mem::transmute::<usize, unsafe extern "system" fn(u8) -> usize>(BASE + KIT.body_font)(0);
+    let head: usize = std::mem::transmute::<usize, unsafe extern "system" fn() -> usize>(BASE + KIT.head_font)();
+    let mut pal = [0u32; 5];
+    std::mem::transmute::<usize, unsafe extern "system" fn(*mut [u32; 5], i32) -> usize>(BASE + KIT.palette)(&mut pal, 0);
+    let (mx, my, click) = mouse(w, h, &mut m.was_down);
+    let ui = Ui { dl, body, head, ink: pal[0], muted: pal[1], red: pal[4], mx, my, click };
+    // ui_size() gives multiples of the base size that are small on their own (seen 2026-11-24 at 1440 lines: base 20, roles 4 and 5
+    // 12.4, role 9 14.4), so the menu's sizes are set from the base, as the game's cards do with their own factors
+    let (s_title, s_head, s_body, s_small) = (fs * 1.4, fs * 1.0, fs * 0.92, fs * 0.74);
+    let bold: usize = std::mem::transmute::<usize, unsafe extern "system" fn(u8) -> usize>(BASE + KIT.body_font)(1);
+    let issues: Vec<crate::Issue> = crate::ISSUES.lock().map(|g| g.clone()).unwrap_or_default();
+
+    if !m.open {
+        // A button in the look of the game's own SETTINGS and QUIT (a cream bar, a dark outlined box, heading type),
+        // placed just right of QUIT. Measured on a 3440 x 1440 screenshot of the main menu, 2026-11-24: the game's bar
+        // runs from y = 0.9556 h to 0.9847 h and ends at x = 0.268 h; its boxes are inset 0.0042 h with a 0.0021 h line.
+        let on = m.rows.iter().filter(|r| r.on).count();
+        let label = if issues.is_empty() { format!("MODS {on}/{}", m.rows.len()) } else { format!("MODS {on}/{}  {} PROBLEM{}", m.rows.len(), issues.len(), if issues.len() == 1 { "" } else { "S" }) };
+        let bar = BAR;
+        let (y0, y1) = (h * bar[0], h * bar[1]);
+        let ts = (y1 - y0) * 0.44;
+        let x0 = h * (bar[2] + 0.0084);
+        let x1 = x0 + label.len() as f32 * ts * 0.56 + h * 0.0200;
+        let (inset, line) = (h * bar[3], (h * bar[4]).max(1.0));
+        ui.rect(x0 + 3.0, y0 + 4.0, x1 + 3.0, y1 + 4.0, 0x3000_0000);
+        ui.rect(x0, y0, x1, y1, pal[3]);
+        let (bx0, by0, bx1, by1) = (x0 + inset, y0 + inset, x1 - inset, y1 - inset);
+        let hot = ui.over(x0, y0, x1, y1);
+        let col = if hot || !issues.is_empty() { ui.red } else { ui.ink };
+        ui.rect(bx0, by0, bx1, by0 + line, col);
+        ui.rect(bx0, by1 - line, bx1, by1, col);
+        ui.rect(bx0, by0, bx0 + line, by1, col);
+        ui.rect(bx1 - line, by0, bx1, by1, col);
+        ui.text(if bold != 0 { bold } else { head }, ts, bx0 + h * 0.0060, y0 + (y1 - y0 - ts) * 0.5, col, &label);
+        if !LOGGED_METRICS.swap(true, Ordering::Relaxed) {
+            crate::log(&format!("menu: display {w:.0} x {h:.0}, ImGui font size {fs:.2}, ui sizes title {s_title:.2} head {s_head:.2} body {s_body:.2} small {s_small:.2}, palette ink {:08x} muted {:08x} mid {:08x} paper {:08x} red {:08x}", pal[0], pal[1], pal[2], pal[3], pal[4]));
+        }
+        if hot && click {
+            m.open = true;
+            m.saved_note.clear();
+        }
+        return;
+    }
+
+    // the open manager: one big card, the list on its left, a mod's own card on its right
+    ui.rect(0.0, 0.0, w, h, 0x8c00_0000);
+    let (pw, ph) = ((w * 0.84).min(fs * 92.0), h * 0.88);
+    let (x0, y0) = ((w - pw) * 0.5, (h - ph) * 0.5);
+    let (x1, y1) = (x0 + pw, y0 + ph);
+    ui.panel(x0, y0, x1, y1, 0);
+    let pad = fs * 1.2;
+    let mut y = y0 + pad * 0.8;
+    ui.text(head, s_title, x0 + pad, y, ui.ink, "MOD MANAGER");
+    let st = crate::STATUS.get().map(|s| s.as_str()).unwrap_or("");
+    ui.text(body, s_small, x0 + pad + s_title * 0.62 * 12.0, y + (s_title - s_small) * 0.6, ui.muted,
+            &format!("{st}; {} file reads served from mod folders", crate::SERVED.load(Ordering::Relaxed)));
+    // the two views
+    let tab_y = y + s_title * 1.25;
+    let mut tx = x0 + pad;
+    let n_on = m.rows.iter().filter(|r| r.on).count();
+    let t_mods = format!("MODS {n_on}/{}", m.rows.len());
+    if ui.link(tx, tab_y, s_head, &t_mods, if m.problems { ui.muted } else { ui.ink }) {
+        m.problems = false;
+    }
+    tx += (t_mods.len() as f32 + 2.5) * s_head * 0.6;
+    let t_prob = format!("PROBLEMS {}", issues.len());
+    if ui.link(tx, tab_y, s_head, &t_prob, if !issues.is_empty() { ui.red } else if m.problems { ui.ink } else { ui.muted }) {
+        m.problems = true;
+    }
+    tx += (t_prob.len() as f32 + 2.5) * s_head * 0.6;
+    ui.text(body, s_small, tx, tab_y + (s_head - s_small) * 0.7, ui.muted,
+            &format!("code running: {}", if m.features.is_empty() { "none".to_string() } else { m.features.join(", ") }));
+    y = tab_y + s_head * 1.5;
+    ui.rect(x0 + pad, y, x1 - pad, y + 2.0, ui.ink);
+    y += fs * 0.5;
+    let foot = s_body * 4.2;
+    let list_top = y;
+    let list_bottom = y1 - foot;
+
+    if m.problems {
+        // everything the last start found, as the log has it
+        if issues.is_empty() {
+            ui.text(body, s_body, x0 + pad, y, ui.muted, "The last start found no problem: the game's build is the one this was made for, every patch found its bytes,");
+            ui.text(body, s_body, x0 + pad, y + s_body * 1.4, ui.muted, "and every loaded mod's folder, needs and pack files were there. The full record is dirttown_loader.log in the game's folder.");
+        }
+        for i in &issues {
+            if y + s_body * 2.8 > list_bottom {
+                ui.text(body, s_small, x0 + pad, y, ui.red, "... more in dirttown_loader.log");
+                break;
+            }
+            let who = if i.mod_id.is_empty() { "SIDELOADER".to_string() } else { i.mod_id.to_uppercase() };
+            ui.text(head, s_small, x0 + pad, y + (s_body - s_small) * 0.6, ui.red, &who);
+            y = ui.wrapped(s_body, x0 + pad + s_small * 0.62 * 24.0, y, pw - pad * 2.0 - s_small * 0.62 * 24.0, 3, ui.ink, &i.text) + s_body * 0.35;
+        }
+    } else {
+        let enabled: BTreeSet<String> = m.rows.iter().filter(|r| r.on).map(|r| r.id.clone()).collect();
+        let known: BTreeSet<String> = m.rows.iter().map(|r| r.id.clone()).collect();
+        let split = x0 + pw * 0.56; // the list ends here, the card begins
+        let row_h = s_body * 1.55;
+        let per_page = ((list_bottom - y) / row_h).floor().max(1.0) as usize;
+        let pages = m.rows.len().div_ceil(per_page).max(1);
+        m.page = m.page.min(pages - 1);
+        let (c_on, c_up, c_dn, c_name, c_ver, c_state) = (x0 + pad, x0 + pad + s_body * 3.2, x0 + pad + s_body * 5.4, x0 + pad + s_body * 8.0, x0 + pw * 0.335, x0 + pw * 0.395);
+        let mut act: Option<(usize, u8)> = None;
+        let mut hover: Option<usize> = None;
+        for i in m.page * per_page..((m.page + 1) * per_page).min(m.rows.len()) {
+            let r = &m.rows[i];
+            let is_picked = m.picked.as_deref() == Some(r.id.as_str());
+            if ui.over(x0 + pad * 0.5, y, split - pad * 0.5, y + row_h) {
+                hover = Some(i);
+                ui.rect(x0 + pad * 0.5, y, split - pad * 0.5, y + row_h, 0x1c18_232a); // the game's own row highlight colour
+                if click {
+                    act = Some((i, 3));
+                }
+            } else if is_picked {
+                ui.rect(x0 + pad * 0.5, y, split - pad * 0.5, y + row_h, 0x1018_232a);
+            }
+            let ty = y + (row_h - s_body) * 0.5;
+            if ui.link(c_on, ty, s_body, if r.on { "ON" } else { "off" }, if r.on { ui.ink } else { ui.muted }) {
+                act = Some((i, 0));
+            }
+            if i > 0 && ui.link(c_up, ty, s_body, "up", ui.muted) {
+                act = Some((i, 1));
+            }
+            if i + 1 < m.rows.len() && ui.link(c_dn, ty, s_body, "dn", ui.muted) {
+                act = Some((i, 2));
+            }
+            let name: String = r.m.name.chars().take(34).collect();
+            ui.text(body, s_body, c_name, ty, if r.on { ui.ink } else { ui.muted }, &name);
+            ui.text(body, s_small, c_ver, ty + (s_body - s_small) * 0.7, ui.muted, &r.m.version);
+            let trouble = issues.iter().any(|x| x.mod_id == r.id)
+                || (r.on && (r.m.depends.iter().any(|d| !enabled.contains(d)) || r.m.conflicts.iter().any(|c| enabled.contains(c))));
+            let (state, pending) = state_of(r, &m.rows, &m.loaded);
+            let (text, col) = if trouble { ("PROBLEM", ui.red) } else { (state, if pending { ui.red } else { ui.muted }) };
+            ui.text(body, s_small, c_state, ty + (s_body - s_small) * 0.7, col, text);
+            y += row_h;
+        }
+        if let Some((i, what)) = act {
+            match what {
+                0 => m.rows[i].on = !m.rows[i].on,
+                1 => m.rows.swap(i, i - 1),
+                2 => m.rows.swap(i, i + 1),
+                _ => m.picked = Some(m.rows[i].id.clone()),
+            }
+            if what < 3 {
+                m.dirty = true;
+                m.saved_note.clear();
+            }
+        }
+        if pages > 1 {
+            ui.text(body, s_small, split - pad - s_small * 9.0, list_bottom - s_small * 1.3, ui.muted, &format!("page {} of {pages}", m.page + 1));
+        }
+
+        // the card of the row under the mouse, else of the picked one, else of the first
+        ui.rect(split, list_top, split + 2.0, list_bottom - s_body * 0.3, 0x3018_232a);
+        let shown = hover.or_else(|| m.picked.as_ref().and_then(|p| m.rows.iter().position(|r| &r.id == p))).or(if m.rows.is_empty() { None } else { Some(0) });
+        if let Some(r) = shown.and_then(|i| m.rows.get(i)) {
+            let (cx, cw) = (split + pad, x1 - pad - (split + pad));
+            let mut cy = list_top + s_body * 0.2;
+            let name: String = r.m.name.chars().take(40).collect();
+            ui.text(head, s_head * 1.15, cx, cy, ui.ink, &name.to_uppercase());
+            cy += s_head * 1.6;
+            let by = if r.m.author.is_empty() { String::new() } else { format!("by {}   ", r.m.author) };
+            ui.text(body, s_small, cx, cy, ui.muted, &format!("{by}version {}   folder mods\\{}", if r.m.version.is_empty() { "?" } else { &r.m.version }, r.id));
+            cy += s_small * 1.9;
+            if !r.m.description.is_empty() {
+                cy = ui.wrapped(s_body, cx, cy, cw, 9, ui.ink, &r.m.description) + s_body * 0.5;
+            }
+            let mut fact = |cy: &mut f32, label: &str, value: &str, col: u32| {
+                if value.is_empty() {
+                    return;
+                }
+                ui.text(head, s_small, cx, *cy + (s_body - s_small) * 0.5, ui.muted, label);
+                *cy = ui.wrapped(s_small * 1.1, cx + s_small * 0.62 * 13.0, *cy, cw - s_small * 0.62 * 13.0, 4, col, value) + s_small * 0.3;
+            };
+            let state = {
+                let (s, _) = state_of(r, &m.rows, &m.loaded);
+                match s {
+                    "loaded" => "loaded in this run".to_string(),
+                    "" => "off".to_string(),
+                    other => format!("{other}: the file table and the patches are made when the game starts"),
+                }
+            };
+            fact(&mut cy, "STATE", &state, ui.ink);
+            fact(&mut cy, "CODE", &r.m.code.join(", "), ui.ink);
+            fact(&mut cy, "PLUG-IN DLL", &r.m.plugins.join(", "), ui.red);
+            fact(&mut cy, "EXE PATCHES", &r.m.needs_patches.join(", "), ui.ink);
+            let needs: Vec<String> = r.m.depends.iter().map(|d| if enabled.contains(d) { d.clone() } else if known.contains(d) { format!("{d} (OFF)") } else { format!("{d} (NOT INSTALLED)") }).collect();
+            fact(&mut cy, "NEEDS", &needs.join(", "), if r.on && r.m.depends.iter().any(|d| !enabled.contains(d)) { ui.red } else { ui.ink });
+            let clash: Vec<&str> = r.m.conflicts.iter().filter(|c| enabled.contains(*c)).map(|s| s.as_str()).collect();
+            fact(&mut cy, "SHARES FILES", &clash.join(", "), ui.red);
+            fact(&mut cy, "3RD PARTY", &r.m.source, ui.muted);
+            for i in issues.iter().filter(|x| x.mod_id == r.id) {
+                fact(&mut cy, "PROBLEM", &i.text, ui.red);
+            }
+        }
+    }
+
+    // foot: what a change means, save, close, paging
+    let fy = y1 - foot + s_body * 0.4;
+    ui.rect(x0 + pad, fy - s_body * 0.3, x1 - pad, fy - s_body * 0.3 + 2.0, ui.ink);
+    let now: Vec<String> = m.rows.iter().filter(|r| r.on).map(|r| r.id.clone()).collect();
+    let note = if !m.saved_note.is_empty() {
+        m.saved_note.clone()
+    } else if now == m.loaded {
+        "Nothing changed. Mods load when the game starts.".to_string()
+    } else {
+        "Every change needs a restart: SAVE, quit the game and start it again (mod files, exe patches and code features are set up once, as the game starts).".to_string()
+    };
+    ui.text(body, s_small, x0 + pad, fy + s_body * 0.2, if m.dirty { ui.red } else { ui.muted }, &note);
+    let by = fy + s_body * 1.7;
+    let mut bx = x0 + pad;
+    if ui.link(bx, by, s_head, "SAVE", if m.dirty { ui.ink } else { ui.muted }) && m.dirty {
+        save(m);
+    }
+    bx += s_head * 0.6 * 6.0;
+    let esc = GetAsyncKeyState(0x1b) as u16 & 0x8000 != 0 && mx >= 0.0;
+    if ui.link(bx, by, s_head, "CLOSE", ui.ink) || esc {
+        if m.dirty {
+            // closing without saving puts the list back as it is on disk
+            let order: Vec<String> = std::fs::read_to_string(m.mods_dir.join("loadorder.toml")).ok()
+                .and_then(|t| toml::from_str::<crate::LoadOrder>(&t).ok()).map(|o| o.order).unwrap_or_else(|| m.loaded.clone());
+            m.rows = read_rows(&m.mods_dir, &order);
+            m.dirty = false;
+        }
+        m.open = false;
+    }
+    bx += s_head * 0.6 * 8.0;
+    if !m.problems {
+        if m.page > 0 && ui.link(bx, by, s_head, "PREV", ui.ink) {
+            m.page -= 1;
+        }
+        bx += s_head * 0.6 * 6.0;
+        if ui.link(bx, by, s_head, "NEXT", ui.ink) {
+            m.page += 1; // clamped to the last page where the list is drawn
+        }
+    }
+}
+
+/// A way to drive the manager without the mouse, for tests and scripts: a text file mods\menu.cmd, one command a line
+/// (open, close, save, problems, mods, pick ID, toggle ID, up ID, down ID, page N). It is read about twice a second
+/// while the main menu shows, then deleted.
+fn commands(m: &mut Menu) {
+    let p = m.mods_dir.join("menu.cmd");
+    let Ok(t) = std::fs::read_to_string(&p) else { return };
+    let _ = std::fs::remove_file(&p);
+    for line in t.lines() {
+        let mut w = line.split_whitespace();
+        let (cmd, arg) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
+        let at = m.rows.iter().position(|r| r.id == arg);
+        match (cmd, at) {
+            ("open", _) => m.open = true,
+            ("close", _) => m.open = false,
+            ("save", _) => save(m),
+            ("problems", _) => m.problems = true,
+            ("mods", _) => m.problems = false,
+            ("page", _) => m.page = arg.parse().unwrap_or(0),
+            ("pick", Some(i)) => m.picked = Some(m.rows[i].id.clone()),
+            ("toggle", Some(i)) => { m.rows[i].on = !m.rows[i].on; m.dirty = true; m.saved_note.clear(); }
+            ("up", Some(i)) if i > 0 => { m.rows.swap(i, i - 1); m.dirty = true; m.saved_note.clear(); }
+            ("down", Some(i)) if i + 1 < m.rows.len() => { m.rows.swap(i, i + 1); m.dirty = true; m.saved_note.clear(); }
+            _ => crate::log(&format!("menu: menu.cmd line not understood: {line}")),
+        }
+    }
+}
+static LOGGED_METRICS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static FRAME: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// start screen frames drawn (the settle module reads it for a frame rate on its test lever)
+pub static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+unsafe extern "system" fn h_main_menu(ret: *mut [u64; 2], a: usize, rows: usize, state: usize, e: usize, f: usize) -> *mut [u64; 2] {
+    FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let orig: FnMainMenu = std::mem::transmute(T_MAIN_MENU);
+    let Ok(mut g) = MENU.try_lock() else { return orig(ret, a, rows, state, e, f) };
+    let Some(m) = g.as_mut() else { return orig(ret, a, rows, state, e, f) };
+    if FRAME.fetch_add(1, Ordering::Relaxed) % 30 == 0 {
+        commands(m);
+    }
+    if m.open {
+        // the game's start screen is not run this frame: its result block left as "nothing chosen" (it zeroes it itself)
+        *ret = [0, 0];
+        draw(m);
+        ret
+    } else {
+        let r = orig(ret, a, rows, state, e, f);
+        draw(m);
+        r
+    }
+}
+
+/// The full game's start screen (build 27140130): seven arguments and a 24 byte result block.
+type FnStartScreen = unsafe extern "system" fn(*mut [u64; 3], usize, usize, usize, usize, usize, usize) -> *mut [u64; 3];
+unsafe extern "system" fn h_start_screen(ret: *mut [u64; 3], a: usize, rows: usize, state: usize, e: usize, f: usize, g: usize) -> *mut [u64; 3] {
+    FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let orig: FnStartScreen = std::mem::transmute(T_MAIN_MENU);
+    let Ok(mut gd) = MENU.try_lock() else { return orig(ret, a, rows, state, e, f, g) };
+    let Some(m) = gd.as_mut() else { return orig(ret, a, rows, state, e, f, g) };
+    if FRAME.fetch_add(1, Ordering::Relaxed) % 30 == 0 {
+        commands(m);
+    }
+    if m.open {
+        // the game's start screen is not run this frame: its result block left as "nothing chosen" (it zeroes it itself)
+        *ret = [0, 0, 0];
+        draw(m);
+        ret
+    } else {
+        let r = orig(ret, a, rows, state, e, f, g);
+        autostart(ret, rows);
+        draw(m);
+        r
+    }
+}
+
+/// The site files (a std::vector of std::filesystem::path, 0x28 bytes each, wide text first): (row, file stem).
+unsafe fn site_rows(files: usize) -> Option<Vec<(usize, String)>> {
+    if files == 0 {
+        return None;
+    }
+    let (b, e) = (*(files as *const usize), *((files + 8) as *const usize));
+    if b == 0 || e < b || (e - b) % 0x28 != 0 || (e - b) / 0x28 > 4096 {
+        return None;
+    }
+    let mut out = Vec::new();
+    for i in 0..(e - b) / 0x28 {
+        let p = b + i * 0x28;
+        let (ptr, len) = (*(p as *const usize), *((p + 8) as *const usize));
+        let text = if ptr == 0 || len == 0 || len > 1024 { String::new() } else { String::from_utf16_lossy(std::slice::from_raw_parts(ptr as *const u16, len)) };
+        let name = text.rsplit(|c| c == '/' || c == '\\').next().unwrap_or("").to_string();
+        out.push((i, name.strip_suffix(".toml").unwrap_or(&name).to_ascii_lowercase()));
+    }
+    Some(out)
+}
+
+unsafe fn autostart(ret: *mut [u64; 3], rows: usize) {
+    let Ok(mut g) = AUTO.try_lock() else { return };
+    let Some(au) = g.as_mut() else { return };
+    if au.done {
+        return;
+    }
+    au.frames += 1;
+    let Some(list) = site_rows(rows) else { return };
+    if !au.listed && !list.is_empty() {
+        au.listed = true;
+        crate::log(&format!("autostart: start-screen frame {}: {} site row(s): {}", au.frames, list.len(),
+                            list.iter().map(|(i, s)| format!("{i} {s}")).collect::<Vec<_>>().join(", ")));
+    }
+    if au.frames < au.wait {
+        return;
+    }
+    let Some((row, _)) = list.iter().find(|(_, s)| *s == au.site) else {
+        if au.frames == au.wait || au.frames % 600 == 0 {
+            crate::log(&format!("autostart: frame {}: no row is '{}'; still waiting", au.frames, au.site));
+        }
+        return;
+    };
+    au.done = true;
+    if (*ret)[0] as u32 != 0 {
+        crate::log(&format!("autostart: frame {}: the menu already answered {} this frame; left alone", au.frames, (*ret)[0] as u32));
+        return;
+    }
+    *ret = [au.action as u64, *row as u64, 0];
+    crate::log(&format!("autostart: frame {}: answered action {} on row {row} ({})", au.frames, au.action, au.site));
+    let used = au.file.with_extension("toml.used");
+    let _ = std::fs::remove_file(&used);
+    match std::fs::rename(&au.file, &used) {
+        Ok(()) => crate::log(&format!("autostart: {} renamed to {} (one launch only)", au.file.display(), used.display())),
+        Err(e) => crate::log(&format!("autostart: could not rename {}: {e}", au.file.display())),
+    }
+}

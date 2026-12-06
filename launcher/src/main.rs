@@ -1,0 +1,287 @@
+//! Dirt Town mod launcher, for the demo (Steam build 26690600) and the full game (build 27140130).
+//!
+//!   DirtTownLauncher.exe                       the window: Home (Play), Library, Packs, Problems, Settings
+//!   DirtTownLauncher.exe some.dtpack           the window, with that pack opened for import (drag a pack onto the exe)
+//!   DirtTownLauncher.exe <command> [--game DIR] ...   no window, for scripts and tests:
+//!       games                       the games this launcher knows, what Steam's library folders hold, which is used
+//!       status                      which game and build, sideloader, mods, what the last start found
+//!       install | remove            the sideloader (version.dll)
+//!       restore [--purge]           stock again; --purge also removes the mods folder and the logs. The demo's patched
+//!                                   exe and pack are put back from .orig; on the full game no game file is written
+//!       list                        the mods, in load order
+//!       enable ID.. | disable ID..  switch mods
+//!       add DIR [--as ID] [--name N] [--description D] [--author A]    copy a mod folder in
+//!       remove-mod ID
+//!       inspect FILE                what a pack holds
+//!       import FILE [--only a,b] [--allow-plugins]
+//!       export FILE [--mods a,b] [--name N] [--author A] [--with-game-files]   default: every mod that is ON
+//!       play
+//!       gui [--page home|library|packs|problems|settings] [--pick ID] [--pack FILE] [--shot OUT.png]   the window, for pictures
+//! --game DIR works for every command and either game (a Steam folder or a test copy): which game the folder holds
+//! is worked out from its exe. Without --game the game is the one in the launcher's settings, else the one Steam
+//! has: the full game when both are installed.
+//! For tests: DT_LAUNCHER_STEAM_ROOT=<folder> stands in for Steam's own folder, DT_LAUNCHER_CONFIG=<file> for the
+//! launcher's settings file.
+//! Network: only `servers` and `join` (servers.rs). 2026-11-25; two games 2026-12-04.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod core;
+mod gui;
+mod servers;
+
+use core::*;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn AttachConsole(pid: u32) -> i32;
+}
+
+fn resolve_game(opt: Option<String>) -> Res<PathBuf> {
+    if let Some(g) = opt {
+        return Ok(PathBuf::from(g));
+    }
+    match default_game(&load_config())? {
+        Some((p, how)) => {
+            println!("no --game: {how}");
+            Ok(p)
+        }
+        None => Err("neither Dirt Town nor Dirt Town Demo was found through Steam; pass --game DIR".into()),
+    }
+}
+
+/// `games`: the table, what Steam has, and which folder a command without --game would use. Reads only.
+fn games_cmd() -> Res<()> {
+    println!("launcher {}; carries {}", env!("CARGO_PKG_VERSION"), sideloader_line());
+    println!("known games (the preferred first):");
+    for g in GAMES {
+        println!("  {:15} app {}  build {}  exe {} bytes sha256 {}  pack {} bytes sha256 {}  sideloader knows it: {}", g.name, g.app_id, g.build, g.exe_size, g.exe_sha256, g.pack_size, g.pack_sha256, if sideloader_knows(g) { "yes" } else { "NO" });
+    }
+    let found = find_games();
+    println!("in Steam's library folders: {}", if found.is_empty() { "none" } else { "" });
+    for f in &found {
+        let look = match guess_game(&f.path) {
+            Some((g, how)) if g.build == f.game.build => format!("looks like build {} by {how}", g.build),
+            Some((g, how)) => format!("but looks like {} by {how}", g.name),
+            None => "its exe has no known size (updated or patched?)".to_string(),
+        };
+        println!("  {:15} {}  ({}; {look})", f.game.name, f.path.display(), match (f.manifest, f.steam_build) {
+            (true, Some(b)) => format!("Steam's manifest: build {b}"),
+            (true, None) => "Steam's manifest names it".to_string(),
+            _ => "no Steam manifest, only the folder".to_string(),
+        });
+    }
+    match default_game(&load_config()) {
+        Ok(Some((p, how))) => println!("without --game: {} ({how})", p.display()),
+        Ok(None) => println!("without --game: no game folder (none saved, none found)"),
+        Err(x) => println!("without --game: {x}"),
+    }
+    Ok(())
+}
+
+fn cli(args: &[String]) -> Res<()> {
+    let flags_with_value = ["--game", "--as", "--name", "--description", "--author", "--only", "--mods", "--page", "--pick", "--pack", "--shot"];
+    let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    let has = |name: &str| args.iter().any(|a| a == name);
+    let mut pos: Vec<String> = Vec::new();
+    let mut i = 1;
+    while i < args.len() {
+        if flags_with_value.contains(&args[i].as_str()) {
+            i += 2;
+        } else if args[i].starts_with("--") {
+            i += 1;
+        } else {
+            pos.push(args[i].clone());
+            i += 1;
+        }
+    }
+    let cmd = args[0].as_str();
+    if cmd == "inspect" {
+        let m = read_pack(Path::new(pos.first().ok_or("inspect FILE")?))?;
+        println!("pack \"{}\"{}, format {}, for {} build {}, {} mods:", m.name, if m.author.is_empty() { String::new() } else { format!(" by {}", m.author) }, m.format, m.game.name, m.game.build, m.mods.len());
+        for md in &m.mods {
+            println!("  {:22} {:8} {:>5} files {:>8}{}{}{}", md.id, md.version, md.files.len(), mb(md.bytes),
+                     if md.third_party { format!("  3rd party: {}", md.source) } else { String::new() },
+                     if md.game_files { "  GAME FILES" } else { "" }, if md.plugins.is_empty() { String::new() } else { format!("  PLUG-IN DLL: {}", md.plugins.join(", ")) });
+        }
+        return Ok(());
+    }
+    if cmd == "games" {
+        return games_cmd();
+    }
+    if cmd == "servers" {
+        // dtserver servers: the addresses given, plus those that answer on this network
+        let mut found: Vec<(String, servers::ServerInfo)> = Vec::new();
+        for a in &pos {
+            match servers::fetch_info(a) {
+                Ok(i) => found.push((a.clone(), i)),
+                Err(x) => println!("{a}: {x}"),
+            }
+        }
+        if pos.is_empty() || has("--lan") {
+            found.extend(servers::discover(std::time::Duration::from_millis(900)));
+        }
+        if found.is_empty() {
+            println!("no Dirt Town server answered");
+        }
+        for (a, i) in &found {
+            println!("{a}  \"{}\"  site {}  players {}/{}  host {}  build {}  packs {}  patches {}", i.name, i.site, i.players, i.max_players,
+                     if i.has_host || i.game_up { "up" } else { "not yet" }, i.build, i.packs.iter().map(|p| format!("{} ({})", p.name, mb(p.size))).collect::<Vec<_>>().join(", "), i.required_patches.join(" "));
+        }
+        return Ok(());
+    }
+    let game = resolve_game(opt("--game"))?;
+    if !is_game_folder(&game) {
+        return Err(format!("{} does not hold dirttown.exe and data.pack", game.display()));
+    }
+    println!("game folder: {}", game.display());
+    let pr = Progress::default();
+    match cmd {
+        "status" => {
+            let st = game_state(&game);
+            let mods = list_mods(&game);
+            println!("{}", st.summary());
+            if st.game.is_some() && !st.sure {
+                println!("which game: a guess from {} (the exe is no stock exe this launcher knows)", st.told_by);
+            }
+            println!("mods: {} installed, {} on", mods.len(), mods.iter().filter(|m| m.on).count());
+            for (who, text) in preflight(&game, &st, &mods) {
+                println!("PROBLEM{}: {text}", if who.is_empty() { String::new() } else { format!(" ({who})") });
+            }
+            match last_start(&game) {
+                None => println!("last start: no record (the game has not been started with the sideloader)"),
+                Some(l) => {
+                    println!("last start: sideloader {}, build check {}{}, {} mods loaded, {} patches applied, {} skipped, code: {}", l.sideloader,
+                             if l.build_ok { "passed" } else { "FAILED" }, if l.build_note.is_empty() { String::new() } else { format!(" ({})", l.build_note) }, l.loaded.len(), l.patches_applied, l.patches_skipped, if l.features.is_empty() { "none".to_string() } else { l.features.join(", ") });
+                    for x in &l.issue {
+                        println!("  PROBLEM{}: {}", if x.mod_id.is_empty() { String::new() } else { format!(" ({})", x.mod_id) }, x.text);
+                    }
+                }
+            }
+        }
+        "install" => println!("{}", install_sideloader(&game)?),
+        "remove" => println!("{}", remove_sideloader(&game)?),
+        "restore" => {
+            let r = restore_stock(&game, has("--purge"))?;
+            for l in &r.done {
+                println!("{l}");
+            }
+            if let Some(x) = r.refused {
+                return Err(x);
+            }
+        }
+        "list" => {
+            for m in list_mods(&game) {
+                println!("{:3} {:24} {:8} {:>5} files {:>8}  {}{}{}", if m.on { "ON" } else { "off" }, m.id, m.card.version, m.files, mb(m.bytes), m.card.name,
+                         if m.third_party() { "  [3rd party]" } else { "" }, if m.game_files { "  [game files]" } else { "" });
+            }
+        }
+        "enable" | "disable" => {
+            let unknown = set_enabled(&game, &pos, cmd == "enable")?;
+            if !unknown.is_empty() {
+                return Err(format!("not installed: {}", unknown.join(", ")));
+            }
+            println!("{cmd}d: {}", pos.join(", "));
+        }
+        "add" => {
+            let src = PathBuf::from(pos.first().ok_or("add DIR")?);
+            let id = opt("--as").unwrap_or_else(|| src.file_name().map(|n| n.to_string_lossy().trim_start_matches('_').to_string()).unwrap_or_default());
+            let mut extra = BTreeMap::new();
+            for k in ["name", "description", "author"] {
+                if let Some(v) = opt(&format!("--{k}")) {
+                    extra.insert(k.to_string(), v);
+                }
+            }
+            let (n, b) = add_folder(&game, &src, &id, &extra)?;
+            let mut rows: Vec<(String, bool)> = list_mods(&game).into_iter().map(|m| (m.id, m.on)).collect();
+            if let Some(r) = rows.iter_mut().find(|r| r.0 == id) {
+                r.1 = true;
+            }
+            save_order(&game, &rows)?;
+            println!("added {id}: {n} files, {}", mb(b));
+        }
+        "remove-mod" => {
+            remove_mod(&game, pos.first().ok_or("remove-mod ID")?)?;
+            println!("removed {}", pos[0]);
+        }
+        "import" => {
+            let only: Option<Vec<String>> = opt("--only").map(|s| s.split(',').map(String::from).collect());
+            let st = game_state(&game);
+            let rep = import_pack(&game, Path::new(pos.first().ok_or("import FILE")?), only.as_deref(), has("--allow-plugins"), &st, &pr)?;
+            println!("imported {} files, {}: every file matched the pack's SHA-256 list", rep.files, mb(rep.bytes));
+            println!("added: {}", if rep.added.is_empty() { "none".to_string() } else { rep.added.join(", ") });
+            println!("replaced: {}", if rep.replaced.is_empty() { "none".to_string() } else { rep.replaced.join(", ") });
+        }
+        "export" => {
+            let out = PathBuf::from(pos.first().ok_or("export FILE")?);
+            let ids: Vec<String> = match opt("--mods") {
+                Some(s) => s.split(',').map(String::from).collect(),
+                None => list_mods(&game).into_iter().filter(|m| m.on).map(|m| m.id).collect(),
+            };
+            let name = opt("--name").unwrap_or_else(|| out.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+            let rep = export_pack(&game, &ids, has("--with-game-files"), &out, &name, &opt("--author").unwrap_or_default(), &pr)?;
+            println!("pack written: {} ({}), {} mods, {} files, {} unpacked", out.display(), mb(rep.pack_bytes), rep.mods.len(), rep.files, mb(rep.bytes));
+            println!("third party work in it ({}): {}", rep.third_party.len(), if rep.third_party.is_empty() { "none".to_string() } else { rep.third_party.join(", ") });
+            println!("left out, built from another game's own files: {}", if rep.left_out.is_empty() { "none".to_string() } else { rep.left_out.join(", ") });
+        }
+        // the start page's two buttons, for scripts and tests (2026-12-06)
+        "setup" => {
+            let st = game_state(&game);
+            let pack = fitting_bundled(&st);
+            println!("pack beside the launcher that fits: {}", pack.as_ref().map_or("none".to_string(), |p| p.display().to_string()));
+            println!("{}", easy_setup(&game, pack.as_deref(), &st, &pr)?);
+        }
+        "add-own" => {
+            let src = PathBuf::from(pos.first().ok_or("add-own FOLDER_OR_ZIP")?);
+            let id = if src.is_dir() { add_own_folder(&game, &src)? } else { add_own_zip(&game, &src)? };
+            println!("added {id} and switched it on");
+        }
+        "play" => println!("{}", play(&game)?),
+        "join" => {
+            let addr = pos.first().ok_or("join HOST[:47102] [--game FOLDER] [--no-start] [--allow-plugins]")?;
+            let info = servers::fetch_info(addr)?;
+            println!("server \"{}\": site {}, {} of {} players, packs: {}", info.name, info.site, info.players, info.max_players, info.packs.iter().map(|p| p.name.clone()).collect::<Vec<_>>().join(", "));
+            let r = servers::prepare(&game, addr, &info, has("--allow-plugins"), &pr)?;
+            println!("profile {}: downloaded {:?}, already here {:?}, {} mods on: {}", r.profile.display(), r.downloaded, r.kept, r.mods.len(), r.mods.join(" "));
+            for w in &r.warnings {
+                println!("WARNING: {w}");
+            }
+            if !has("--no-start") {
+                println!("{}", servers::join(&game, addr, &info, &r.profile)?);
+            }
+        }
+        other => return Err(format!("unknown command {other}; run without arguments for the window, or see the top of launcher/src/main.rs")),
+    }
+    Ok(())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    let dropped = args.len() == 1 && args[0].to_lowercase().ends_with(".dtpack") && Path::new(&args[0]).is_file();
+    if args.is_empty() || dropped || args[0] == "gui" {
+        let o = gui::Opts {
+            game: opt("--game").map(PathBuf::from),
+            page: opt("--page"),
+            pick: opt("--pick"),
+            pack: if dropped { Some(PathBuf::from(&args[0])) } else { opt("--pack").map(PathBuf::from) },
+            shot: opt("--shot").map(PathBuf::from),
+        };
+        if let Err(x) = gui::run(o) {
+            eprintln!("{x}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    #[cfg(windows)]
+    unsafe {
+        AttachConsole(u32::MAX); // started from a console: its window gets the text (a redirected output already has it)
+    }
+    if let Err(x) = cli(&args) {
+        println!("STOPPED: {x}");
+        eprintln!("STOPPED: {x}");
+        std::process::exit(1);
+    }
+}

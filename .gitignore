@@ -1,0 +1,17 @@
+# build output
+target/
+target_*/
+dist/
+
+# mod packs and built binaries go to releases, never into git
+*.dtpack
+*.dll
+*.exe
+*.pdb
+*.zip
+packs/
+
+# local settings and logs
+*.log
+config.toml
+!loader/.cargo/config.toml

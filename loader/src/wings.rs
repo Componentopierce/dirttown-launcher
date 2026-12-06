@@ -389,7 +389,7 @@ pub unsafe fn init(base: usize) -> String {
     GROOM.store(cfg.groom, Ordering::Relaxed);
     CFG_ROLLERS.store(!cfg.roller_meshes.trim().is_empty(), Ordering::Relaxed);
     CFG_DUST.store(cfg.blade_dust > 0.0, Ordering::Relaxed);
-    if crate::build() == crate::BUILD_FULL {
+    if crate::is_full(crate::build()) {
         if let Err(e) = full_values(base) {
             return format!("wings: off, {e}");
         }
@@ -619,50 +619,52 @@ static mut VT_FORWARD: usize = 0xa0;       // full 0xf0
 static mut MESH_SCAN: usize = 0xc00;       // full 0x1800 ? how far mesh_stem looks for the ".mesh" string
 
 /// The full game's values (build 27140130, 2026-12-04), after checking the code at each address this module calls or hooks.
+/// crate::pick(public build 27140130, staging build 27184849); staging values found 2026-12-06
+/// (D:\dt_port_work\staging\reports\E.md), ported, not run.
 unsafe fn full_values(base: usize) -> Result<(), String> {
     for (name, rva, hex) in [
-        ("plain-node pose", 0x18d060, "4157415641554154555756534881ecf8000000c5f811b424"),
-        ("dozer pose", 0x18e2a0, "4157415641554154555756534881ece80a0000c5f811b424"),
-        ("bore update", 0xcc7c40, "4157415641554154555756534881ec88040000c5f811b424"),
-        ("key", 0x72f490, "5756534883ec304989ca4489c04889d131d2f7b19c000000"),
-        ("record", 0x71f470, "5756534c8b891808000089d04189d031d2f7b19c000000c1"),
-        ("put", 0x737520, "41565756534883ec488b7a04448b0a4889cb85ff0f888601"),
-        ("aligned new", 0x1acc650, "5756534883ec20488d42ff4889d34831c24839d0733b4885"),
-        ("aligned delete", 0x1acc570, "4c89c2e9d8ffffff"),
+        ("plain-node pose", crate::pick(0x18d060, 0x1a83a0), crate::pick("4157415641554154555756534881ecf8000000c5f811b424", "4157415641554154555756534881ecf8000000c5f811b424")),
+        ("dozer pose", crate::pick(0x18e2a0, 0x1a95e0), crate::pick("4157415641554154555756534881ece80a0000c5f811b424", "4157415641554154555756534881ec780b0000c5f811b424")),
+        ("bore update", crate::pick(0xcc7c40, 0xd14da0), crate::pick("4157415641554154555756534881ec88040000c5f811b424", "4157415641554154555756534881ec68040000c5f811b424")),
+        ("key", crate::pick(0x72f490, 0x760210), crate::pick("5756534883ec304989ca4489c04889d131d2f7b19c000000", "5756534883ec304989ca4489c04889d131d2f7b19c000000")),
+        ("record", crate::pick(0x71f470, 0x750230), crate::pick("5756534c8b891808000089d04189d031d2f7b19c000000c1", "5756534c8b891808000089d04189d031d2f7b19c000000c1")),
+        ("put", crate::pick(0x737520, 0x7683e0), crate::pick("41565756534883ec488b7a04448b0a4889cb85ff0f888601", "41565756534883ec488b7a04448b0a4889cb85ff0f888601")),
+        ("aligned new", crate::pick(0x1acc650, 0x1b43cd0), crate::pick("5756534883ec20488d42ff4889d34831c24839d0733b4885", "5756534883ec20488d42ff4889d34831c24839d0733b4885")),
+        ("aligned delete", crate::pick(0x1acc570, 0x1b43bf0), crate::pick("4c89c2e9d8ffffff", "4c89c2e9d8ffffff")),
     ] {
         if !crate::settle::code_is(base, rva, hex) {
-            return Err(format!("the code at {rva:#x} ({name}) is not what was read in build 27140130"));
+            return Err(format!("the code at {rva:#x} ({name}) is not what was read in build {}", crate::build()));
         }
     }
-    RVA_PLAIN = 0x18d060;
-    RVA_RIG = 0x18e2a0;
-    RVA_BORE = 0xcc7c40;
-    RVA_KEY = 0x72f490;
-    RVA_RECORD = 0x71f470;
-    RVA_PUT = 0x737520;
-    W_FIELD = 0x3830;
-    W_NX = 0x38cc;
-    W_NZ = 0x38d0;
-    W_CPR = 0x38d4;
-    W_CELL = 0x38dc;
-    W_OX = 0x38ec;
-    W_OZ = 0x38f0;
-    W_LOCK = 0x157ea;
-    W_BUSY = 0x158c8;
-    W_MATERIALS = 0x3090;
-    W_MACHINES = 0x14c60;
-    F_APPLIED = 0x818;
-    F_WANTED = 0x830;
-    MAT_ROW = 0x170;
-    M_SPEED = 0x66c;
-    M_RPM = 0xa50;
-    M_BLADE = 0x12e0;
-    VT_POSITION = 0xb0;
-    VT_FORWARD = 0xf0;
-    MESH_SCAN = 0x1800;
-    W_PUFFS = 0x163d0;
-    RVA_ALIGNED_NEW = 0x1acc650;
-    RVA_ALIGNED_DELETE = 0x1acc570;
+    RVA_PLAIN = crate::pick(0x18d060, 0x1a83a0);
+    RVA_RIG = crate::pick(0x18e2a0, 0x1a95e0);
+    RVA_BORE = crate::pick(0xcc7c40, 0xd14da0);
+    RVA_KEY = crate::pick(0x72f490, 0x760210);
+    RVA_RECORD = crate::pick(0x71f470, 0x750230);
+    RVA_PUT = crate::pick(0x737520, 0x7683e0);
+    W_FIELD = crate::pick(0x3830, 0x3850);
+    W_NX = crate::pick(0x38cc, 0x38ec);
+    W_NZ = crate::pick(0x38d0, 0x38f0);
+    W_CPR = crate::pick(0x38d4, 0x38f4);
+    W_CELL = crate::pick(0x38dc, 0x38fc);
+    W_OX = crate::pick(0x38ec, 0x390c);
+    W_OZ = crate::pick(0x38f0, 0x3910);
+    W_LOCK = crate::pick(0x157ea, 0x15a8a);
+    W_BUSY = crate::pick(0x158c8, 0x15b68);
+    W_MATERIALS = crate::pick(0x3090, 0x3090);
+    W_MACHINES = crate::pick(0x14c60, 0x14ee0);
+    F_APPLIED = crate::pick(0x818, 0x818);
+    F_WANTED = crate::pick(0x830, 0x830);
+    MAT_ROW = crate::pick(0x170, 0x170);
+    M_SPEED = crate::pick(0x66c, 0x68c);
+    M_RPM = crate::pick(0xa50, 0xa7c);
+    M_BLADE = crate::pick(0x12e0, 0x1300);
+    VT_POSITION = crate::pick(0xb0, 0xb0);
+    VT_FORWARD = crate::pick(0xf0, 0xf0);
+    MESH_SCAN = crate::pick(0x1800, 0x1800);
+    W_PUFFS = crate::pick(0x163d0, 0x16950);
+    RVA_ALIGNED_NEW = crate::pick(0x1acc650, 0x1b43cd0);
+    RVA_ALIGNED_DELETE = crate::pick(0x1acc570, 0x1b43bf0);
     Ok(())
 }
 static mut T_BORE: usize = 0;

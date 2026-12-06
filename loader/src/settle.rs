@@ -71,43 +71,45 @@ pub unsafe fn code_is(base: usize, rva: usize, hex: &str) -> bool {
     ok
 }
 
-/// The full game's values (build 27140130), after checking the code at each address it calls or hooks. Err: which one.
+/// The full game's values, after checking the code at each address it calls or hooks. Err: which one.
+/// crate::pick(public build 27140130, staging build 27184849). Staging values found 2026-12-06
+/// (D:\dt_port_work\staging\reports\E.md); ported, not run.
 unsafe fn full_values(base: usize) -> Result<(), String> {
     for (name, rva, hex) in [
-        ("world tick", 0x10ea520, "4157415641554154555756534881ec98060000c5f811b424"),
-        ("key", 0x72f490, "5756534883ec304989ca4489c04889d131d2f7b19c000000"),
-        ("record", 0x71f470, "5756534c8b891808000089d04189d031d2f7b19c000000c1"),
-        ("put", 0x737520, "41565756534883ec488b7a04448b0a4889cb85ff0f888601"),
-        ("put_cover", 0x73be80, "41565756534883ec48448b124989c98b4a044889d385c90f"),
+        ("world tick", crate::pick(0x10ea520, 0x1148740), crate::pick("4157415641554154555756534881ec98060000c5f811b424", "4157415641554154555756534881eca8060000c5f811b424")),
+        ("key", crate::pick(0x72f490, 0x760210), crate::pick("5756534883ec304989ca4489c04889d131d2f7b19c000000", "5756534883ec304989ca4489c04889d131d2f7b19c000000")),
+        ("record", crate::pick(0x71f470, 0x750230), crate::pick("5756534c8b891808000089d04189d031d2f7b19c000000c1", "5756534c8b891808000089d04189d031d2f7b19c000000c1")),
+        ("put", crate::pick(0x737520, 0x7683e0), crate::pick("41565756534883ec488b7a04448b0a4889cb85ff0f888601", "41565756534883ec488b7a04448b0a4889cb85ff0f888601")),
+        ("put_cover", crate::pick(0x73be80, 0x76cd80), crate::pick("41565756534883ec48448b124989c98b4a044889d385c90f", "41565756534883ec48448b124989c98b4a044889d385c90f")),
     ] {
         if !code_is(base, rva, hex) {
-            return Err(format!("the code at {rva:#x} ({name}) is not what was read in build 27140130"));
+            return Err(format!("the code at {rva:#x} ({name}) is not what was read in build {}", crate::build()));
         }
     }
-    RVA_TICK = 0x10ea520;
-    RVA_KEY = 0x72f490;
-    RVA_RECORD = 0x71f470;
-    RVA_PUT = 0x737520;
-    RVA_PUT_COVER = 0x73be80;
-    W_FIELD = 0x3830;
-    W_NX = 0x38cc;
-    W_NZ = 0x38d0;
-    W_CPR = 0x38d4;
-    W_CELL = 0x38dc;
-    W_OX = 0x38ec;
-    W_OZ = 0x38f0;
-    W_FLAT = 0x3918;
-    W_LOCK = 0x157ea;
-    W_BUSY = 0x158c8;
-    W_MATERIALS = 0x3090;
-    W_PLANTS = 0x30a8;
-    W_MACHINES = 0x14c60;
-    M_SPEED = 0x66c;
-    MAT_ROW = 0x170;
-    MAT_HARD = 0x40;
-    MAT_OVERLAY = 0x48;
-    VT_POSITION = 0xb0;
-    IMGUI_CTX = 0x2723ce8;
+    RVA_TICK = crate::pick(0x10ea520, 0x1148740);
+    RVA_KEY = crate::pick(0x72f490, 0x760210);
+    RVA_RECORD = crate::pick(0x71f470, 0x750230);
+    RVA_PUT = crate::pick(0x737520, 0x7683e0);
+    RVA_PUT_COVER = crate::pick(0x73be80, 0x76cd80);
+    W_FIELD = crate::pick(0x3830, 0x3850);
+    W_NX = crate::pick(0x38cc, 0x38ec);
+    W_NZ = crate::pick(0x38d0, 0x38f0);
+    W_CPR = crate::pick(0x38d4, 0x38f4);
+    W_CELL = crate::pick(0x38dc, 0x38fc);
+    W_OX = crate::pick(0x38ec, 0x390c);
+    W_OZ = crate::pick(0x38f0, 0x3910);
+    W_FLAT = crate::pick(0x3918, 0x3938);
+    W_LOCK = crate::pick(0x157ea, 0x15a8a);
+    W_BUSY = crate::pick(0x158c8, 0x15b68);
+    W_MATERIALS = crate::pick(0x3090, 0x3090);
+    W_PLANTS = crate::pick(0x30a8, 0x30a8);
+    W_MACHINES = crate::pick(0x14c60, 0x14ee0);
+    M_SPEED = crate::pick(0x66c, 0x68c);
+    MAT_ROW = crate::pick(0x170, 0x170);
+    MAT_HARD = crate::pick(0x40, 0x40);
+    MAT_OVERLAY = crate::pick(0x48, 0x48);
+    VT_POSITION = crate::pick(0xb0, 0xb0);
+    IMGUI_CTX = crate::pick(0x2723ce8, 0x27af508);
     Ok(())
 }
 
@@ -272,7 +274,7 @@ pub unsafe fn init(base: usize) -> String {
     if !cfg.enabled {
         return "settle: off (enabled = false in settle/settle.toml)".to_string();
     }
-    if crate::build() == crate::BUILD_FULL {
+    if crate::is_full(crate::build()) {
         if let Err(e) = full_values(base) {
             return format!("settle: off, {e}");
         }

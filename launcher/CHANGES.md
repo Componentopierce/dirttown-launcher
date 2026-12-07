@@ -5,6 +5,7 @@
 - Reverse beepers on dozers, loaders and haulers; F5 (pad: Y + Back) mutes them.
 - Your saves are backed up before SET UP MODS and before the launcher first starts the game (in saves_backups next to them).
 - Problems page: if the game refused a save because its map had changed, it says where the save is and how to get it back.
+- Invisible machines: some mods draw their machines from another mod (Easy Mode and Hotrod Tractor from Demo Machine Meshes, Driver Clips from the hauler mods). Switching one on now switches on what it needs, switching off a needed mod asks first, and the Problems page names any mod left without what it needs.
 
 ## 1.3.6
 - Library: ticking a single mod works again (the click went to the row).

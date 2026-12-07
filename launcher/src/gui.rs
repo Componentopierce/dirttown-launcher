@@ -60,6 +60,8 @@ struct Loaded {
     state: GameState,
     mods: Vec<ModEntry>,
     last: Option<LastStart>,
+    /// what each mod needs from other mods (deps.rs), worked out with the list
+    deps: std::collections::BTreeMap<String, Vec<crate::deps::Need>>,
 }
 struct Job {
     title: String,
@@ -71,6 +73,8 @@ enum Confirm {
     None,
     RemoveMod(String),
     Restore,
+    /// switching this mod off leaves these on without files they need: (mod, files)
+    TurnOff(String, Vec<(String, Vec<String>)>),
 }
 
 struct App {
@@ -746,7 +750,9 @@ impl App {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let state = game_state(&game);
-            let _ = tx.send(Loaded { state, mods: list_mods(&game), last: last_start(&game) });
+            let mods = list_mods(&game);
+            let deps = crate::deps::needs(&game, &mods);
+            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps });
         });
         self.loading = Some(rx);
     }
@@ -794,6 +800,12 @@ impl App {
             for i in &l.issue {
                 v.push((i.mod_id.clone(), format!("at the last start: {}", i.text)));
             }
+        }
+        // an enabled mod whose machines draw from a mod that is off: they would be invisible (1.3.7)
+        let rows: Vec<(String, bool)> = d.mods.iter().map(|m| (m.id.clone(), m.on)).collect();
+        for (id, prov, files) in crate::deps::unmet(&rows, &d.deps) {
+            v.push((id, format!("its machines need {} from {}, which is off: they would be invisible. Switch {} on (Library).",
+                files.join(", "), prov.join(" or "), prov.first().cloned().unwrap_or_default())));
         }
         v
     }
@@ -1379,7 +1391,23 @@ impl App {
                 _ => rows.swap(i, i + 1),
             }
             self.picked = Some(rows[match what { 1 => i - 1, 2 => i + 1, _ => i }].0.clone());
+            // a mod's needs (1.3.7, deps.rs): switching one on switches on what its machines draw from; switching
+            // off what an enabled mod needs asks first
+            let deps = self.data.as_ref().map(|d| d.deps.clone()).unwrap_or_default();
+            let id = rows.iter().find(|r| Some(&r.0) == self.picked.as_ref()).map(|r| r.0.clone()).unwrap_or_default();
+            if what == 0 && rows.iter().any(|r| r.0 == id && !r.1) {
+                let left = crate::deps::needing(&id, &rows, &deps);
+                if !left.is_empty() {
+                    self.confirm = Confirm::TurnOff(id, left);
+                    return;
+                }
+            }
+            let added = if what == 0 { crate::deps::turn_on_needs(&mut rows, &deps, &mods, &id) } else { Vec::new() };
             self.save_rows(rows);
+            if !added.is_empty() {
+                let names: Vec<String> = added.iter().map(|a| mods.iter().find(|m| &m.id == a).map(|m| m.card.name.clone()).unwrap_or_else(|| a.clone())).collect();
+                self.toast = (format!("Also switched on: {} (the machines of a mod you switched on draw their models from it).", names.join(", ")), false);
+            }
         }
     }
 
@@ -2378,6 +2406,39 @@ no game folder picked
                     });
                 });
             }
+            Confirm::TurnOff(id, left) => {
+                let (id, left) = (id.clone(), left.clone());
+                let name = |i: &str| self.data.as_ref().and_then(|d| d.mods.iter().find(|m| m.id == i).map(|m| m.card.name.clone())).unwrap_or_else(|| i.to_string());
+                let who: Vec<String> = left.iter().map(|(m, _)| name(m)).collect();
+                let off_name = name(&id);
+                egui::Window::new("Keep it on?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                    ui.label(format!("{} needs {}: its machines draw their models from it, and would be invisible without it.", who.join(", "), off_name));
+                    ui.horizontal(|ui| {
+                        if ui.button("KEEP IT ON").clicked() {
+                            close = true;
+                        }
+                        let rows_now: Vec<(String, bool)> = self.data.as_ref().map(|d| d.mods.iter().map(|m| (m.id.clone(), m.on)).collect()).unwrap_or_default();
+                        if ui.button(format!("SWITCH OFF BOTH")).clicked() {
+                            let mut rows = rows_now.clone();
+                            for r in rows.iter_mut() {
+                                if r.0 == id || left.iter().any(|(m, _)| *m == r.0) {
+                                    r.1 = false;
+                                }
+                            }
+                            self.save_rows(rows);
+                            close = true;
+                        }
+                        if ui.button(RichText::new("SWITCH OFF ANYWAY").color(RED)).clicked() {
+                            let mut rows = rows_now;
+                            for r in rows.iter_mut().filter(|r| r.0 == id) {
+                                r.1 = false;
+                            }
+                            self.save_rows(rows);
+                            close = true;
+                        }
+                    });
+                });
+            }
             Confirm::Restore => {
                 egui::Window::new("Restore the stock game?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
                     let full_rules = self.data.as_ref().and_then(|d| d.state.game).map_or(false, |g| !g.installer_route);
@@ -2410,7 +2471,8 @@ no game folder picked
 impl eframe::App for App {
     /// Test switch (2026-12-07, for the "can't tick one mod" and "add adds everything" reports): DT_LAUNCHER_CLICKS =
     /// "frame:x,y;frame:x,y" presses the left button at (x, y) (window points) on that frame and lets go on the next,
-    /// counted from the first frame with the data in. A picture run then waits DT_LAUNCHER_SHOT_FRAME frames.
+    /// counted from the first frame with the data in; "frame:@text" types text instead. A picture run then waits
+    /// DT_LAUNCHER_SHOT_FRAME frames.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         let Ok(spec) = std::env::var("DT_LAUNCHER_CLICKS") else { return };
         if self.data.is_none() {
@@ -2419,6 +2481,13 @@ impl eframe::App for App {
         self.click_frame += 1;
         for c in spec.split(';') {
             let Some((f, xy)) = c.split_once(':') else { continue };
+            // "frame:@text" types the text into the focused field (the Library's search box, say)
+            if let (Some(t), Ok(f)) = (xy.strip_prefix('@'), f.trim().parse::<u32>()) {
+                if self.click_frame == f {
+                    raw.events.push(egui::Event::Text(t.to_string()));
+                }
+                continue;
+            }
             let (Ok(f), Some((x, y))) = (f.trim().parse::<u32>(), xy.split_once(',')) else { continue };
             let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>()) else { continue };
             let pos = egui::pos2(x, y);

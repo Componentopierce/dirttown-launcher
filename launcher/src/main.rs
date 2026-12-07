@@ -27,6 +27,7 @@
 //! For tests: DT_LAUNCHER_STEAM_ROOT=<folder> stands in for Steam's own folder, DT_LAUNCHER_CONFIG=<file> for the
 //! launcher's settings file.
 //!       report                      the Problems page's COPY REPORT text (no user name or Steam id)
+//!       deps                        what each mod needs from other mods; what is unmet now
 //!       saves | restore N           the saves the game set aside in its backup folder; put the Nth back
 //!       update [--check]            the self-updater (updater.rs): what the latest GitHub release offers, or fetch it
 //!                                   (the mods pack set up into --game, then the launcher swapped in)
@@ -35,6 +36,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod controls;
+mod deps;
 mod core;
 mod gui;
 mod locked;
@@ -252,6 +254,20 @@ fn cli(args: &[String]) -> Res<()> {
             }
             for (i, s) in spawns::read_spawns(&game).iter().enumerate() {
                 println!("added {i}: {}/{} on {} at {} {} {}", s.class, s.kind, s.site, s.x, s.z, s.yaw_deg);
+            }
+        }
+        "deps" => {
+            // what each mod needs from other mods (deps.rs), and what is unmet with the mods as they are on now
+            let mods = list_mods(&game);
+            let d = deps::needs(&game, &mods);
+            for (id, ns) in &d {
+                for n in ns {
+                    println!("{id:22} needs {}: {}", n.providers.join(" or "), n.files.join(", "));
+                }
+            }
+            let rows: Vec<(String, bool)> = mods.iter().map(|m| (m.id.clone(), m.on)).collect();
+            for (id, prov, files) in deps::unmet(&rows, &d) {
+                println!("UNMET: {id} is on, {} is off ({})", prov.join(" / "), files.join(", "));
             }
         }
         "saves" => {

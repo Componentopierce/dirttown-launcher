@@ -752,7 +752,10 @@ impl App {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let state = game_state(&game);
-            let tidied = tidy_dropped(&game, &state);
+            let tidied = match (tidy_dropped(&game, &state), crate::spawns::refresh_versions(&game)) {
+                (Some(a), Some(b)) => Some(format!("{a} {b}")),
+                (a, b) => a.or(b),
+            };
             let mods = list_mods(&game);
             let deps = crate::deps::needs(&game, &mods);
             let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied });

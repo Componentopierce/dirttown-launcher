@@ -274,6 +274,7 @@ fn cli(args: &[String]) -> Res<()> {
         "tidy" => {
             // the start's tidy-up (core::tidy_dropped), for tests
             println!("{}", tidy_dropped(&game, &game_state(&game)).unwrap_or_else(|| "Nothing to tidy.".into()));
+            println!("{}", spawns::refresh_versions(&game).unwrap_or_else(|| "my_spawns is up to date.".into()));
         }
         "saves" => {
             // the saves the game set aside in its backup folder (Settings, RESTORE A SAVE)

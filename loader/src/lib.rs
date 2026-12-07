@@ -702,7 +702,8 @@ unsafe fn init() {
             let mut known: BTreeSet<&str> = pt.patch.iter().map(|p| p.group.as_str()).collect();
             // code groups (2026-12-05): "players8", the host takes up to 8 players (docs/ONLINE_PLAYERS.md); its
             // places are found by byte pattern and checked, and it stands down on any other build
-            if kb.id == BUILD_FULL && groups.contains("players8") {
+            // (2026-12-06: staging 27184849 too; players8.rs carries each build's join-check pattern)
+            if is_full(kb.id) && groups.contains("players8") {
                 known.insert("players8");
                 let who: Vec<&str> = cards.iter().filter(|(_, c)| c.needs_patches.iter().any(|x| x == "players8")).map(|(id, _)| id.as_str()).collect();
                 match players8::apply(base as *mut u8, 8, true) {

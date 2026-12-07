@@ -1614,7 +1614,7 @@ impl App {
                 "They only open with the official launcher from the releases page.",
             ]);
             section(ui, "Steam branches and game updates", &[
-                "The mods work on Steam build 27184849 (the normal branch since 2026-12-07) and the older 27140130. A different build turns the mods off until a new launcher comes out; the Start page says so.",
+                "The mods work on Steam build 27184849 (the normal branch since 2026-12-07), on the staging build 27212622 and on the older 27140130. A different build turns the mods off until a new launcher comes out; the Start page says so.",
                 "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
             ]);
             section(ui, "Help and bugs", &[

@@ -1346,6 +1346,24 @@ pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[St
 pub fn import_release_into(game: &Path, mods: &Path, path: &Path, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
     import_inner(game, mods, path, None, allow_plugins, st, pr, true, true)
 }
+/// The pack named in a mod's file list (mods\.installed\<id>.toml), if any.
+fn installed_from(mods: &Path, id: &str) -> Option<String> {
+    let t = fs::read_to_string(mods.join(".installed").join(format!("{id}.toml"))).ok()?;
+    toml::from_str::<toml::Value>(&t).ok()?.get("pack")?.as_str().map(str::to_string)
+}
+/// For a release's base or tools pack (1.4.2): the release's order over what is installed. A base pack's mods, then
+/// the installed mods of a release tools pack; or the installed mods of the release's other packs, then a tools
+/// pack's mods. None for any other pack.
+fn split_release_order(mods: &Path, path: &Path, m: &PackManifest, rows: &[(String, bool)]) -> Option<Vec<String>> {
+    let kind = pack_kind(path, m);
+    if kind == PackKind::Full || !m.name.starts_with(RELEASE_NAME) {
+        return None;
+    }
+    let partner: Vec<String> = rows.iter().map(|r| &r.0).filter(|id| !m.order.contains(id)).filter(|id| {
+        installed_from(mods, id).map_or(false, |n| n.starts_with(RELEASE_NAME) && n.to_ascii_lowercase().contains("tools") == (kind == PackKind::Base))
+    }).cloned().collect();
+    Some(if kind == PackKind::Base { m.order.iter().cloned().chain(partner).collect() } else { partner.into_iter().chain(m.order.iter().cloned()).collect() })
+}
 /// `release`: the pack is the official mods (SET UP MODS, UPDATE): it also takes away the mods the last release put
 /// in that it no longer has (1.3.8, the user removing `mixer`).
 #[allow(clippy::too_many_arguments)]
@@ -1458,7 +1476,11 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
     }
     // 1.4.1: the pack's mods in the pack's own order, so every player who imported it has the same merged data
     // (the game's data stamp covers it; "game data differs" turned guests away on Ironwood)
-    if only.is_none() {
+    // 1.4.2: a release's base or tools pack, also from the Packs page and in either sequence: the whole release's
+    // order, the base pack's mods before the tools pack's
+    if let Some(order) = split_release_order(&mods, path, &m, &rows) {
+        rows = in_release_order(rows, &order);
+    } else if only.is_none() {
         rows = in_release_order(rows, &m.order);
     }
     // 1.3.8: a whole release pack takes away the mods the last one had and this one dropped
@@ -2145,21 +2167,40 @@ mod order_tests {
         // update: an older release left its mods in another order, my_spawns in the middle
         let upd = game(&root, "update", &["t2", "d", "my_spawns", "a", "b", "c", "t1"]);
         easy_setup(&upd, &[base.clone(), tools.clone()], &st(), &pr).unwrap();
-        // by hand: the tools pack, then the base pack, from the Packs page; then RESET ORDER
-        let hand = game(&root, "hand", &["my_spawns"]);
-        import_pack(&hand, &tools, None, true, &st(), &pr).unwrap();
-        import_pack(&hand, &base, None, true, &st(), &pr).unwrap();
-        let by_hand = order(&hand);
-        reset_order_to(&hand, &set).unwrap();
-
         let mut with_spawns = want.clone();
         with_spawns.push("my_spawns".into());
-        for g in [&fresh, &upd, &hand] {
+        // by hand: the tools pack, then the base pack (the Packs page passes every mod it ticked), no RESET ORDER
+        let hand = game(&root, "hand", &["my_spawns"]);
+        import_pack(&hand, &tools, None, true, &st(), &pr).unwrap();
+        let all_base: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
+        import_pack(&hand, &base, Some(&all_base), true, &st(), &pr).unwrap();
+        assert_eq!(order(&hand), with_spawns, "tools, then base, by hand");
+        // by hand: base, then tools, from the command line
+        let hand2 = game(&root, "hand2", &["my_spawns"]);
+        import_pack(&hand2, &base, None, true, &st(), &pr).unwrap();
+        import_pack(&hand2, &tools, None, true, &st(), &pr).unwrap();
+        // an install left as tools-before-base by 1.4.1: importing the tools pack again puts it right
+        let old = game(&root, "old", &["my_spawns"]);
+        import_pack(&old, &tools, None, true, &st(), &pr).unwrap();
+        import_pack(&old, &base, None, true, &st(), &pr).unwrap();
+        save_order(&old, &["t1", "t2", "a", "b", "c", "d", "my_spawns"].map(|s| (s.to_string(), true))).unwrap();
+        import_pack(&old, &tools, None, true, &st(), &pr).unwrap();
+        // RESET ORDER on an install already in order changes nothing
+        let reset = game(&root, "reset", &["my_spawns"]);
+        import_pack(&reset, &tools, None, true, &st(), &pr).unwrap();
+        import_pack(&reset, &base, None, true, &st(), &pr).unwrap();
+        reset_order_to(&reset, &set).unwrap();
+
+        // by hand with an own mod first: it stays first
+        let hand_own = game(&root, "hand_own", &["u1", "my_spawns"]);
+        import_pack(&hand_own, &tools, None, true, &st(), &pr).unwrap();
+        import_pack(&hand_own, &base, Some(&all_base), true, &st(), &pr).unwrap();
+        assert_eq!(order(&hand_own), ["u1", "a", "b", "c", "d", "t1", "t2", "my_spawns"].map(String::from));
+
+        for g in [&fresh, &upd, &hand, &hand2, &old, &reset] {
             assert_eq!(order(g), with_spawns, "{}", g.display());
+            assert_eq!(loadorder(&fresh), loadorder(g), "{}", g.display());
         }
-        assert_eq!(loadorder(&fresh), loadorder(&upd));
-        assert_eq!(loadorder(&fresh), loadorder(&hand));
-        println!("by hand before RESET ORDER: {by_hand:?}");
 
         // the player's own mods keep their places, my_spawns goes last
         let own = game(&root, "own", &["u1", "c", "my_spawns", "u2", "a", "u3"]);

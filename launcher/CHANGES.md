@@ -7,7 +7,8 @@
 - After an UPDATE the launcher puts its own, newer sideloader in by itself (no more "another version.dll" and PLAY WITHOUT MODS until you install it).
 - Maps page and Help: machines you add stop friends without the same ones from joining you online, and now they say so.
 - Controls: the Cat 637K scraper's own keys (Up cuts, Down tips; pad LB + right stick).
-- Playing online: after SET UP MODS or UPDATE the mods are in the release's own order, so friends with the same release no longer get "game data differs". Library: RESET ORDER puts them back in that order (your own mods stay where they are).
+- Playing online: after SET UP MODS or UPDATE the mods are in the release's own order, so friends with the same release no longer get "game data differs". Library: RESET ORDER puts them back in that order (your own mods stay where they are). Importing the base and tools packs by hand on the Packs page, in either order, gives the same order too.
+- The snowcat's tiller no longer whirs when it is parked or standing still: it is heard only while it is down and the snowcat moves (sideloader 2.1.0, put in by itself after an UPDATE).
 
 ## 1.4.1
 - Fixes a crash when hosting and opening the ESC menu with the spawner on (Steam build 27184849).

@@ -9,6 +9,9 @@
 - Controls: the Cat 637K scraper's own keys (Up cuts, Down tips; pad LB + right stick).
 - Playing online: after SET UP MODS or UPDATE the mods are in the release's own order, so friends with the same release no longer get "game data differs". Library: RESET ORDER puts them back in that order (your own mods stay where they are).
 
+## 1.4.1
+- Fixes a crash when hosting and opening the ESC menu with the spawner on (Steam build 27184849).
+
 ## 1.4.0
 - Controls and Help: the in-game spawner (` or both stick clicks) that brings any machine, attachment or trailer free, and puts away the one near you.
 

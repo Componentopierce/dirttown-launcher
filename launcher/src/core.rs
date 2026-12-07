@@ -171,7 +171,10 @@ pub fn set_order(set: &[(PathBuf, PackManifest)]) -> Vec<String> {
 }
 /// Library, RESET TO RELEASE ORDER: the release set beside the launcher's order, the player's own mods where they are.
 pub fn reset_release_order(game: &Path, st: &GameState) -> Res<String> {
-    let order = set_order(&release_set(st));
+    reset_order_to(game, &release_set(st))
+}
+fn reset_order_to(game: &Path, set: &[(PathBuf, PackManifest)]) -> Res<String> {
+    let order = set_order(set);
     if order.is_empty() {
         return Err("No release pack is beside the launcher to take the order from.".into());
     }
@@ -2066,4 +2069,119 @@ pub fn add_own_zip(game: &Path, zip_path: &Path) -> Res<String> {
     })();
     fs::remove_dir_all(&tmp).ok();
     r
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    const RELEASE: [&str; 6] = ["a", "b", "c", "d", "t1", "t2"];
+
+    fn pack(dir: &Path, file: &str, name: &str, made: u64, ids: &[&str]) -> PathBuf {
+        let path = dir.join(file);
+        let mut z = zip::ZipWriter::new(File::create(&path).unwrap());
+        let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let mut m = PackManifest { format: PACK_FORMAT, name: name.into(), made_unix: made, order: ids.iter().map(|s| s.to_string()).collect(), ..Default::default() };
+        for id in ids {
+            let body = format!("name = \"{id}\"\n");
+            z.start_file(format!("mods/{id}/mod.toml"), opt).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+            m.mods.push(PackMod { id: id.to_string(), files: vec![PackFile { path: "mod.toml".into(), size: body.len() as u64, sha256: hex(&Sha256::digest(body.as_bytes())) }], ..Default::default() });
+        }
+        z.start_file("pack.toml", opt).unwrap();
+        z.write_all(toml::to_string(&m).unwrap().as_bytes()).unwrap();
+        z.finish().unwrap();
+        path
+    }
+
+    fn st() -> GameState {
+        GameState { game: None, sure: false, told_by: "", steam_build: None, steam_beta: None, exe: FileState::Stock, pack: FileState::Stock,
+            exe_orig: false, pack_orig: false, sideloader: Sideloader::Current, old_route: Vec::new() }
+    }
+
+    /// A fake game folder (steam_appid.txt keeps the save backup inside it) with these mods in this load order.
+    fn game(root: &Path, name: &str, order: &[&str]) -> PathBuf {
+        let g = root.join(name);
+        fs::create_dir_all(g.join("mods")).unwrap();
+        fs::write(g.join("steam_appid.txt"), "0").unwrap();
+        for id in order {
+            fs::create_dir_all(g.join("mods").join(id)).unwrap();
+            fs::write(g.join("mods").join(id).join("mod.toml"), format!("name = \"{id}\"\n")).unwrap();
+        }
+        let rows: Vec<(String, bool)> = order.iter().map(|s| (s.to_string(), true)).collect();
+        save_order(&g, &rows).unwrap();
+        g
+    }
+
+    fn order(g: &Path) -> Vec<String> {
+        list_mods(g).into_iter().filter(|m| m.on).map(|m| m.id).collect()
+    }
+    fn release_only(v: &[String]) -> Vec<String> {
+        v.iter().filter(|id| RELEASE.contains(&id.as_str())).cloned().collect()
+    }
+    fn loadorder(g: &Path) -> String {
+        fs::read_to_string(g.join("mods").join("loadorder.toml")).unwrap()
+    }
+
+    #[test]
+    fn release_order_is_the_same_everywhere() {
+        let root = std::env::temp_dir().join(format!("dtl_order_test_{}", std::process::id()));
+        fs::remove_dir_all(&root).ok();
+        fs::create_dir_all(&root).unwrap();
+        std::env::set_var("DT_LAUNCHER_CONFIG", root.join("launcher_config.toml"));
+        let packs = root.join("packs");
+        fs::create_dir_all(&packs).unwrap();
+        let base = pack(&packs, "dirttown_base.dtbase", "Dirt Town mods base", 100, &["a", "b", "c", "d"]);
+        let tools = pack(&packs, "dirttown_tools.dtpack", "Dirt Town mods tools", 200, &["t1", "t2"]);
+        let set: Vec<(PathBuf, PackManifest)> = [&tools, &base].iter().map(|p| (p.to_path_buf(), read_pack(p).unwrap())).collect();
+        let set = release_set_from(&set, &st());
+        assert_eq!(set.iter().map(|x| x.0.clone()).collect::<Vec<_>>(), vec![base.clone(), tools.clone()], "release set: base, then tools");
+        let pr = Progress::default();
+        let want: Vec<String> = RELEASE.iter().map(|s| s.to_string()).collect();
+
+        // fresh: SET UP MODS on an empty mods folder (my_spawns made on the Maps page first)
+        let fresh = game(&root, "fresh", &["my_spawns"]);
+        easy_setup(&fresh, &[base.clone(), tools.clone()], &st(), &pr).unwrap();
+        // update: an older release left its mods in another order, my_spawns in the middle
+        let upd = game(&root, "update", &["t2", "d", "my_spawns", "a", "b", "c", "t1"]);
+        easy_setup(&upd, &[base.clone(), tools.clone()], &st(), &pr).unwrap();
+        // by hand: the tools pack, then the base pack, from the Packs page; then RESET ORDER
+        let hand = game(&root, "hand", &["my_spawns"]);
+        import_pack(&hand, &tools, None, true, &st(), &pr).unwrap();
+        import_pack(&hand, &base, None, true, &st(), &pr).unwrap();
+        let by_hand = order(&hand);
+        reset_order_to(&hand, &set).unwrap();
+
+        let mut with_spawns = want.clone();
+        with_spawns.push("my_spawns".into());
+        for g in [&fresh, &upd, &hand] {
+            assert_eq!(order(g), with_spawns, "{}", g.display());
+        }
+        assert_eq!(loadorder(&fresh), loadorder(&upd));
+        assert_eq!(loadorder(&fresh), loadorder(&hand));
+        println!("by hand before RESET ORDER: {by_hand:?}");
+
+        // the player's own mods keep their places, my_spawns goes last
+        let own = game(&root, "own", &["u1", "c", "my_spawns", "u2", "a", "u3"]);
+        easy_setup(&own, &[base.clone(), tools.clone()], &st(), &pr).unwrap();
+        let after = order(&own);
+        println!("own mods after SET UP MODS: {after:?}");
+        assert_eq!(release_only(&after), want);
+        assert_eq!(after.last().map(String::as_str), Some("my_spawns"));
+        assert_eq!(&after[..5], &["u1", "a", "u2", "b", "u3"].map(String::from), "own mods in the same slots as before");
+        let users: Vec<&String> = after.iter().filter(|id| id.starts_with('u')).collect();
+        assert_eq!(users, vec!["u1", "u2", "u3"]);
+
+        // the player moves things about; RESET ORDER puts the release back, own mods where they are now
+        let moved = ["t2", "u3", "b", "my_spawns", "a", "u1", "d", "c", "t1", "u2"];
+        save_order(&own, &moved.iter().map(|s| (s.to_string(), true)).collect::<Vec<_>>()).unwrap();
+        reset_order_to(&own, &set).unwrap();
+        let reset = order(&own);
+        println!("own mods after RESET ORDER: {reset:?}");
+        assert_eq!(release_only(&reset), want);
+        assert_eq!(reset.last().map(String::as_str), Some("my_spawns"));
+        assert_eq!(reset, ["a", "u3", "b", "c", "u1", "d", "t1", "t2", "u2", "my_spawns"].map(String::from));
+
+        fs::remove_dir_all(&root).ok();
+    }
 }

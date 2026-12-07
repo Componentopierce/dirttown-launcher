@@ -27,6 +27,7 @@
 //! For tests: DT_LAUNCHER_STEAM_ROOT=<folder> stands in for Steam's own folder, DT_LAUNCHER_CONFIG=<file> for the
 //! launcher's settings file.
 //!       report                      the Problems page's COPY REPORT text (no user name or Steam id)
+//!       saves | restore N           the saves the game set aside in its backup folder; put the Nth back
 //!       update [--check]            the self-updater (updater.rs): what the latest GitHub release offers, or fetch it
 //!                                   (the mods pack set up into --game, then the launcher swapped in)
 //! Network: `servers` and `join` (servers.rs, plain HTTP to a dtserver), and the update check (updater.rs, one HTTPS
@@ -252,6 +253,18 @@ fn cli(args: &[String]) -> Res<()> {
             for (i, s) in spawns::read_spawns(&game).iter().enumerate() {
                 println!("added {i}: {}/{} on {} at {} {} {}", s.class, s.kind, s.site, s.x, s.z, s.yaw_deg);
             }
+        }
+        "saves" => {
+            // the saves the game set aside in its backup folder (Settings, RESTORE A SAVE)
+            for (i, b) in spawns::backups(&game).iter().enumerate() {
+                println!("{i:3}  {:28} set aside {}  {}", b.save_name, b.when, mb(b.bytes));
+            }
+        }
+        "restore" => {
+            let i: usize = pos.first().and_then(|x| x.parse().ok()).ok_or("restore N (a number from `saves`)")?;
+            let list = spawns::backups(&game);
+            let b = list.get(i).ok_or_else(|| format!("there are {} set-aside saves", list.len()))?;
+            println!("{}", spawns::restore_save(&game, b)?);
         }
         "map-play" => {
             let site = pos.first().ok_or("map-play SITE [--dry]")?;

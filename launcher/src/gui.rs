@@ -419,6 +419,12 @@ pub fn report_for(game: &std::path::Path) -> String {
     scrub(&t)
 }
 
+/// The data home the beeper file goes in: the one with the newest settings.machine.toml.
+fn beeper_home(game: &std::path::Path) -> Option<std::path::PathBuf> {
+    crate::spawns::homes_all(game).into_iter()
+        .max_by_key(|h| std::fs::metadata(h.join("settings.machine.toml")).and_then(|m| m.modified()).ok())
+}
+
 /// This version's lines of the bundled CHANGES.md.
 fn changes_for(v: &str) -> String {
     let all = include_str!("../CHANGES.md");
@@ -1520,6 +1526,65 @@ no game folder picked
         }
     }
 
+    /// RESTORE A SAVE (1.3.7): the saves the game set aside in its backup folder, newest first, each with RESTORE.
+    fn saves_card(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.clone() else { return };
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("RESTORE A SAVE").size(12.0).color(MUTED));
+            ui.add(egui::Label::new(RichText::new("When a map starts fresh (a new game on it, or its map changed), the game keeps the old save in its backup folder. Pick one to put it back. Close the game first. Play it on the same Steam branch and with the same mods it was made with, or the game sets it aside again. If Steam asks about a Cloud conflict, pick the local files.").size(13.0).color(INK)).wrap());
+            ui.add_space(4.0);
+            let list = crate::spawns::backups(&game);
+            if list.is_empty() {
+                ui.label(type_("No saves in the game's backup folder.", 12.5).color(MUTED));
+            }
+            let mut pick: Option<usize> = None;
+            egui::ScrollArea::vertical().id_source("backups").max_height(220.0).show(ui, |ui| {
+                for (i, b) in list.iter().enumerate().take(60) {
+                    ui.horizontal(|ui| {
+                        if ui.button("RESTORE").clicked() {
+                            pick = Some(i);
+                        }
+                        ui.label(bold(b.save_name.trim_end_matches(".save").replace('_', " ").to_uppercase(), 14.0).color(INK));
+                        ui.label(type_(format!("set aside {}  ({})", b.when, mb(b.bytes)), 12.5).color(MUTED));
+                    });
+                }
+            });
+            if let Some(i) = pick {
+                let r = crate::spawns::restore_save(&game, &list[i]);
+                self.say(r);
+            }
+            if ui.button("OPEN THE BACKUP FOLDER").clicked() {
+                if let Some(h) = crate::spawns::homes_all(&game).first() {
+                    open_in_explorer(&h.join("backup"));
+                }
+            }
+        });
+    }
+
+    /// Backup beepers (1.3.7, the plug-in's beeper.rs): on or off and their volume, in dt_beeper_user.toml in the data
+    /// home (outside the data stamp, so friends may differ). The plug-in rereads it every 2 s; F5 or pad Y + Back flips it.
+    fn beeper_card(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.clone() else { return };
+        let Some(home) = beeper_home(&game) else { return };
+        let f = home.join("dt_beeper_user.toml");
+        let t: toml::Table = std::fs::read_to_string(&f).ok().and_then(|t| t.parse().ok()).unwrap_or_default();
+        let mut muted = t.get("muted").and_then(|v| v.as_bool()).unwrap_or(false);
+        let mut vol = t.get("volume").and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64))).unwrap_or(1.0) as f32;
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("BACKUP BEEPERS").size(12.0).color(MUTED));
+            let mut on = !muted;
+            let a = ui.checkbox(&mut on, "Play the reverse beepers").changed();
+            let b = ui.add_enabled(on, egui::Slider::new(&mut vol, 0.0..=1.0).text("volume")).changed();
+            ui.label(type_("In the game: F5, or hold Y and press Back. Only on this PC: friends can have theirs different.", 12.5).color(MUTED));
+            if a || b {
+                muted = !on;
+                let _ = std::fs::write(&f, format!("# backup beepers, written by the launcher's Settings page (F5 / pad Y + Back in the game flips muted)\nmuted = {muted}\nvolume = {:.2}\n", vol.clamp(0.0, 1.0)));
+            }
+        });
+    }
+
     /// Asks for a model; read on a worker thread unless it is the one already shown or coming.
     fn want_model(&mut self, key: String, f: impl FnOnce(u64) -> Res<crate::viewer::Model> + Send + 'static) {
         if self.model_key == key {
@@ -2197,6 +2262,7 @@ no game folder picked
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("UPDATES").size(12.0).color(MUTED));
+            // (the saves and beepers cards follow this one)
             let mut on = self.cfg.update_check != Some(false);
             if ui.checkbox(&mut on, "Look for a new launcher and mods on GitHub when the launcher starts").changed() {
                 self.cfg.update_check = Some(on);
@@ -2204,6 +2270,10 @@ no game folder picked
             }
             ui.label(type_("One request to GitHub at start. Nothing downloads until you press UPDATE on the Start page.", 12.5).color(MUTED));
         });
+        ui.add_space(8.0);
+        self.saves_card(ui);
+        ui.add_space(8.0);
+        self.beeper_card(ui);
         ui.add_space(8.0);
         card(ui, |ui| {
             ui.set_width(ui.available_width());

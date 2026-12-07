@@ -27,6 +27,7 @@ pub const SHEETS: &[Sheet] = &[
             ("Menu", "Esc", "Start"),
             ("The wheel: everything with no button of its own", "-", "Y, point with the right stick, A picks, B closes"),
             ("Grade grid", "G", "Wheel"),
+            ("Backup beepers on / off (one chirp on, two off)", "F5", "Hold Y, press Back"),
             ("Debug dump / record take", "F8 / F9", "-"),
         ],
         notes: &["The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own."],

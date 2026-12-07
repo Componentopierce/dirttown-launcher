@@ -294,6 +294,64 @@ pub fn homes_all(game: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// A save the game set aside in <home>/backup: the file, the save's own name it goes back to (flower_quarries.2.save,
+/// player-<id>.save) and when it was set aside ("2026-12-06 11:26:45"). Names seen in the game's log (2026-12-07):
+/// "set .../saves/flower_quarries.2.save aside as .../backup/flower_quarries.2-20261206-112645.save".
+pub struct Backup {
+    pub file: PathBuf,
+    pub save_name: String,
+    pub when: String,
+    pub bytes: u64,
+}
+pub fn backups(game: &Path) -> Vec<Backup> {
+    let mut v = Vec::new();
+    for h in homes_all(game) {
+        for e in fs::read_dir(h.join("backup")).into_iter().flatten().flatten() {
+            let p = e.path();
+            let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()) else { continue };
+            let Some(stem) = name.strip_suffix(".save") else { continue };
+            // <stem>-YYYYMMDD-HHMMSS
+            if stem.len() < 17 || !p.is_file() {
+                continue;
+            }
+            let (base, date) = stem.split_at(stem.len() - 16);
+            let d = &date[1..];
+            if !date.starts_with('-') || d.len() != 15 || d.as_bytes()[8] != b'-' || !d.chars().filter(|c| *c != '-').all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            let when = format!("{}-{}-{} {}:{}:{}", &d[0..4], &d[4..6], &d[6..8], &d[9..11], &d[11..13], &d[13..15]);
+            v.push(Backup { file: p.clone(), save_name: format!("{base}.save"), when, bytes: fs::metadata(&p).map(|m| m.len()).unwrap_or(0) });
+        }
+    }
+    v.sort_by(|a, b| b.when.cmp(&a.when));
+    v
+}
+
+/// Puts a set-aside save back: the save now in its place is copied to saves_backups first, the chosen one copied into
+/// saves under its own name with the time of now (so Steam Cloud takes it as the newest). The game must be closed.
+pub fn restore_save(game: &Path, b: &Backup) -> Res<String> {
+    if crate::core::game_running(game) {
+        return Err("Close the game first, then restore.".into());
+    }
+    let home = b.file.parent().and_then(|p| p.parent()).ok_or("the backup's folder is not in a data home")?;
+    let target = home.join("saves").join(&b.save_name);
+    let mut kept = String::new();
+    if target.is_file() {
+        let to = home.join("saves_backups").join(format!("{}-before-restore", stamp_now())).join("saves");
+        fs::create_dir_all(&to).map_err(|x| format!("{}: {x}", to.display()))?;
+        fs::copy(&target, to.join(&b.save_name)).map_err(|x| format!("keeping the current {}: {x}", b.save_name))?;
+        kept = format!(" The save that was there is kept in {}.", to.display());
+    }
+    fs::create_dir_all(home.join("saves")).map_err(|x| format!("{x}"))?;
+    let tmp = target.with_extension("save.restoring");
+    fs::copy(&b.file, &tmp).map_err(|x| format!("copying {}: {x}", b.file.display()))?;
+    fs::rename(&tmp, &target).map_err(|x| format!("putting {} in place: {x}", b.save_name))?;
+    if let Ok(f) = fs::OpenOptions::new().write(true).open(&target) {
+        let _ = f.set_modified(std::time::SystemTime::now());
+    }
+    Ok(format!("{} is back (from {}). Start the game and pick that map: it continues from this save.{kept}", b.save_name, b.when))
+}
+
 /// The custom maps: (key "custom:sites/<id>" or "custom:workshop/<file id>/<stem>", its file).
 pub fn custom_maps(game: &Path) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();

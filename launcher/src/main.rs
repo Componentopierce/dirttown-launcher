@@ -28,7 +28,7 @@
 //! launcher's settings file.
 //!       report                      the Problems page's COPY REPORT text (no user name or Steam id)
 //!       deps                        what each mod needs from other mods; what is unmet now
-//!       saves | restore N           the saves the game set aside in its backup folder; put the Nth back
+//!       saves | restore-save N      the saves the game set aside in its backup folder; put the Nth back
 //!       update [--check]            the self-updater (updater.rs): what the latest GitHub release offers, or fetch it
 //!                                   (the mods pack set up into --game, then the launcher swapped in)
 //! Network: `servers` and `join` (servers.rs, plain HTTP to a dtserver), and the update check (updater.rs, one HTTPS
@@ -276,8 +276,8 @@ fn cli(args: &[String]) -> Res<()> {
                 println!("{i:3}  {:28} set aside {}  {}", b.save_name, b.when, mb(b.bytes));
             }
         }
-        "restore" => {
-            let i: usize = pos.first().and_then(|x| x.parse().ok()).ok_or("restore N (a number from `saves`)")?;
+        "restore-save" => {
+            let i: usize = pos.first().and_then(|x| x.parse().ok()).ok_or("restore-save N (a number from `saves`)")?;
             let list = spawns::backups(&game);
             let b = list.get(i).ok_or_else(|| format!("there are {} set-aside saves", list.len()))?;
             println!("{}", spawns::restore_save(&game, b)?);

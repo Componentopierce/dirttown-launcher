@@ -74,9 +74,12 @@ D4, D6N, D7, D8T, D355A, compact, Leitwolf, both graders, the track loader.
 | Grade hold on / off | J | A |
 | Blade float | N | B |
 | Range / horn / attachment | 1-9 / M / T | Wheel |
+| Ripper up / down, hold (D6N, D7, D8T, D355A) | I / O | Hold Y, d-pad up / down |
 | Leitwolf tiller up / down / follow or static | Page Up / Page Down / Home | Hold Y, d-pad up / down / left |
 
 Leitwolf wings: [ fold, ] open, \ picks both, left or right. One wing: ; / ' left fold / open, - / = right. Tiller: Page Up raise, Delete (or Page Down) lower, Home follow or static, 0 all the way. Pad: hold Y, then LB / RB fold / open, left stick click picks the wing, d-pad up / down / left the tiller.
+
+Ripper: hold O to lower it, I to raise it; down and driving forward, it loosens the ground behind the shanks. The box above the dozer's window says UP, DOWN and how far. Other players online see it raised. The keys are in dt_tools/dt_ripper.toml (raise_key, lower_key, pad).
 
 ## Wheel loaders and skid steers
 

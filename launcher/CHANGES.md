@@ -1,5 +1,8 @@
 # What's new
 
+## 1.4.3
+- Controls: the dozers' rippers (D6N, D7, D8T, D355A) go up and down: hold O to lower, I to raise; pad: hold Y, d-pad down / up.
+
 ## 1.4.2
 - The mods come in two packs from now on: a big base pack (models, maps, sounds) that changes rarely, and a small tools pack. UPDATE downloads only the one that changed, and SET UP MODS fetches the base pack itself the first time.
 - Coming from 1.4.1 or older: the old launcher's UPDATE brings only the small tools pack, so the new launcher's first start downloads the new base pack and sets it up by itself (if that fails, SET UP MODS stays there to try again).

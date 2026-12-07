@@ -32,7 +32,7 @@ pub const SHEETS: &[Sheet] = &[
             ("Spawner: move / change tab", "Up / Down, Left / Right", "D-pad up / down, left / right"),
             ("Spawner: pick (spawn, yes)", "Enter or Space", "A"),
             ("Spawner: close / no", "Backspace or Esc", "B or Start"),
-            ("Spawner: BRING TO ME or AT THE STATION", "Tab", "-"),
+            ("Spawner: BRING TO ME or AT THE STATION", "Tab", "Y"),
             ("Spawner: put away the machine NEAR YOU / step to another", "Delete / Page Up, Page Down", "X / LB, RB"),
             ("Debug dump / record take", "F8 / F9", "-"),
         ],

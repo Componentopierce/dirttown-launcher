@@ -1239,6 +1239,13 @@ impl App {
                     if ui.button("OPEN FOLDER").clicked() {
                         open_in_explorer(&game.join("mods"));
                     }
+                    // 1.4.1: friends online need the release's mods in one order ("game data differs")
+                    if ui.button("RESET ORDER").on_hover_text("Puts the release's mods back in the release's own order (your own mods stay where they are). Friends playing together need the same order.").clicked() {
+                        if let Some(r) = self.data.as_ref().map(|d| reset_release_order(&game, &d.state)) {
+                            self.say(r);
+                            self.reload_mods();
+                        }
+                    }
                     if ui.button("ALL OFF").clicked() {
                         self.save_rows(mods.iter().map(|m| (m.id.clone(), false)).collect());
                     }

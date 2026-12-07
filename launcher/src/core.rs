@@ -136,6 +136,50 @@ pub fn pack_kind(path: &Path, m: &PackManifest) -> PackKind {
     }
 }
 
+/// Rows (the load order) with the mods `order` names put in that order, in the places those mods hold now; every
+/// other mod (the player's own) keeps its place, and my_spawns stays last. Two players who imported the same
+/// release then load its mods in one order, whatever they had installed before.
+pub fn in_release_order(rows: Vec<(String, bool)>, order: &[String]) -> Vec<(String, bool)> {
+    let wanted: Vec<&String> = order.iter().filter(|id| rows.iter().any(|r| &r.0 == *id)).collect();
+    let mut next = wanted.iter();
+    let mut out: Vec<(String, bool)> = rows.iter().map(|r| {
+        if order.contains(&r.0) {
+            let id = next.next().expect("as many slots as release mods");
+            let on = rows.iter().find(|x| &x.0 == *id).map_or(true, |x| x.1);
+            ((*id).clone(), on)
+        } else {
+            r.clone()
+        }
+    }).collect();
+    if let Some(i) = out.iter().position(|r| r.0 == crate::spawns::SPAWN_MOD) {
+        let s = out.remove(i);
+        out.push(s);
+    }
+    out
+}
+/// The load order of a release set: its packs' orders one after another, a mod named twice where it comes first.
+pub fn set_order(set: &[(PathBuf, PackManifest)]) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for (_, m) in set {
+        for id in &m.order {
+            if !v.contains(id) {
+                v.push(id.clone());
+            }
+        }
+    }
+    v
+}
+/// Library, RESET TO RELEASE ORDER: the release set beside the launcher's order, the player's own mods where they are.
+pub fn reset_release_order(game: &Path, st: &GameState) -> Res<String> {
+    let order = set_order(&release_set(st));
+    if order.is_empty() {
+        return Err("No release pack is beside the launcher to take the order from.".into());
+    }
+    let rows: Vec<(String, bool)> = list_mods(game).into_iter().map(|m| (m.id, m.on)).collect();
+    save_order(game, &in_release_order(rows, &order))?;
+    Ok("The mods are in the release's order again (your own mods stay where they were).".into())
+}
+
 /// The packs SET UP MODS installs, in order, from `packs` (beside the launcher, read): the newest base pack and the
 /// newest .dtpack (a release one before any other) that fit the game. A full pack at least as new as the base stands
 /// alone; otherwise the base goes in first, and a full pack older than the base before it, so the newer files win.
@@ -1409,6 +1453,11 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
             None => rows.push((id.clone(), true)),
         }
     }
+    // 1.4.1: the pack's mods in the pack's own order, so every player who imported it has the same merged data
+    // (the game's data stamp covers it; "game data differs" turned guests away on Ironwood)
+    if only.is_none() {
+        rows = in_release_order(rows, &m.order);
+    }
     // 1.3.8: a whole release pack takes away the mods the last one had and this one dropped
     if release && remove && only.is_none() {
         for id in dropped_by(&mods, &m) {
@@ -1898,6 +1947,10 @@ pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress)
     if !packs.is_empty() {
         said.push(format!("{n} mods installed"));
         let mods = game.join("mods");
+        // the whole set's order (base, then tools), so a split release loads like one full pack
+        let order: Vec<String> = { let mut v: Vec<String> = Vec::new(); for m in &ms { for id in &m.order { if !v.contains(id) { v.push(id.clone()); } } } v };
+        let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+        save_order_in(&mods, &in_release_order(rows, &order))?;
         let refs: Vec<&PackManifest> = ms.iter().collect();
         let gone = dropped_by_set(&mods, &refs);
         if !gone.is_empty() {

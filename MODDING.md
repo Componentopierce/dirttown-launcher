@@ -32,7 +32,13 @@ conflicts = []                # ids of mods it cannot run with
 source = ""                   # credit other people's work it uses (models, sounds)
 needs_patches = []            # sideloader code patches it asks for, e.g. ["variants"]
 plugins = []                  # DLLs it carries; they run inside the game, so people are asked first
+plugin_checks_build = false   # true: the DLLs read the game's build themselves and load on any build
+                              # (otherwise a DLL must carry the text dt_build_<Steam build id>)
+files_root = ""               # a subfolder whose files are the game files, e.g. "override"; empty: the whole folder
 ```
+
+A mod made for veilednet's Dirt Town Mod Loader 2.0 (its mod.toml says `loader = "2.0"`) works as it is: the
+sideloader (2.2.0 and later) loads the DLLs beside its mod.toml and lays its `override` folder over the game's data.
 
 ## Load order
 

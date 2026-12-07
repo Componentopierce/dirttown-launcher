@@ -2224,7 +2224,7 @@ no game folder picked
                     if let Some(out) = rfd::FileDialog::new().add_filter("Dirt Town share pack", &[PACK_EXT]).set_file_name(format!("{file}.{PACK_EXT}")).save_file() {
                         let (g, name, author, wgf) = (game.clone(), self.export_name.clone(), self.cfg.author.clone(), self.with_game_files);
                         self.run_job("Exporting the pack", move |pr| {
-                            let r = export_pack(&g, &ids, wgf, &out, &name, &author, pr)?;
+                            let r = export_pack(&g, &ids, &[], wgf, &out, &name, &author, pr)?;
                             Ok(format!("Pack written: {} ({}), {} mods, {} files. Third party work in it: {}.", out.display(), mb(r.pack_bytes), r.mods.len(), r.files,
                                        if r.third_party.is_empty() { "none".to_string() } else { r.third_party.join(", ") }))
                         });

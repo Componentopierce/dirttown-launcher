@@ -46,9 +46,10 @@ share their credits.
 |---|---|
 | Houses on Amber Creek, Ski Town and Ironwood Valley | City Kit (Suburban) by Kenney (kenney.nl), CC0 |
 | Demo machine meshes | Dirt Town Demo by Skyturns |
+| Dirt Town Trainer (the optional `trainer` mod, unticked by default) | [Dirt Town Trainer](https://github.com/veilednet/DirtTownTrainer) 1.4.1 by veilednet, MIT licence, shipped as released less `override/machines/tractor_terror.toml`, which our roller mod owns (its `LICENSE.txt` and `LICENSES.txt` are in `mods\trainer`); it bundles Dear ImGui (MIT) and the game's Roboto and Courier Prime fonts |
 | Outfit fabrics | ReSkate cosmetics |
 | Real engine sounds | A recording of a Cat 140M cold start |
 | Fonts and logo in the launcher | Read from the player's own copy of Dirt Town at start (Roboto, Apache 2.0; Courier Prime, OFL). Not included here. |
 
-Everything else (the launcher, the sideloader, the plug-in, the bobbleheads, the screening bucket, the water, snow
+Everything else except the trainer (the launcher, the sideloader, the plug-in, the bobbleheads, the screening bucket, the water, snow
 and paint shaders, the sites) was made for this project.

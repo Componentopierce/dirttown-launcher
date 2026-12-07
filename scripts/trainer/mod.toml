@@ -1,0 +1,18 @@
+# Dirt Town Trainer 1.4.1 by veilednet (MIT, https://github.com/veilednet/DirtTownTrainer), from its release zip
+# DirtTownTrainer_1.4.1.zip (SHA-256 8d46db9f56da7f3cb838b28b2ad02e694b24493b7c92315fe3dab9a1257a1930) by
+# scripts/trainer_mod.ps1. Only change: override/machines/tractor_terror.toml is left out (our roller mod owns it).
+# The release carries it switched off (export --off trainer).
+id = "trainer"
+name = "Dirt Town Trainer"
+version = "1.4.1"
+author = "veilednet"
+description = "Cheat menu by veilednet: money, flying, teleports, machine power, weather, time of day, blasting, and the shop's cut machines. Insert opens it. Single player only. It changes game data, so friends who join you need it ticked too (or nobody has it). Unticked by default: tick it here to use it. Its keys (Delete, End, F2 to F6, Page Up, Page Down, Home, Backspace, Left Alt) are also used by some of our mods; change them in its Game tab, Keys."
+source = "Dirt Town Trainer 1.4.1 by veilednet, https://github.com/veilednet/DirtTownTrainer, MIT licence (LICENSE.txt); Dear ImGui and fonts: LICENSES.txt"
+plugins = ["dt_trainer.dll"]
+# the DLL reads the game's build itself (public 32f1c090b71d, staging 9b728dc85f75) and stays off on any other
+plugin_checks_build = true
+# its game files (the cut machines' models and shop pictures) are in override/; dll, fonts and notes beside it
+files_root = "override"
+# for veilednet's own Dirt Town Mod Loader 2.0, should someone use this folder with it
+loader = "2.0"
+enabled = true

@@ -1595,7 +1595,9 @@ pub fn export_plan(all: &[ModEntry], ids: &[String], with_game_files: bool) -> R
     Ok((order, left))
 }
 
-pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Path, name: &str, author: &str, pr: &Progress) -> Res<ExportReport> {
+/// `off`: mods of `ids` the pack carries but leaves out of its load order (1.4.2, the trainer): an import installs them
+/// switched off, and later imports leave them as the player set them. Launchers before this read such a pack the same way.
+pub fn export_pack(game: &Path, ids: &[String], off: &[String], with_game_files: bool, out: &Path, name: &str, author: &str, pr: &Progress) -> Res<ExportReport> {
     // the pack records the build its mods were made for: the stock exe in this folder says which
     let Some(kg) = game_by_exe(game).0 else {
         return Err(format!("dirttown.exe in {} is not a stock exe this launcher knows (build {}), so the pack could not say which build its mods are for. No pack was written.", game.display(), known_builds()));
@@ -1640,7 +1642,7 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
             made_with: format!("Dirt Town launcher {}", env!("CARGO_PKG_VERSION")),
             sideloader_min: SIDELOADER_VERSION.to_string(),
             game: PackGame { name: kg.name.to_string(), app_id: kg.app_id, build: kg.build, exe_sha256: kg.exe_sha256.to_string(), pack_sha256: kg.pack_sha256.to_string() },
-            order: order.clone(),
+            order: order.iter().filter(|id| !off.contains(id)).cloned().collect(),
             mods: Vec::new(),
         };
         for m in &chosen {
@@ -2110,10 +2112,14 @@ mod order_tests {
     const RELEASE: [&str; 6] = ["a", "b", "c", "d", "t1", "t2"];
 
     fn pack(dir: &Path, file: &str, name: &str, made: u64, ids: &[&str]) -> PathBuf {
+        pack_off(dir, file, name, made, ids, &[])
+    }
+    /// `off`: carried, but out of the pack's order (export --off)
+    fn pack_off(dir: &Path, file: &str, name: &str, made: u64, ids: &[&str], off: &[&str]) -> PathBuf {
         let path = dir.join(file);
         let mut z = zip::ZipWriter::new(File::create(&path).unwrap());
         let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-        let mut m = PackManifest { format: PACK_FORMAT, name: name.into(), made_unix: made, order: ids.iter().map(|s| s.to_string()).collect(), ..Default::default() };
+        let mut m = PackManifest { format: PACK_FORMAT, name: name.into(), made_unix: made, order: ids.iter().filter(|s| !off.contains(s)).map(|s| s.to_string()).collect(), ..Default::default() };
         for id in ids {
             let body = format!("name = \"{id}\"\n");
             z.start_file(format!("mods/{id}/mod.toml"), opt).unwrap();
@@ -2261,6 +2267,49 @@ mod order_tests {
         assert_eq!(release_only(&reset), want);
         assert_eq!(reset.last().map(String::as_str), Some("my_spawns"));
         assert_eq!(reset, ["a", "u3", "b", "c", "u1", "d", "t1", "t2", "u2", "my_spawns"].map(String::from));
+
+        fs::remove_dir_all(&root).ok();
+    }
+
+    /// A mod the release carries switched off (the trainer, 1.4.2): installed but off on a fresh setup and on an
+    /// update, and once the player ticks or unticks it, an update leaves it so.
+    #[test]
+    fn default_off_mod_stays_as_the_player_set_it() {
+        let root = std::env::temp_dir().join(format!("dtl_off_test_{}", std::process::id()));
+        fs::remove_dir_all(&root).ok();
+        fs::create_dir_all(&root).unwrap();
+        std::env::set_var("DT_LAUNCHER_CONFIG", root.join("launcher_config.toml"));
+        let packs = root.join("packs");
+        fs::create_dir_all(&packs).unwrap();
+        let base = pack(&packs, "dirttown_base.dtbase", "Dirt Town mods base", 100, &["a", "b"]);
+        let tools = pack_off(&packs, "dirttown_tools.dtpack", "Dirt Town mods tools", 200, &["t1", "trainer", "t2"], &["trainer"]);
+        let set = [base.clone(), tools.clone()];
+        let pr = Progress::default();
+        let on_ids = ["a", "b", "t1", "t2", "my_spawns"].map(String::from);
+        let is_on = |g: &Path| list_mods(g).into_iter().find(|m| m.id == "trainer").map(|m| m.on);
+
+        let fresh = game(&root, "fresh", &["my_spawns"]);
+        easy_setup(&fresh, &set, &st(), &pr).unwrap();
+        assert_eq!(is_on(&fresh), Some(false), "fresh setup: installed, off");
+        assert_eq!(order(&fresh), on_ids);
+        easy_setup(&fresh, &set, &st(), &pr).unwrap();
+        assert_eq!(is_on(&fresh), Some(false), "update: still off");
+
+        // an update from a release without it
+        let upd = game(&root, "update", &["a", "b", "t1", "t2", "my_spawns"]);
+        easy_setup(&upd, &set, &st(), &pr).unwrap();
+        assert_eq!(is_on(&upd), Some(false), "update that brings it: off");
+        assert_eq!(order(&upd), on_ids);
+
+        // ticked: an update keeps it on; unticked again: an update keeps it off
+        set_enabled(&fresh, &["trainer".to_string()], true).unwrap();
+        easy_setup(&fresh, &set, &st(), &pr).unwrap();
+        assert_eq!(is_on(&fresh), Some(true), "ticked, then update: on");
+        import_pack(&fresh, &tools, None, true, &st(), &pr).unwrap();
+        assert_eq!(is_on(&fresh), Some(true), "ticked, then the tools pack by hand: on");
+        set_enabled(&fresh, &["trainer".to_string()], false).unwrap();
+        easy_setup(&fresh, &set, &st(), &pr).unwrap();
+        assert_eq!(is_on(&fresh), Some(false), "unticked, then update: off");
 
         fs::remove_dir_all(&root).ok();
     }

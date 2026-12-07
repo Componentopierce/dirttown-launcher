@@ -1,5 +1,9 @@
 # What's new
 
+## Next
+- Optional: veilednet's Dirt Town Trainer, a cheat menu (Insert opens it), comes with the mods but stays unticked. Tick it in the Library to use it; an UPDATE leaves it as you set it. It is for single player: it changes game data, so friends who join need it ticked too. Its keys (Delete, End, F2 to F6, Page Up, Page Down, Home) are also used by some of our mods; change them in its Game tab, Keys.
+- Sideloader 2.2.0 loads mods made for the Dirt Town Mod Loader 2.0 (a DLL beside mod.toml, game files in override\), so the trainer runs without a second version.dll.
+
 ## 1.4.2
 - The mods come in two packs from now on: a big base pack (models, maps, sounds) that changes rarely, and a small tools pack. UPDATE downloads only the one that changed, and SET UP MODS fetches the base pack itself the first time.
 - Coming from 1.4.1 or older: the old launcher's UPDATE brings only the small tools pack, so the new launcher's first start downloads the new base pack and sets it up by itself (if that fails, SET UP MODS stays there to try again).

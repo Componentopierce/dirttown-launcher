@@ -75,6 +75,35 @@ struct SpawnFile {
 }
 
 /// The mods that load, in order, without my_spawns.
+/// Classes the game keeps one of per map (2026-12-07, both builds): a second dirt bike or snowmobile, from a table
+/// row or a recipe row, is removed when the map starts ("remove: dirtbike_2, the site's own, away at tick 0").
+pub const MOUNTS: [&str; 2] = ["dirtbike", "snowmobile"];
+
+/// Why `class` can't be added to `site`: the map has one already (a table row, or a recipe `machine` or `spawn` row
+/// naming it), or one is added there on this page. None when it can.
+pub fn mount_clash(game: &Path, on: &[String], site: &str, class: &str, added: &[Spawn]) -> Option<String> {
+    if !MOUNTS.contains(&class) {
+        return None;
+    }
+    let what = if class == "dirtbike" { "dirt bike" } else { "snowmobile" };
+    let why = |had: &str| format!("The game keeps one {what} per map and removes any other when the map starts. {had}");
+    if added.iter().any(|s| s.site == site && s.class == class) {
+        return Some(why(&format!("You added one to this map already: remove it below first, or pick another map.")));
+    }
+    let text = site_text(game, on, site).ok()?.0;
+    let t: toml::Table = text.parse().ok()?;
+    let table_row = match t.get(class) {
+        Some(toml::Value::Array(a)) => a.iter().any(|r| r.get("x").is_some()),
+        Some(toml::Value::Table(r)) => r.contains_key("x"),
+        _ => false,
+    };
+    let recipe_row = t.get("recipe").and_then(|r| r.as_array()).is_some_and(|a| a.iter().any(|r| {
+        let tool = r.get("tool").and_then(|v| v.as_str()).unwrap_or("");
+        (tool == "machine" && r.get("name").and_then(|v| v.as_str()) == Some(class)) || (tool == "spawn" && r.get("machine").and_then(|v| v.as_str()) == Some(class))
+    }));
+    (table_row || recipe_row).then(|| why(&format!("This map has its own already: pick another map.")))
+}
+
 pub fn on_mods(game: &Path) -> Vec<String> {
     list_mods(game).into_iter().filter(|m| m.on && m.id != SPAWN_MOD).map(|m| m.id).collect()
 }
@@ -606,6 +635,15 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
         }
     }
     out.retain(|k, m| m.class != "tractor" || seen_rows.contains(k) || m.kind.is_empty());
+    // the game's own mounts are offered whether or not some map places one with a table row (2026-12-07: a plain
+    // [[snowmobile]] or [[dirtbike]] row spawns one on both builds); its config is in data.pack, the game draws it
+    let pack: BTreeSet<String> = game_file_names(game).unwrap_or_default().into_iter().map(|n| n.replace('\\', "/")).collect();
+    for c in MOUNTS {
+        let key = format!("{c}/");
+        if !out.contains_key(&key) && pack.contains(&format!("machines/{c}.toml")) {
+            out.insert(key, Machine { class: c.to_string(), kind: String::new(), file: String::new(), from: String::new(), src: None, extra: toml::Table::new(), mesh: String::new(), paint: None, name: String::new() });
+        }
+    }
     // the scenery mod's carrier (an invisible hauler that holds the props) is not a machine to place
     out.retain(|_, m| !m.kind.contains("scenery"));
     let mut v: Vec<Machine> = out.into_values().collect();

@@ -391,11 +391,21 @@ unsafe fn draw(m: &mut Menu) {
         // placed just right of QUIT. Measured on a 3440 x 1440 screenshot of the main menu, 2026-11-24: the game's bar
         // runs from y = 0.9556 h to 0.9847 h and ends at x = 0.268 h; its boxes are inset 0.0042 h with a 0.0021 h line.
         let on = m.rows.iter().filter(|r| r.on).count();
-        let label = if issues.is_empty() { format!("MODS {on}/{}", m.rows.len()) } else { format!("MODS {on}/{}  {} PROBLEM{}", m.rows.len(), issues.len(), if issues.len() == 1 { "" } else { "S" }) };
+        // staging2 (2026-12-07): the game has its own MODS button (bar: SETTINGS, MODS, QUIT), so ours is "DT MODS" and sits
+        // above the bar's left end, on no button of the game's (measured on a 1280 x 720 shot: bar x 151.., y 657..697)
+        let above = crate::build() == crate::BUILD_STAGING2;
+        let name = if above { "DT MODS" } else { "MODS" };
+        let label = if issues.is_empty() { format!("{name} {on}/{}", m.rows.len()) } else if above { format!("{name} {on}/{}  !{}", m.rows.len(), issues.len()) } else { format!("{name} {on}/{}  {} PROBLEM{}", m.rows.len(), issues.len(), if issues.len() == 1 { "" } else { "S" }) };
         let bar = BAR;
-        let (y0, y1) = (h * bar[0], h * bar[1]);
+        let (mut y0, mut y1) = (h * bar[0], h * bar[1]);
         let ts = (y1 - y0) * 0.44;
-        let x0 = h * (bar[2] + 0.0084);
+        let mut x0 = h * (bar[2] + 0.0084);
+        if above {
+            let bh = y1 - y0;
+            y1 = y0 - h * 0.012;
+            y0 = y1 - bh;
+            x0 = h * (151.0 / 720.0);
+        }
         let x1 = x0 + label.len() as f32 * ts * 0.56 + h * 0.0200;
         let (inset, line) = (h * bar[3], (h * bar[4]).max(1.0));
         ui.rect(x0 + 3.0, y0 + 4.0, x1 + 3.0, y1 + 4.0, 0x3000_0000);

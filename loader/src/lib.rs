@@ -33,7 +33,6 @@ mod hammer {
 mod menu;
 mod paver;
 mod players8; // tools/net_test/players8.rs, copied 2026-12-05: the host takes 8 players (patch group "players8")
-mod players_n;
 mod rumble;
 mod settle;
 mod shaders;
@@ -315,8 +314,6 @@ pub struct ModToml {
     pub source: String,
     #[serde(default)]
     pub needs_patches: Vec<String>,
-    /// Slot count from the active players8 card. Old packs default to eight.
-    pub player_slots: Option<toml::Value>,
     #[serde(default)]
     pub depends: Vec<String>,
     #[serde(default)]
@@ -709,42 +706,9 @@ unsafe fn init() {
             if is_full(kb.id) && groups.contains("players8") {
                 known.insert("players8");
                 let who: Vec<&str> = cards.iter().filter(|(_, c)| c.needs_patches.iter().any(|x| x == "players8")).map(|(id, _)| id.as_str()).collect();
-                let slots = match cards.iter().find(|(id, c)| id == "players8" && c.needs_patches.iter().any(|group| group == "players8")) {
-                    Some((_, card)) => match card.player_slots.as_ref() {
-                        Some(value) => match value.as_integer() {
-                            Some(n) if (8..=i64::from(players_n::MAX_PLAYERS)).contains(&n) => n as u8,
-                            _ => {
-                                issue("players8", format!("Set player_slots to an integer from 8 to {} in mods/players8/mod.toml. Using 8 for this start.", players_n::MAX_PLAYERS));
-                                8
-                            }
-                        },
-                        None => 8,
-                    },
-                    None => 8,
-                };
-                let use_eight = if slots == 8 {
-                    true
-                } else if kb.id != BUILD_FULL {
-                    issue("players8", format!("Extended multiplayer slots are available on build {BUILD_FULL}. Using 8 on build {}.", kb.id));
-                    true
-                } else {
-                    match players_n::apply(base as *mut u8, slots, true) {
-                        Ok(r) => {
-                            log(&format!("patches: players8 ({}): {}", who.join(", "), r.summary()));
-                            log(&format!("online: every player needs the same {slots}-slot setting. A differing machine count on join can mean the slot settings differ."));
-                            false
-                        }
-                        Err(e) => {
-                            issue("players8", format!("Could not enable {slots} multiplayer slots: {e}. Using 8 for this start."));
-                            true
-                        }
-                    }
-                };
-                if use_eight {
-                    match players8::apply(base as *mut u8, 8, true) {
-                        Ok(r) => log(&format!("patches: players8 ({}): {}", who.join(", "), r.summary())),
-                        Err(e) => issue("players8", format!("Could not enable 8 multiplayer slots: {e}. A hosted game takes 4 players.")),
-                    }
+                match players8::apply(base as *mut u8, 8, true) {
+                    Ok(r) => log(&format!("patches: players8 ({}): {}", who.join(", "), r.summary())),
+                    Err(e) => issue("", format!("the patch group \"players8\" was not applied: {e}; a hosted game takes 4 players")),
                 }
             }
             for g in &groups {

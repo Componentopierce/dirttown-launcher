@@ -1560,7 +1560,7 @@ no game folder picked
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("RESTORE A SAVE").size(12.0).color(MUTED));
-            ui.add(egui::Label::new(RichText::new("When a map starts fresh (a new game on it, or its map changed), the game keeps the old save in its backup folder. Pick one to put it back. Close the game first. Play it on the same Steam branch and with the same mods it was made with, or the game sets it aside again. If Steam asks about a Cloud conflict, pick the local files.").size(13.0).color(INK)).wrap());
+            ui.add(egui::Label::new(RichText::new("When the game refuses a save because its map changed, and now and then when it saves over an older one, it keeps the old save in its backup folder. (A new game on a map does not: it starts a second save slot and keeps the first.) Pick one to put it back. Close the game first. Play it on the same Steam branch and with the same mods it was made with, or the game sets it aside again. If Steam asks about a Cloud conflict, pick the local files.").size(13.0).color(INK)).wrap());
             ui.add_space(4.0);
             let list = crate::spawns::backups(&game);
             if list.is_empty() {

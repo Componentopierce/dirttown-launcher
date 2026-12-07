@@ -14,7 +14,8 @@
 //!       remove-mod ID
 //!       inspect FILE                what a pack holds
 //!       import FILE [--only a,b] [--allow-plugins]
-//!       export FILE [--mods a,b] [--name N] [--author A] [--with-game-files] [--plain]   default: every mod that is ON; an official build locks the pack unless --plain
+//!       export FILE [--mods a,b] [--off c,d] [--name N] [--author A] [--with-game-files] [--plain]   default: every mod that is ON; an official build locks the pack unless --plain
+//!                                   --off: carried too, but out of the pack's order, so an import installs them switched off
 //!       play
 //!       gui [--page home|library|maps|controls|packs|problems|settings|help|notes] [--pick ID] [--pack FILE] [--shot OUT.png]
 //!           [--view YAW,PITCH,ZOOM]  the window, for pictures; --view holds the 3D view still at that angle (degrees)
@@ -99,7 +100,7 @@ fn games_cmd() -> Res<()> {
 }
 
 fn cli(args: &[String]) -> Res<()> {
-    let flags_with_value = ["--game", "--as", "--name", "--description", "--author", "--only", "--mods", "--page", "--pick", "--pack", "--shot", "--view"];
+    let flags_with_value = ["--game", "--as", "--name", "--description", "--author", "--only", "--mods", "--off", "--page", "--pick", "--pack", "--shot", "--view"];
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let has = |name: &str| args.iter().any(|a| a == name);
     let mut pos: Vec<String> = Vec::new();
@@ -371,14 +372,20 @@ fn cli(args: &[String]) -> Res<()> {
         }
         "export" => {
             let out = PathBuf::from(pos.first().ok_or("export FILE")?);
-            let ids: Vec<String> = match opt("--mods") {
+            let mut ids: Vec<String> = match opt("--mods") {
                 Some(s) => s.split(',').map(String::from).collect(),
                 None => list_mods(&game).into_iter().filter(|m| m.on).map(|m| m.id).collect(),
             };
+            let off: Vec<String> = opt("--off").map(|s| s.split(',').filter(|x| !x.is_empty()).map(String::from).collect()).unwrap_or_default();
+            for id in &off {
+                if !ids.contains(id) {
+                    ids.push(id.clone());
+                }
+            }
             let name = opt("--name").unwrap_or_else(|| out.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
             crate::core::EXPORT_PLAIN.store(has("--plain"), std::sync::atomic::Ordering::Relaxed);
             let locks = crate::core::export_locks();
-            let rep = export_pack(&game, &ids, has("--with-game-files"), &out, &name, &opt("--author").unwrap_or_default(), &pr)?;
+            let rep = export_pack(&game, &ids, &off, has("--with-game-files"), &out, &name, &opt("--author").unwrap_or_default(), &pr)?;
             println!("{} pack written: {} ({}), {} mods, {} files, {} unpacked", if locks { "protected (format 2)" } else { "plain (format 1)" }, out.display(), mb(rep.pack_bytes), rep.mods.len(), rep.files, mb(rep.bytes));
             println!("third party work in it ({}): {}", rep.third_party.len(), if rep.third_party.is_empty() { "none".to_string() } else { rep.third_party.join(", ") });
             println!("left out, built from another game's own files: {}", if rep.left_out.is_empty() { "none".to_string() } else { rep.left_out.join(", ") });

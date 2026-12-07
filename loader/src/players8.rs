@@ -70,14 +70,23 @@ pub struct Build {
     pub cap_cmp_at: usize,
     /// the turned-away block's bytes from +AWAY_MID_AT, ending with the second `mov edx,` opcode (ba)
     pub away_mid: &'static [u8],
+    /// the owner colour site: add r,3 ; and r,3 ; lea ..,[r+r*2] ; lea ..,[rip+table] (register differs per build)
+    pub colour_use: &'static [u8; 13],
 }
-pub const BUILDS: [Build; 2] = [
+pub const BUILDS: [Build; 3] = [
     // public 27140130: lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg (RVA 0xb53d8b)
-    Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID },
+    Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID, colour_use: &COLOUR_USE },
     // staging 27184849: lea r15,[rsp+250h] ; cmp r8d,3 ; jg (RVA 0xb9487a, function 0xb91780 = public 0xb50db0);
     // turned away at 0xb97050: mov edx,4 ; lea rcx ; call ; mov rdi,[rsp+80h] ; mov dword [rbx+8],-1 ; mov edx,4
-    Build { id: 27184849, stamp: 0x6b15_7f54, image_size: 0x027f_5000, cap: &CAP_PATTERN_STAGING, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING },
+    Build { id: 27184849, stamp: 0x6b15_7f54, image_size: 0x027f_5000, cap: &CAP_PATTERN_STAGING, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING, colour_use: &COLOUR_USE },
+    // staging2 27212622 (2026-12-07): mov [rsp+88h],rax ; cmp r8d,3 ; jg (RVA 0xaddd4e, hello handler 0xadb6c0);
+    // turned away at 0xae11aa: mov edx,4 ; lea rcx ; call ; mov dword [rbx+8],-1 ; lea rax,[rsp+270h] ; mov edx,4
+    Build { id: 27212622, stamp: 0x6b17_0c28, image_size: 0x020e_8000, cap: &CAP_PATTERN_STAGING2, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING2, colour_use: &COLOUR_USE_STAGING2 },
 ];
+const CAP_PATTERN_STAGING2: [u8; 14] = [0x48, 0x89, 0x84, 0x24, 0x88, 0x00, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
+const AWAY_MID_STAGING2: [u8; 16] = [0xc7, 0x43, 0x08, 0xff, 0xff, 0xff, 0xff, 0x48, 0x8d, 0x84, 0x24, 0x70, 0x02, 0x00, 0x00, 0xba];
+/// add eax,3 ; and eax,3 ; lea rdx,[rax+rax*2] ; lea rax,[rip+table] (0xd61362 in staging2)
+const COLOUR_USE_STAGING2: [u8; 13] = [0x83, 0xc0, 0x03, 0x83, 0xe0, 0x03, 0x48, 0x8d, 0x14, 0x40, 0x48, 0x8d, 0x05];
 const CAP_PATTERN_STAGING: [u8; 14] = [0x4c, 0x8d, 0xbc, 0x24, 0x50, 0x02, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
 const AWAY_MID_STAGING: [u8; 16] = [0x48, 0x8b, 0xbc, 0x24, 0x80, 0x00, 0x00, 0x00, 0xc7, 0x43, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
 
@@ -202,7 +211,7 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
     };
     let colours = {
         let f = find_all(text, &COLOUR_FN);
-        let u = find_all(text, &COLOUR_USE);
+        let u = find_all(text, b.colour_use);
         if f.len() == 1 && u.len() == 1 {
             let (f, u) = (f[0], u[0]);
             let rel_at = |at: usize| i32::from_le_bytes(text[at..at + 4].try_into().unwrap()) as i64;
@@ -292,7 +301,7 @@ unsafe fn sections(exe: *const u8) -> Result<(Vec<([u8; 8], u32, u32)>, &'static
     let image_size = rd32(opt + 56);
     let Some(build) = BUILDS.iter().find(|b| b.stamp == stamp && b.image_size == image_size) else {
         return Err(format!(
-            "unknown build (time stamp {stamp:08x}, image size {image_size:x}); this is for builds 27140130 and 27184849"
+            "unknown build (time stamp {stamp:08x}, image size {image_size:x}); this is for builds 27140130, 27184849 and 27212622"
         ));
     };
     let mut out = Vec::new();
@@ -450,6 +459,59 @@ mod tests {
             let v = (p as f32).to_le_bytes();
             assert!((0..rd.len() / 4).any(|i| rd[i * 4..i * 4 + 4] == v), "no {p}.0 in .rdata");
         }
+    }
+
+    /// The staging2 build 27212622 (2026-12-07), from the clean copy (never the Steam folder).
+    #[test]
+    fn finds_the_patch_points_in_build_27212622() {
+        let path = r"D:\dt_staging_27212622\dirttown.exe";
+        let Ok(file) = std::fs::read(path) else {
+            eprintln!("skipped: {path} is not here");
+            return;
+        };
+        let b = &BUILDS[2];
+        let rd32 = |o: usize| u32::from_le_bytes(file[o..o + 4].try_into().unwrap());
+        let rd16 = |o: usize| u16::from_le_bytes(file[o..o + 2].try_into().unwrap());
+        let pe = rd32(0x3c) as usize;
+        assert_eq!(rd32(pe + 8), b.stamp);
+        let opt = pe + 24;
+        assert_eq!(rd32(opt + 56), b.image_size);
+        let nsec = rd16(pe + 6) as usize;
+        let opt_size = rd16(pe + 20) as usize;
+        let (mut text, mut rdata) = (None, None);
+        for i in 0..nsec {
+            let s = opt + opt_size + i * 40;
+            let name = &file[s..s + 8];
+            let (vsize, rva, rawsize, raw) = (rd32(s + 8), rd32(s + 12), rd32(s + 16), rd32(s + 20));
+            let n = vsize.min(rawsize) as usize;
+            if &name[..5] == b".text" {
+                text = Some((rva, &file[raw as usize..raw as usize + n]));
+            }
+            if &name[..6] == b".rdata" {
+                rdata = Some((rva, &file[raw as usize..raw as usize + n]));
+            }
+        }
+        let (text_rva, text) = text.unwrap();
+        assert!(find(text, text_rva, &BUILDS[0]).is_err());
+        assert!(find(text, text_rva, &BUILDS[1]).is_err());
+        let f = find(text, text_rva, b).unwrap();
+        assert_eq!(f.cap_cmp_rva, 0xaddd4e);
+        assert_eq!(f.away_rva, Some(0xae11aa));
+        let t = |rva: u32| text[(rva - text_rva) as usize];
+        assert_eq!(t(0xaddd4e + 3), 3);
+        assert_eq!(t(0xae11aa + 1), 4);
+        assert_eq!(t(0xae11aa + AWAY_MID_AT as u32 + b.away_mid.len() as u32), 4);
+        let ring = f.ring_rel_rva.expect("ring code");
+        let (fn_rva, use_rva, table) = f.colours.expect("colour code");
+        eprintln!("staging2: ring rel32 at {ring:#x}, colour fn {fn_rva:#x}, use {use_rva:#x}, table {table:#x}");
+        assert_eq!((fn_rva, use_rva, table), (0xd33860, 0xd61362, 0x1c2b020));
+        let (rd_rva, rd) = rdata.unwrap();
+        let rel_at = (ring - text_rva) as usize;
+        let rel = i32::from_le_bytes(text[rel_at..rel_at + 4].try_into().unwrap());
+        let target = (ring as i64 + 4 + rel as i64) as u32;
+        let o = (target - rd_rva) as usize;
+        assert_eq!(f32::from_le_bytes(rd[o..o + 4].try_into().unwrap()), 3.0);
+        assert!((0..rd.len() / 4).any(|i| rd[i * 4..i * 4 + 4] == 7.0f32.to_le_bytes()), "no 7.0 in .rdata");
     }
 
     /// The staging build 27184849 (2026-12-06), from the clean copy (never the Steam folder).

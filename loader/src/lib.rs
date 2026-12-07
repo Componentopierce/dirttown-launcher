@@ -39,6 +39,7 @@ mod rumble;
 mod settle;
 mod shaders;
 mod smoke;
+mod variants; // the group "variants" on staging2 27212622 (the older builds' is in their patch tables)
 mod wings;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -55,16 +56,28 @@ pub const BUILD_FULL: u32 = 27140130;
 /// The sideloader's file layer, start screen, shaders and exe patch table are ported to it; the code features and
 /// the plug-in are not yet (they read struct offsets the update moved), so they say "not ported" and stay off.
 pub const BUILD_STAGING: u32 = 27184849;
-/// The full game on either Steam branch: what the demo-or-full choices below go by.
+/// Steam's staging branch of 2026-12-07 (exe 8c925a20d58b, app 5275590): "staging2". The file layer, start screen, shaders and the
+/// exe patch groups are ported; the code features are not (the world tick moved), so they stand down with one log line.
+pub const BUILD_STAGING2: u32 = 27212622;
+/// The full game on any Steam branch: what the demo-or-full choices below go by.
 pub fn is_full(id: u32) -> bool {
-    id == BUILD_FULL || id == BUILD_STAGING
+    id == BUILD_FULL || id == BUILD_STAGING || id == BUILD_STAGING2
 }
 /// A build-specific value of a code feature (2026-12-06): the public build's, or the staging build's when that runs.
+/// The code features are not ported to staging2 (STAGING2_FEATURES is empty), so none of them reaches this call there.
 pub fn pick<T>(full: T, staging: T) -> T {
-    if build() == BUILD_STAGING {
+    if build() == BUILD_STAGING || build() == BUILD_STAGING2 {
         staging
     } else {
         full
+    }
+}
+/// A build-specific value for the three full-game builds (2026-12-07): public 27140130, staging 27184849, staging2 27212622.
+pub fn pick3<T>(full: T, staging: T, staging2: T) -> T {
+    match build() {
+        BUILD_STAGING => staging,
+        BUILD_STAGING2 => staging2,
+        _ => full,
     }
 }
 pub struct KnownBuild {
@@ -73,7 +86,7 @@ pub struct KnownBuild {
     pub pack: &'static str,
     pub what: &'static str,
 }
-pub const KNOWN_BUILDS: [KnownBuild; 3] = [
+pub const KNOWN_BUILDS: [KnownBuild; 4] = [
     KnownBuild {
         id: BUILD_DEMO,
         exe: "d8fddd701778b9c4e19ffeedc68243d49bac983c87e6900cc6d14f6997c0e898",
@@ -92,6 +105,12 @@ pub const KNOWN_BUILDS: [KnownBuild; 3] = [
         pack: "0646eafd932afa9cebf4f38b8f9bfad05d5a93ff68cb1c0d64356f3f862b1163",
         what: "Dirt Town, Steam staging build 27184849",
     },
+    KnownBuild {
+        id: BUILD_STAGING2,
+        exe: "8c925a20d58b20dcbc3f771c275141bb1bd112b61261dfa49f98cb25d0f28d42",
+        pack: "2a305a1b52d3c6da179f7385dc9b305799092a623e41bba3d51c8dc5736c21c0",
+        what: "Dirt Town, Steam staging build 27212622",
+    },
 ];
 /// The build that passed the check at this start (0 before the check, and when none did).
 static BUILD: AtomicU32 = AtomicU32::new(0);
@@ -100,7 +119,7 @@ pub fn build() -> u32 {
 }
 /// For a code feature that has not been ported to this build: its line for the log and the manager.
 pub fn not_ported(name: &str) -> Option<String> {
-    let ok = build() == BUILD_DEMO || (build() == BUILD_FULL && FULL_FEATURES.contains(&name)) || (build() == BUILD_STAGING && STAGING_FEATURES.contains(&name));
+    let ok = build() == BUILD_DEMO || (build() == BUILD_FULL && FULL_FEATURES.contains(&name)) || (build() == BUILD_STAGING && STAGING_FEATURES.contains(&name)) || (build() == BUILD_STAGING2 && STAGING2_FEATURES.contains(&name));
     (!ok).then(|| format!("{name}: off, not ported to build {} yet", build()))
 }
 /// The code features ported to the full game's build 27140130 (2026-12-04). Each checks the code bytes at every
@@ -109,6 +128,9 @@ const FULL_FEATURES: [&str; 4] = ["rumble", "settle", "blower", "wings"];
 /// The code features ported to the staging build 27184849 (2026-12-06): each one's values are written
 /// pick(public, staging) and its code checks are made against the staging exe.
 const STAGING_FEATURES: [&str; 4] = ["rumble", "settle", "blower", "wings"];
+/// None of the code features is ported to staging2 27212622 (2026-12-07): the world tick moved to 0x107c450 and the struct
+/// offsets they read shifted again. Each says "off, not ported to build 27212622 yet" in the log.
+const STAGING2_FEATURES: [&str; 0] = [];
 
 // The game's file layer. Demo (all found 2026-11-24 by reading the callers of Data_Resolve 0x140d0a5a0):
 //   0xd17330  bool  in_pack(const std::string *path, std::string *rel_out)   true and the pack-relative name when the
@@ -170,6 +192,18 @@ const STAGING_FILE_SIGS: [sig::Sig; 9] = [
     sig::Sig { name: "operator new", rva: 0x1b43c40, delta: 0, pat: "53 48 83 ec 20 b8 01 00 00 00 48 85 c9" },
     sig::Sig { name: "operator delete", rva: 0x1b43be0, delta: 0, pat: "e9 ?? ?? ?? ?? 90 90 90 90 90 90 90 90 90 90 90 4c 89 c2 e9 ?? ?? ?? ?? 90 90 90 90 90 90 90 90 e9 ?? ?? ?? ?? 90 90 90 90 90 90 90 90 90 90 90 48 83 ec 28 e8 ?? ?? ?? ??" },
     sig::Sig { name: "get_pack", rva: 0x1332c90, delta: 0, pat: "48 83 ec 28 e8 ?? ?? ?? ?? 48 89 c2 31 c0 80 7a 58 00" },
+];
+/// The same functions in staging2 27212622 (2026-12-07): every pattern matches once, unchanged, at a new place.
+const STAGING2_FILE_SIGS: [sig::Sig; 9] = [
+    sig::Sig { name: "in_pack", rva: 0x1243700, delta: 0, pat: STAGING_FILE_SIGS[0].pat },
+    sig::Sig { name: "read_file", rva: 0x12475c0, delta: 0, pat: STAGING_FILE_SIGS[1].pat },
+    sig::Sig { name: "is_file", rva: 0x12448e0, delta: 0, pat: STAGING_FILE_SIGS[2].pat },
+    sig::Sig { name: "is_dir", rva: 0x1244740, delta: 0, pat: STAGING_FILE_SIGS[3].pat },
+    sig::Sig { name: "exists", rva: 0x1244a90, delta: 0, pat: STAGING_FILE_SIGS[4].pat },
+    sig::Sig { name: "list_dir", rva: 0x1246630, delta: 0, pat: STAGING_FILE_SIGS[5].pat },
+    sig::Sig { name: "operator new", rva: 0x1b16e40, delta: 0, pat: STAGING_FILE_SIGS[6].pat },
+    sig::Sig { name: "operator delete", rva: 0x1b16de0, delta: 0, pat: STAGING_FILE_SIGS[7].pat },
+    sig::Sig { name: "get_pack", rva: 0x1237090, delta: 0, pat: STAGING_FILE_SIGS[8].pat },
 ];
 static mut FILES: FileRvas = DEMO_FILES;
 
@@ -567,7 +601,7 @@ unsafe fn init() {
     let Some(kb) = KNOWN_BUILDS.iter().find(|b| exe_hash.as_deref() == Some(b.exe)) else {
         log(&format!("build check: dirttown.exe is NOT the stock exe of a build this loader knows (SHA-256 {}). The loader does nothing; the game runs as it is.",
                      exe_hash.unwrap_or_else(|| "unreadable".into())));
-        log("  Known: Steam build 26690600 (the demo), 27140130 (the full game, 0.1.0-32f1c090b71d) and 27184849 (the full game's staging branch).");
+        log("  Known: Steam build 26690600 (the demo), 27140130 (the full game, 0.1.0-32f1c090b71d), 27184849 and 27212622 (the full game's staging branch).");
         log("  If the mod pack installer was used on this game, run its Restore first: the loader and the installer are two separate ways and cannot be mixed.");
         log("  If the game has updated, the loader needs a new version.");
         issue("", "dirttown.exe is not the stock exe of a build this loader knows (the game updated, or it was patched on disk): no mod was loaded".to_string());
@@ -587,7 +621,7 @@ unsafe fn init() {
     log(&format!("build check: passed, exe and pack are the stock files of {} ({} ms)", kb.what, t0.elapsed().as_millis()));
     let base = GetModuleHandleW(std::ptr::null());
     if is_full(kb.id) {
-        match sig::resolve(base, if kb.id == BUILD_STAGING { &STAGING_FILE_SIGS } else { &FULL_FILE_SIGS }) {
+        match sig::resolve(base, match kb.id { BUILD_STAGING => &STAGING_FILE_SIGS, BUILD_STAGING2 => &STAGING2_FILE_SIGS, _ => &FULL_FILE_SIGS }) {
             Ok(r) => {
                 FILES = FileRvas { in_pack: r[0], read: r[1], is_file: r[2], is_dir: r[3], exists: r[4], list: r[5], new: r[6], delete: r[7], get_pack: r[8] };
             }
@@ -733,6 +767,7 @@ unsafe fn init() {
     let table = match kb.id {
         BUILD_FULL => include_str!("../patches_27140130.toml"),
         BUILD_STAGING => include_str!("../patches_27184849.toml"),
+        BUILD_STAGING2 => include_str!("../patches_27212622.toml"),
         _ => include_str!("../patches.toml"),
     };
     match toml::from_str::<Patches>(table) {
@@ -752,6 +787,12 @@ unsafe fn init() {
                     Ok(r) => log(&format!("patches: players8 ({}): {}", who.join(", "), r.summary())),
                     Err(e) => issue("", format!("the patch group \"players8\" was not applied: {e}; a hosted game takes 4 players")),
                 }
+            }
+            // 2026-12-07: staging2's "variants" is code (variants.rs), applied after the table patches (it leaves an
+            // always_load patch alone); it needs the groups' places checked, so it is one write-or-nothing step
+            let variants_code = kb.id == BUILD_STAGING2 && groups.contains("variants");
+            if variants_code {
+                known.insert("variants");
             }
             for g in &groups {
                 if !known.contains(g.as_str()) {
@@ -805,6 +846,19 @@ unsafe fn init() {
                         skipped += 1;
                         log(&format!("patches: {} skipped, {e}", p.id));
                         issue("", format!("exe patch {} ({}) was not applied: {e}", p.id, p.group));
+                    }
+                }
+            }
+            if variants_code {
+                let who: Vec<&str> = cards.iter().filter(|(_, c)| c.needs_patches.iter().any(|x| x == "variants")).map(|(id, _)| id.as_str()).collect();
+                match variants::apply(base) {
+                    Ok((n, line)) => {
+                        done += n;
+                        log(&format!("patches: variants ({} mods): {n} places written; {line}", who.len()));
+                    }
+                    Err(e) => {
+                        skipped += 1;
+                        issue("", format!("the patch group \"variants\" was not applied: {e}; {} mod(s) with machine variants will not load them", who.len()));
                     }
                 }
             }

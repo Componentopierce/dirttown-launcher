@@ -1,0 +1,246 @@
+# Exe patches the sideloader applies in memory on Dirt Town's Steam STAGING build 27212622 ("staging2"), by group.
+# GENERATED 2026-12-07 by hand from the staging2 exe (always_load and keep_mesh: the 11 per-class config loaders 0x1973a80..0x19798c0;
+# controls: the 8 rows that remain). Do not edit. The "variants" group is code (variants.rs), not a table.
+# Staging2 exe: 32177152 bytes, SHA-256 8c925a20d58b20dcbc3f771c275141bb1bd112b61261dfa49f98cb25d0f28d42.
+# The class names are given by the order of the loaders (feeder, hauler, wheel_loaders, bandvagn, dirtbike, hooklift, compactor, excavator,
+# snowmobile, dozer, truck; dozer, truck and hooklift checked against their spawn calls); the bytes are what counts.
+
+[[patch]]
+id = "always_load.feeder_config_read_on_every_spawn_je"
+group = "always_load"
+name = "feeder config: read on every spawn (je)"
+offset = 26685212
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.hauler_config_read_on_every_spawn_je"
+group = "always_load"
+name = "hauler config: read on every spawn (je)"
+offset = 26687745
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "always_load.wheel_loaders_config_read_on_every_spawn_je"
+group = "always_load"
+name = "wheel_loaders config: read on every spawn (je)"
+offset = 26690226
+old = "0f8458010000"
+new = "90e958010000"
+
+[[patch]]
+id = "always_load.bandvagn_config_read_on_every_spawn_je"
+group = "always_load"
+name = "bandvagn config: read on every spawn (je)"
+offset = 26693249
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "always_load.dirtbike_config_read_on_every_spawn_je"
+group = "always_load"
+name = "dirtbike config: read on every spawn (je)"
+offset = 26695628
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.hooklift_config_read_on_every_spawn_je"
+group = "always_load"
+name = "hooklift config: read on every spawn (je)"
+offset = 26697772
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.compactor_config_read_on_every_spawn_je"
+group = "always_load"
+name = "compactor config: read on every spawn (je)"
+offset = 26700113
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "always_load.excavator_config_read_on_every_spawn_je"
+group = "always_load"
+name = "excavator config: read on every spawn (je)"
+offset = 26702119
+old = "0f8453010000"
+new = "90e953010000"
+
+[[patch]]
+id = "always_load.snowmobile_config_read_on_every_spawn_je"
+group = "always_load"
+name = "snowmobile config: read on every spawn (je)"
+offset = 26705548
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.dozer_config_read_on_every_spawn_je"
+group = "always_load"
+name = "dozer config: read on every spawn (je)"
+offset = 26707340
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.truck_config_read_on_every_spawn_je"
+group = "always_load"
+name = "truck config: read on every spawn (je)"
+offset = 26709345
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "keep_mesh.feeder_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "feeder: row with own file keeps its mesh"
+offset = 26687006
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.hauler_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "hauler: row with own file keeps its mesh"
+offset = 26689257
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.wheel_loaders_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "wheel_loaders: row with own file keeps its mesh"
+offset = 26692534
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.bandvagn_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "bandvagn: row with own file keeps its mesh"
+offset = 26694912
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.dirtbike_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "dirtbike: row with own file keeps its mesh"
+offset = 26697075
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.hooklift_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "hooklift: row with own file keeps its mesh"
+offset = 26699215
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.compactor_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "compactor: row with own file keeps its mesh"
+offset = 26701196
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.excavator_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "excavator: row with own file keeps its mesh"
+offset = 26704838
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.snowmobile_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "snowmobile: row with own file keeps its mesh"
+offset = 26706613
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.dozer_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "dozer: row with own file keeps its mesh"
+offset = 26708576
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.truck_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+name = "truck: row with own file keeps its mesh"
+offset = 26710838
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "controls.enable_machines_side_left"
+group = "controls"
+name = "enable machines.side_left"
+offset = 28592079
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_side_right"
+group = "controls"
+name = "enable machines.side_right"
+offset = 28592191
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_outlet"
+group = "controls"
+name = "enable machines.outlet"
+offset = 28592303
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_lean"
+group = "controls"
+name = "enable machines.lean"
+offset = 28592415
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_outlets"
+group = "controls"
+name = "enable machines.outlets"
+offset = 28593983
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_tailgate_lock"
+group = "controls"
+name = "enable machines.tailgate_lock"
+offset = 28594319
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_player_detonate"
+group = "controls"
+name = "enable player.detonate"
+offset = 28599807
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_player_belt_cycle"
+group = "controls"
+name = "enable player.belt_cycle"
+offset = 28601263
+old = "01"
+new = "00"

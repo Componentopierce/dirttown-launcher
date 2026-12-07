@@ -60,7 +60,7 @@ pub static FULL: KnownGame = KnownGame {
 pub static STAGING: KnownGame = KnownGame {
     name: "Dirt Town",
     app_id: 5275590,
-    build: 27184849, // Steam staging branch, build of 2026-12-06 10:30
+    build: 27184849, // Steam staging branch, build of 2026-12-06 10:30; the public branch too since 2026-12-07
     exe_sha256: "7de2c8575898322ab337147cba25dfff372b83295862123b93fe945a0c8ca140",
     pack_sha256: "0646eafd932afa9cebf4f38b8f9bfad05d5a93ff68cb1c0d64356f3f862b1163",
     exe_size: 32_428_544,

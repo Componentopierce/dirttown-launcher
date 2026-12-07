@@ -4,6 +4,7 @@
 - Invisible machines: some mods draw their machines from another mod (Easy Mode and Hotrod Tractor from Demo Machine Meshes, Driver Clips from the hauler mods). Switching one on now switches on what it needs, switching off a needed mod asks first, and the Problems page names any mod left without what it needs.
 - Settings: RESTORE A SAVE lists the saves the game set aside and puts the one you pick back (the one in its place is kept).
 - Settings: backup beepers on or off and their volume.
+- Maps page: the machines you added follow a map that an update changed (the launcher's copy of the map is written again after every update).
 - UPDATE and SET UP MODS take away the mods the new release no longer has (Mixer goes in this one). Your own mods, mods from other packs and the machines you added on the Maps page stay.
 
 ## 1.3.7

@@ -1534,8 +1534,8 @@ impl App {
                 "The mods in the pack are encrypted so they can't be re-uploaded elsewhere. They work normally: a ticked mod loads. There is nothing to unlock.",
                 "They only open with the official launcher from the releases page.",
             ]);
-            section(ui, "Steam's staging branch", &[
-                "The mods work on the normal branch and on the staging branch (build 27184849). A different build turns the mods off until a new launcher comes out; the Start page says so.",
+            section(ui, "Steam branches and game updates", &[
+                "The mods work on Steam build 27184849 (the normal branch since 2026-12-07) and the older 27140130. A different build turns the mods off until a new launcher comes out; the Start page says so.",
                 "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
             ]);
             section(ui, "Help and bugs", &[

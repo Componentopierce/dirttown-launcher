@@ -1331,7 +1331,10 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
         }
     }
     save_order_in(&mods, &rows)?;
-    if !rep.removed.is_empty() && mods == game.join("mods") {
+    // my_spawns holds its own copy of each map it adds machines to, taken when it was written: after any import
+    // (a mod may have changed a map, or gone) it is written again from what is installed now, or a stale copy would
+    // stand over the new map and the game would refuse saves made on it
+    if mods == game.join("mods") && !crate::spawns::read_spawns(game).is_empty() {
         match crate::spawns::drop_missing(game) {
             Ok(d) => rep.spawns_dropped = d,
             // the mods are in place already: say it, and the Maps page writes my_spawns again on its next change

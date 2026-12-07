@@ -6,6 +6,7 @@
 - UPDATE and DOWNLOAD THE MODS find the mods pack in the newest release that has one, so a release with only a new launcher downloads quickly.
 - After an UPDATE the launcher puts its own, newer sideloader in by itself (no more "another version.dll" and PLAY WITHOUT MODS until you install it).
 - Maps page and Help: machines you add stop friends without the same ones from joining you online, and now they say so.
+- Controls: the Cat 637K scraper's own keys (Up cuts, Down tips; pad LB + right stick).
 
 ## 1.4.0
 - Controls and Help: the in-game spawner (` or both stick clicks) that brings any machine, attachment or trailer free, and puts away the one near you.

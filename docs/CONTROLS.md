@@ -142,10 +142,11 @@ Hauler, Cat 637K scraper, TA230, Kenworth T800, Peterbilt 379s.
 | Steer | A / D | Left stick left / right |
 | Bed up (dump) / down | Down / Up | RT / LT |
 | Brake | Space | D-pad left |
+| Cat 637K: cut (bowl down, drive on) / tip to empty | Hold Up / Down | LB + right stick |
 | Tarp open / close (T800-body trucks) | F4 | Hold Y, press B |
 | Range / warning light / horn | 1-9 / L / M | Wheel |
 
-Cat 637K: hold bed up with the bowl down while driving to cut, tip to empty.
+Cat 637K: hold Up with the bowl down and drive on to cut; Down empties it out of the back. The box above the hauler's window says what it does (cutting, carrying, FULL: tip to empty, tipping) and how many m3 it holds.
 
 ## Helicopters
 

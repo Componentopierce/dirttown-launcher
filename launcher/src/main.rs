@@ -272,7 +272,8 @@ fn cli(args: &[String]) -> Res<()> {
             }
         }
         "tidy" => {
-            // the start's tidy-up (core::tidy_dropped), for tests
+            // the start's tidy-up (core::refresh_sideloader, tidy_dropped, spawns::refresh_versions), for tests
+            println!("{}", refresh_sideloader(&game).unwrap_or_else(|| "The sideloader is as it should be.".into()));
             println!("{}", tidy_dropped(&game, &game_state(&game)).unwrap_or_else(|| "Nothing to tidy.".into()));
             println!("{}", spawns::refresh_versions(&game).unwrap_or_else(|| "my_spawns is up to date.".into()));
         }

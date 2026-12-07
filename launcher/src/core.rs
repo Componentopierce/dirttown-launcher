@@ -552,6 +552,36 @@ pub fn install_sideloader(game: &Path) -> Res<String> {
     Ok(format!("sideloader {SIDELOADER_VERSION} installed: version.dll, {} bytes{note}", SIDELOADER.len()))
 }
 
+/// The version an official sideloader DLL names in its first log line ("Dirt Town mod loader 2.0.0 (version.dll
+/// proxy)"); None for a DLL without that line (not ours).
+fn sideloader_version_of(b: &[u8]) -> Option<(u32, u32, u32)> {
+    let at = b.windows(MARK.len()).position(|w| w == MARK)? + MARK.len();
+    let rest = &b[at..b.len().min(at + 24)];
+    let text: String = rest.iter().map(|&c| c as char).skip_while(|c| *c == ' ').take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    crate::updater::parse_version(&text)
+}
+
+/// At the launcher's start (1.4.0). An UPDATE runs in the old launcher, whose setup puts ITS sideloader in, so the
+/// new launcher found "another version.dll" and left the player on PLAY WITHOUT MODS. Now an official sideloader
+/// older than the one this launcher carries is replaced with it (install_sideloader: the game closed, a build the
+/// carried one knows). A version.dll that is not ours, or ours at the same or a newer version, is left as it is.
+/// Returns what it did, when it did anything.
+pub fn refresh_sideloader(game: &Path) -> Option<String> {
+    let have = fs::read(game.join(DLL)).ok()?;
+    if have == SIDELOADER || game_running(game) {
+        return None;
+    }
+    let installed = sideloader_version_of(&have)?;
+    let ours = sideloader_version_of(SIDELOADER).or_else(|| crate::updater::parse_version(SIDELOADER_VERSION))?;
+    if installed >= ours {
+        return None;
+    }
+    match install_sideloader(game) {
+        Ok(_) => Some(format!("The sideloader was updated to {}.{}.{} (from {}.{}.{}).", ours.0, ours.1, ours.2, installed.0, installed.1, installed.2)),
+        Err(x) => Some(format!("The sideloader could not be updated: {x}")),
+    }
+}
+
 pub fn remove_sideloader(game: &Path) -> Res<String> {
     need_closed(game)?;
     let dll = game.join(DLL);

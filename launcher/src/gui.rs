@@ -771,11 +771,11 @@ impl App {
         let Some(game) = self.game.clone() else { return };
         let (tx, rx) = channel();
         std::thread::spawn(move || {
+            // an older sideloader an UPDATE's old launcher put in is replaced before the state is read
+            let side = refresh_sideloader(&game);
             let state = game_state(&game);
-            let tidied = match (tidy_dropped(&game, &state), crate::spawns::refresh_versions(&game)) {
-                (Some(a), Some(b)) => Some(format!("{a} {b}")),
-                (a, b) => a.or(b),
-            };
+            let said: Vec<String> = [side, tidy_dropped(&game, &state), crate::spawns::refresh_versions(&game)].into_iter().flatten().collect();
+            let tidied = (!said.is_empty()).then(|| said.join(" "));
             let mods = list_mods(&game);
             let deps = crate::deps::needs(&game, &mods);
             let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied });

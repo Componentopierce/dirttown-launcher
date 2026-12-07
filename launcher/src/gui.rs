@@ -1593,6 +1593,7 @@ impl App {
             section(ui, "Playing with friends", &[
                 "Everyone needs exactly the same mods: the same launcher and pack version, ALL ON, nothing extra added, and the same Steam branch.",
                 "The game turns away a friend whose mod files differ in any way, even a changed Tools setting.",
+                "Machines added on the Maps page count too: everyone needs the same ones on the same maps, or none.",
                 "Join from the game's start screen (Join a game) rather than a Steam invite link: a slow start can time out.",
                 "Someone turned away? Both of you open Problems, press COPY REPORT and compare the mods lines.",
             ]);
@@ -1821,6 +1822,8 @@ no game folder picked
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
             ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
             ui.label(type_("Pick a machine and a map, then ADD TO MAP. It goes into the launcher's own mod (mods\\my_spawns), loaded last; no other mod's files are touched.", 12.5).color(MUTED));
+            // 1.4.1: the game compares every mod file when a friend joins, my_spawns included
+            ui.add(egui::Label::new(RichText::new("Playing online? Machines you add here change your mod files, and the game turns away a friend whose mods differ. Friends who join you need the same machines on the same maps, or remove yours before you host or join.").size(13.0).color(AMBER)).wrap());
             ui.add_space(4.0);
             let h = ui.available_height();
             ui.horizontal_top(|ui| {

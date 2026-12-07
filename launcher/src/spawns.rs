@@ -79,6 +79,24 @@ pub fn on_mods(game: &Path) -> Vec<String> {
     list_mods(game).into_iter().filter(|m| m.on && m.id != SPAWN_MOD).map(|m| m.id).collect()
 }
 
+/// After an update took mods away (1.3.8): the added machines whose machine or map no installed mod (on or off) and
+/// not the game has any more come off their maps, and my_spawns is written again from what is there now (a config
+/// it copied may have come from a removed mod). Returns the names taken off.
+pub fn drop_missing(game: &Path) -> Res<Vec<String>> {
+    let list = read_spawns(game);
+    if list.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all: Vec<String> = list_mods(game).into_iter().filter(|m| m.id != SPAWN_MOD).map(|m| m.id).collect();
+    let have = machines(game, &all);
+    let (keep, gone): (Vec<Spawn>, Vec<Spawn>) = list.into_iter().partition(|s| {
+        let machine = have.iter().any(|m| m.class == s.class && m.kind == s.kind);
+        machine && site_text(game, &all, &s.site).is_ok()
+    });
+    save_spawns(game, &keep, &machines(game, &on_mods(game)))?;
+    Ok(gone.into_iter().map(|s| if s.name.is_empty() { format!("{}/{}", s.class, s.kind) } else { s.name }).collect())
+}
+
 /// The copy of `rel` the game would read: the last loaded mod that has it, else data.pack. Returns the bytes and the
 /// mod's id (empty for the game).
 pub fn find_file(game: &Path, on: &[String], rel: &str) -> Option<(Vec<u8>, String)> {

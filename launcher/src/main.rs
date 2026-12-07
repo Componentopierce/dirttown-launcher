@@ -348,6 +348,10 @@ fn cli(args: &[String]) -> Res<()> {
             println!("imported {} files, {}: every file matched the pack's SHA-256 list", rep.files, mb(rep.bytes));
             println!("added: {}", if rep.added.is_empty() { "none".to_string() } else { rep.added.join(", ") });
             println!("replaced: {}", if rep.replaced.is_empty() { "none".to_string() } else { rep.replaced.join(", ") });
+            println!("removed: {}", if rep.removed.is_empty() { "none".to_string() } else { rep.removed.join(", ") });
+            if !rep.spawns_dropped.is_empty() {
+                println!("taken off the maps: {}", rep.spawns_dropped.join(", "));
+            }
             if let Some(n) = &rep.note {
                 println!("note: {n}");
             }

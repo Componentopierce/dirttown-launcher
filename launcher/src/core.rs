@@ -1143,6 +1143,50 @@ pub struct ImportReport {
     pub bytes: u64,
     /// Set when the pack was made on another build of the same game (2026-12-06), for the message and support reports.
     pub note: Option<String>,
+    /// Mods an earlier protected pack put in that this one no longer carries, taken away (1.3.8).
+    pub removed: Vec<String>,
+    /// Machines the Maps page had added from a removed mod, taken off their maps.
+    pub spawns_dropped: Vec<String>,
+}
+
+/// The pack name every official release so far carries ("Dirt Town mods (full game), 2026-12-06"): a file list
+/// written before 1.3.8 with this name came from a release.
+pub const RELEASE_NAME: &str = "Dirt Town mods";
+
+/// The mods a release pack (SET UP MODS, UPDATE) takes away: those an earlier release put in (their file list in
+/// mods\.installed says `release = true`, or, written before 1.3.8, names a release pack) that this one no longer
+/// carries. The player's own mods and mods from packs opened on the Packs page are never in it.
+fn dropped_by(mods: &Path, m: &PackManifest) -> Vec<String> {
+    let mut out = Vec::new();
+    if !is_release(m) {
+        return out;
+    }
+    for e in fs::read_dir(mods.join(".installed")).into_iter().flatten().flatten() {
+        let p = e.path();
+        let Some(id) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
+        if p.extension().map_or(true, |x| x != "toml") || !valid_id(&id) || m.mods.iter().any(|md| md.id == id) {
+            continue;
+        }
+        let text = fs::read_to_string(&p).unwrap_or_default();
+        let release = text.lines().any(|l| l.trim() == "release = true")
+            || text.lines().find_map(|l| l.trim().strip_prefix("pack = \"")).map_or(false, |n| n.starts_with(RELEASE_NAME));
+        if release && mods.join(&id).is_dir() {
+            out.push(id);
+        }
+    }
+    out.sort();
+    // a release drops a mod or two; one that would take away more than a quarter of what it carries is not the
+    // next release of these mods, so nothing goes
+    if out.len() * 4 > m.mods.len() {
+        return Vec::new();
+    }
+    out
+}
+
+/// The pack is a release of the official mods: protected and named as one. SET UP MODS takes any pack beside the
+/// launcher, and a player's own pack there must never be taken for a release (its mods marked, others removed).
+fn is_release(m: &PackManifest) -> bool {
+    !m.salt.is_empty() && m.name.starts_with(RELEASE_NAME)
 }
 
 /// "made for build 27140130, this is 27184849, same family" when a fitting pack was made on another build.
@@ -1159,7 +1203,14 @@ pub fn import_pack(game: &Path, path: &Path, only: Option<&[String]>, allow_plug
 /// The same into any mods folder: a server profile's `profiles\<server>\mods` (2026-11-29), so a server's pack never
 /// touches the player's own mods.
 pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
+    import_inner(game, mods, path, only, allow_plugins, st, pr, false)
+}
+/// `release`: the pack is the official mods (SET UP MODS, UPDATE): it also takes away the mods the last release put
+/// in that it no longer has (1.3.8, the user removing `mixer`).
+#[allow(clippy::too_many_arguments)]
+fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress, release: bool) -> Res<ImportReport> {
     let m = read_pack(path)?;
+    let release = release && is_release(&m);
     pack_fits(&m, st)?;
     need_closed(game)?;
     let chosen: Vec<&PackMod> = m.mods.iter().filter(|md| only.map_or(true, |o| o.contains(&md.id))).collect();
@@ -1247,6 +1298,10 @@ pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[St
         }
         fs::rename(incoming.join(&md.id), &dst).map_err(e("moving a mod into place"))?;
         let mut t = format!("# The files of {} as the pack \"{}\" listed them. Written by the launcher at import; the sideloader checks names and sizes at start.\npack = {}\n", md.id, m.name, toml::Value::String(m.name.clone()));
+        if release {
+            // a later release that no longer carries this mod takes it away (dropped_by)
+            t.push_str("release = true\n");
+        }
         for f in &md.files {
             t.push_str(&format!("\n[[file]]\npath = {}\nsize = {}\nsha256 = \"{}\"\n", toml::Value::String(f.path.clone()), f.size, f.sha256));
         }
@@ -1260,7 +1315,24 @@ pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[St
             None => rows.push((id.clone(), true)),
         }
     }
+    // 1.3.8: a whole release pack takes away the mods the last one had and this one dropped
+    if release && only.is_none() {
+        for id in dropped_by(&mods, &m) {
+            pr.say(&format!("removing {id} (the new pack no longer has it)"));
+            fs::remove_dir_all(mods.join(&id)).map_err(e("removing a mod the new pack dropped"))?;
+            fs::remove_file(mods.join(".installed").join(format!("{id}.toml"))).ok();
+            rows.retain(|r| r.0 != id);
+            rep.removed.push(id);
+        }
+    }
     save_order_in(&mods, &rows)?;
+    if !rep.removed.is_empty() && mods == game.join("mods") {
+        match crate::spawns::drop_missing(game) {
+            Ok(d) => rep.spawns_dropped = d,
+            // the mods are in place already: say it, and the Maps page writes my_spawns again on its next change
+            Err(x) => rep.note = Some([rep.note.take().unwrap_or_default(), format!("the machines you added to maps could not be written again ({x})")].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join("; ")),
+        }
+    }
     Ok(rep)
 }
 
@@ -1674,8 +1746,14 @@ pub fn easy_setup(game: &Path, pack: Option<&Path>, st: &GameState, pr: &Progres
         said.push("the sideloader is in".to_string());
     }
     if let Some(p) = pack {
-        let r = import_pack(game, p, None, true, st, pr)?;
+        let r = import_inner(game, &game.join("mods"), p, None, true, st, pr, true)?;
         said.push(format!("{} mods installed", r.added.len() + r.replaced.len()));
+        if !r.removed.is_empty() {
+            said.push(format!("removed {} (the new mods no longer have {})", r.removed.join(", "), if r.removed.len() == 1 { "it" } else { "them" }));
+        }
+        if !r.spawns_dropped.is_empty() {
+            said.push(format!("taken off your maps: {}", r.spawns_dropped.join(", ")));
+        }
     }
     if said.is_empty() {
         return Ok("Nothing to do: everything is set up.".into());

@@ -137,6 +137,9 @@ pub fn sites(game: &Path, on: &[String]) -> Vec<Site> {
             }
         }
     }
+    for (key, _) in custom_maps(game) {
+        out.insert(key.clone(), Site { id: key, name: String::new(), from: "custom".into() });
+    }
     for s in out.values_mut() {
         let text = site_text(game, on, &s.id).map(|x| x.0).unwrap_or_default();
         let name = text.lines().take(40).find_map(|l| l.trim().strip_prefix("name = \"").and_then(|r| r.strip_suffix('"')).map(|x| x.to_string()));
@@ -147,8 +150,101 @@ pub fn sites(game: &Path, on: &[String]) -> Vec<Site> {
     v
 }
 
+// ------------------------------------------------------------------ custom maps (2026-12-06, 1.3.4)
+// Players' own maps live outside the game folder, in the game's data home (docs/WORKSHOP.md, seen in the full game):
+//   <home>\sites\<id>\<id>.toml                 made in the game's editor ("YOUR SITES")
+//   <home>\workshop\<file id>\<site>.toml       a Workshop subscription ("WORKSHOP SITES")
+// <home> is %APPDATA%\Dirt Town\<account>\ (a copy with steam_appid.txt: <game>\out\home\<account>\). The sideloader's
+// overlay serves only the game's data tree, so a mod cannot change those files. my_spawns instead carries a copy of
+// the custom map in the data tree, under a new id `<id>_machines` and the name "<name> + my machines", with the added
+// rows: it shows in the game's site list beside the others, with its own saves; the player's map is not written.
+
+pub const CUSTOM: &str = "custom:";
+
+/// The game's data homes (one per Steam account) for this game folder.
+pub fn homes(game: &Path) -> Vec<PathBuf> {
+    let roots: Vec<PathBuf> = if game.join("steam_appid.txt").is_file() {
+        vec![game.join("out").join("home")]
+    } else {
+        let title = crate::core::guess_game(game).map(|g| g.0.name).unwrap_or("Dirt Town");
+        std::env::var_os("APPDATA").map(|a| vec![PathBuf::from(a).join(title)]).unwrap_or_default()
+    };
+    let mut out = Vec::new();
+    for r in roots {
+        let Ok(rd) = fs::read_dir(&r) else { continue };
+        let mut v: Vec<PathBuf> = rd.flatten().map(|d| d.path()).filter(|p| p.is_dir() && p.join("sites").is_dir() || p.join("workshop").is_dir()).collect();
+        v.sort();
+        out.extend(v);
+    }
+    out
+}
+
+/// The custom maps: (key "custom:sites/<id>" or "custom:workshop/<file id>/<stem>", its file).
+pub fn custom_maps(game: &Path) -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    for h in homes(game) {
+        if let Ok(rd) = fs::read_dir(h.join("sites")) {
+            for d in rd.flatten() {
+                let id = d.file_name().to_string_lossy().to_string();
+                let f = d.path().join(format!("{id}.toml"));
+                if f.is_file() && !out.iter().any(|(k, _): &(String, PathBuf)| k == &format!("{CUSTOM}sites/{id}")) {
+                    out.push((format!("{CUSTOM}sites/{id}"), f));
+                }
+            }
+        }
+        if let Ok(rd) = fs::read_dir(h.join("workshop")) {
+            for d in rd.flatten() {
+                let fid = d.file_name().to_string_lossy().to_string();
+                for f in fs::read_dir(d.path()).into_iter().flatten().flatten().map(|x| x.path()) {
+                    let name = f.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+                    if name.ends_with(".toml") && name != "workshop.toml" && !name.contains(".edits.") {
+                        let stem = name.trim_end_matches(".toml").to_string();
+                        out.push((format!("{CUSTOM}workshop/{fid}/{stem}"), f));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The site id my_spawns gives its copy of a custom map: `<id>_machines` (letters, digits and _ only).
+pub fn custom_out_id(key: &str) -> String {
+    let stem = key.rsplit('/').next().unwrap_or(key);
+    let clean: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c.to_ascii_lowercase() } else { '_' }).collect();
+    format!("{clean}_machines")
+}
+
+/// The site's top `name = "..."` set to `name` (added at the top when it has none).
+fn with_name(text: &str, name: &str) -> String {
+    let line = format!("name = {}", toml::Value::String(name.to_string()));
+    let mut done = false;
+    let mut out = Vec::new();
+    for l in text.lines() {
+        if !done && l.trim_start().starts_with('[') {
+            done = true; // past the top-level keys: add it before the first table
+            out.push(line.clone());
+        }
+        if !done && l.trim_start().starts_with("name") && l.contains('=') && l.split('=').next().map_or(false, |k| k.trim() == "name") {
+            out.push(line.clone());
+            done = true;
+            continue;
+        }
+        out.push(l.to_string());
+    }
+    if !done {
+        out.insert(0, line);
+    }
+    out.join("\n") + "\n"
+}
+
 /// The text of a site's file as the game would read it without my_spawns, and where it comes from.
 pub fn site_text(game: &Path, on: &[String], site: &str) -> Res<(String, String)> {
+    if site.starts_with(CUSTOM) {
+        let f = custom_maps(game).into_iter().find(|(k, _)| k == site).map(|x| x.1).ok_or_else(|| format!("{site}: this custom map is not there any more"))?;
+        let t = fs::read_to_string(&f).map_err(|x| format!("{}: {x}", f.display()))?;
+        return Ok((t, String::new()));
+    }
     let rel = format!("sites/{site}/{site}.toml");
     let (b, from) = find_file(game, on, &rel).ok_or_else(|| format!("{site}: no mod and not the game has this site"))?;
     Ok((String::from_utf8_lossy(&b).to_string(), from))
@@ -496,8 +592,16 @@ pub fn save_spawns(game: &Path, spawns: &[Spawn], machines: &[Machine]) -> Res<S
     for s in spawns {
         by_site.entry(s.site.clone()).or_default().push(s);
     }
-    for (site, list) in &by_site {
-        let (mut text, from) = site_text(game, &on, site)?;
+    for (key, list) in &by_site {
+        let custom = key.starts_with(CUSTOM);
+        let out_id = if custom { custom_out_id(key) } else { key.clone() };
+        let site = &out_id;
+        let (mut text, from) = site_text(game, &on, key)?;
+        if custom {
+            let name = text.lines().take(40).find_map(|l| l.trim().strip_prefix("name = \"").and_then(|r| r.strip_suffix('"')).map(|x| x.to_string()))
+                .unwrap_or_else(|| pretty(key.rsplit('/').next().unwrap_or(key)));
+            text = with_name(&text, &format!("{name} + my machines"));
+        }
         if !from.is_empty() {
             depends.insert(from.clone());
         }
@@ -570,6 +674,20 @@ yaw_deg = {}
             }
         }
         let sdir = tmp.join("sites").join(site);
+        if custom {
+            // the custom map's own files beside it (imprints, baked water) come along under their names; the editor's
+            // logs and the Workshop's id file stay behind
+            if let Some(dir) = custom_maps(game).into_iter().find(|(k, _)| k == key).and_then(|(_, f)| f.parent().map(Path::to_path_buf)) {
+                fs::create_dir_all(&sdir).map_err(|x| format!("writing my_spawns: {x}"))?;
+                for f in fs::read_dir(&dir).into_iter().flatten().flatten().map(|d| d.path()).filter(|p| p.is_file()) {
+                    let n = f.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+                    let skip = n.ends_with(".toml") && (n == "workshop.toml" || n.contains(".edits.") || n.ends_with(".workshop.toml") || f.file_stem().map_or(false, |st| st.to_string_lossy() == key.rsplit('/').next().unwrap_or("")));
+                    if !skip {
+                        fs::copy(&f, sdir.join(&n)).map_err(|x| format!("copying {}: {x}", f.display()))?;
+                    }
+                }
+            }
+        }
         fs::create_dir_all(&sdir).map_err(|x| format!("writing my_spawns: {x}"))?;
         fs::write(sdir.join(format!("{site}.toml")), text).map_err(|x| format!("writing my_spawns: {x}"))?;
         if !configs.is_empty() {

@@ -1457,6 +1457,10 @@ impl App {
                                 ui.add(egui::DragValue::new(&mut self.map_spot.2).speed(1.0).range(-360.0..=360.0).suffix(" deg"));
                             });
                             ui.label(type_("Metres on the map; it starts beside where you start. Move it if it lands in a tree.", 11.5).color(MUTED));
+                            if site_id.starts_with(crate::spawns::CUSTOM) {
+                                let cur = sites.iter().find(|s| s.id == site_id).map(|s| s.name.clone()).unwrap_or_default();
+                                ui.add(egui::Label::new(RichText::new(format!("Your own map: it shows in the game as \"{cur} + my machines\", a copy with its own saves. Your map stays as it is.")).size(13.0).color(AMBER)).wrap());
+                            }
                             ui.add_space(6.0);
                             if big_button(ui, "ADD TO MAP", INK, CARD, !site_id.is_empty()) {
                                 add = Some(crate::spawns::Spawn { site: site_id.clone(), class: m.class.clone(), kind: m.kind.clone(), file: m.file.clone(),

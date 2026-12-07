@@ -54,6 +54,7 @@ enum Page {
     Servers,
     Settings,
     Help,
+    Notes,
 }
 
 struct Loaded {
@@ -169,6 +170,7 @@ pub fn run(o: Opts) -> Res<()> {
         Some("problems") => Page::Problems,
         Some("settings") => Page::Settings,
         Some("help") => Page::Help,
+        Some("notes") => Page::Notes,
         Some("servers") => Page::Servers,
         Some("home") => Page::Home,
         _ if o.pack.is_some() => Page::Packs,
@@ -429,6 +431,24 @@ pub fn report_for(game: &std::path::Path) -> String {
 fn beeper_home(game: &std::path::Path) -> Option<std::path::PathBuf> {
     crate::spawns::homes_all(game).into_iter()
         .max_by_key(|h| std::fs::metadata(h.join("settings.machine.toml")).and_then(|m| m.modified()).ok())
+}
+
+/// Every version's notes in the bundled CHANGES.md, newest first, up to this launcher's own version (a section for a
+/// version not out yet is left out): (version, its "- " lines).
+fn all_changes() -> Vec<(String, Vec<String>)> {
+    let me = crate::updater::own_version();
+    let mut out: Vec<((u32, u32, u32), String, Vec<String>)> = Vec::new();
+    for part in include_str!("../CHANGES.md").replace('\r', "").split("\n## ").skip(1) {
+        let mut lines = part.lines();
+        let v = lines.next().unwrap_or("").trim().to_string();
+        let Some(n) = crate::updater::parse_version(&v) else { continue };
+        if n > me {
+            continue;
+        }
+        out.push((n, v, lines.filter_map(|l| l.trim_end().strip_prefix("- ").map(String::from)).collect()));
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.into_iter().map(|(_, v, l)| (v, l)).collect()
 }
 
 /// This version's lines of the bundled CHANGES.md.
@@ -847,6 +867,7 @@ impl App {
                 (Page::Servers, format!("Servers   {}", self.srv_list.len())),
                 (Page::Settings, "Settings".to_string()),
                 (Page::Help, "Help".to_string()),
+                (Page::Notes, "Release notes".to_string()),
             ];
             for (p, label) in items {
                 let on = self.page == p;
@@ -1472,6 +1493,9 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(format!("•  {}", &l[2..])).size(14.0).color(INK)).wrap());
                 }
                 ui.add_space(6.0);
+                if ui.button("ALL RELEASE NOTES").clicked() {
+                    self.page = Page::Notes;
+                }
                 if ui.button("GOT IT").clicked() {
                     self.whats_new = false;
                     self.cfg.seen_version = me.to_string();
@@ -1508,6 +1532,27 @@ impl App {
     }
 
     /// The Help page (1.3.6): what players asked most, short, in the launcher's look.
+    /// Every version's notes, newest first, from the CHANGES.md built into this launcher.
+    fn notes_page(&mut self, ui: &mut egui::Ui) {
+        banner_title(ui, "RELEASE NOTES");
+        ui.add_space(6.0);
+        let me = env!("CARGO_PKG_VERSION");
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for (v, lines) in all_changes() {
+                card(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let title = if v == me { format!("{v}   (this launcher)") } else { v.clone() };
+                    step_head(ui, "", &title, false);
+                    for l in &lines {
+                        ui.add(egui::Label::new(RichText::new(format!("\u{2022}  {l}")).size(14.5).color(INK)).wrap());
+                        ui.add_space(3.0);
+                    }
+                });
+                ui.add_space(12.0);
+            }
+        });
+    }
+
     fn help_page(&mut self, ui: &mut egui::Ui) {
         banner_title(ui, "HELP");
         ui.add_space(6.0);
@@ -2584,6 +2629,7 @@ impl eframe::App for App {
             Page::Servers => self.servers_page(ui),
             Page::Settings => self.settings(ui),
             Page::Help => self.help_page(ui),
+            Page::Notes => self.notes_page(ui),
         } });
         self.dialogs(ctx);
         if self.job.is_some() || self.loading.is_some() {

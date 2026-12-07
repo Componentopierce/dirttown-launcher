@@ -16,7 +16,7 @@
 //!       import FILE [--only a,b] [--allow-plugins]
 //!       export FILE [--mods a,b] [--name N] [--author A] [--with-game-files] [--plain]   default: every mod that is ON; an official build locks the pack unless --plain
 //!       play
-//!       gui [--page home|library|maps|controls|packs|problems|settings] [--pick ID] [--pack FILE] [--shot OUT.png]
+//!       gui [--page home|library|maps|controls|packs|problems|settings|help|notes] [--pick ID] [--pack FILE] [--shot OUT.png]
 //!           [--view YAW,PITCH,ZOOM]  the window, for pictures; --view holds the 3D view still at that angle (degrees)
 //!       controls-md                 the Controls page as Markdown (docs/CONTROLS.md)
 //!       maps                        the machines and maps the Maps page offers, and what mods\my_spawns adds

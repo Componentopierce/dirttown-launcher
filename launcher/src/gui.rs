@@ -139,6 +139,8 @@ struct App {
     restart: Arc<std::sync::atomic::AtomicBool>,
     /// show this version's notes once on the Start page (an update happened since the last start)
     whats_new: bool,
+    /// frames counted for the DT_LAUNCHER_CLICKS test switch
+    click_frame: u32,
 }
 
 struct MapsData {
@@ -204,6 +206,7 @@ pub fn run(o: Opts) -> Res<()> {
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         whats_new: false,
+        click_frame: 0,
     };
     // what's new: shown once after an update; a first install only remembers the version
     let me = env!("CARGO_PKG_VERSION");
@@ -1302,6 +1305,7 @@ impl App {
                             }
                             let picked = self.picked.as_deref() == Some(m.id.as_str()) || (self.picked.is_none() && i == 0);
                             let trouble = probs.iter().any(|p| p.0 == m.id);
+                            let mut pick_this = false;
                             let fr = egui::Frame::none().fill(if picked { TICKET } else { Color32::TRANSPARENT }).inner_margin(egui::Margin::symmetric(6.0, 3.0));
                             let resp = fr.show(ui, |ui| {
                                 ui.set_width(ui.available_width());
@@ -1310,7 +1314,15 @@ impl App {
                                     if ui.checkbox(&mut on, "").changed() {
                                         act = Some((i, 0));
                                     }
-                                    ui.label(bold(m.card.name.to_uppercase(), 15.0).color(if m.on { INK } else { MUTED }));
+                                    // the name picks the row; the tick box and UP / DOWN take their own clicks (2026-12-07: a click
+                                    // area over the whole row, added after them, took every click, so one mod could not be ticked)
+                                    let nr = ui.add(egui::Label::new(bold(m.card.name.to_uppercase(), 15.0).color(if m.on { INK } else { MUTED })).sense(egui::Sense::click()));
+                                    if nr.clicked() {
+                                        pick_this = true;
+                                    }
+                                    if nr.hovered() && !picked {
+                                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                    }
                                     if trouble {
                                         chip(ui, "PROBLEM", RED);
                                     }
@@ -1341,15 +1353,12 @@ impl App {
                                         }
                                     });
                                 });
-                            }).response.interact(egui::Sense::click());
+                            }).response;
                             // the register's ruled line under each row
                             let y = resp.rect.bottom();
                             ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
-                            if resp.clicked() {
+                            if pick_this {
                                 self.picked = Some(m.id.clone());
-                            }
-                            if resp.hovered() && !picked {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
                         }
                     });
@@ -2322,6 +2331,29 @@ no game folder picked
 }
 
 impl eframe::App for App {
+    /// Test switch (2026-12-07, for the "can't tick one mod" and "add adds everything" reports): DT_LAUNCHER_CLICKS =
+    /// "frame:x,y;frame:x,y" presses the left button at (x, y) (window points) on that frame and lets go on the next,
+    /// counted from the first frame with the data in. A picture run then waits DT_LAUNCHER_SHOT_FRAME frames.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let Ok(spec) = std::env::var("DT_LAUNCHER_CLICKS") else { return };
+        if self.data.is_none() {
+            return;
+        }
+        self.click_frame += 1;
+        for c in spec.split(';') {
+            let Some((f, xy)) = c.split_once(':') else { continue };
+            let (Ok(f), Some((x, y))) = (f.trim().parse::<u32>(), xy.split_once(',')) else { continue };
+            let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>()) else { continue };
+            let pos = egui::pos2(x, y);
+            if self.click_frame == f {
+                raw.events.push(egui::Event::PointerMoved(pos));
+                raw.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+            } else if self.click_frame == f + 1 {
+                raw.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
+            }
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // results from the worker threads
         if let Some(rx) = &self.loading {
@@ -2409,7 +2441,8 @@ impl eframe::App for App {
             if (self.data.is_some() || self.game.is_none()) && !waiting {
                 self.frames += 1;
             }
-            if self.frames == 12 && !self.shot_asked {
+            let at: u32 = std::env::var("DT_LAUNCHER_SHOT_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
+            if self.frames == at && !self.shot_asked {
                 self.shot_asked = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
             }

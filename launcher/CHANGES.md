@@ -3,7 +3,6 @@
 ## 1.3.7
 - Your saves are backed up before SET UP MODS and before the launcher first starts the game (in saves_backups next to them).
 - Problems page: if the game refused a save because its map had changed, it says where the save is and how to get it back.
-- Maps page and Help: machines added on the Maps page stay on the map; the Forward Station can only put away the map's own machines.
 
 ## 1.3.6
 - Library: ticking a single mod works again (the click went to the row).

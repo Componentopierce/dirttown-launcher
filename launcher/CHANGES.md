@@ -1,6 +1,6 @@
 # What's new
 
-## 1.3.9
+## 1.4.0
 - Controls and Help: the in-game spawner (` or both stick clicks) that brings any machine, attachment or trailer free, and puts away the one near you.
 
 ## 1.3.8

@@ -1,6 +1,8 @@
 # What's new
 
 ## 1.3.7
+- Forward Station: DESPAWN and RESPAWN reach machines that mods or the Maps page add, and a machine you put away comes back as its own model with SPAWN, also after a reload (the last one put away first).
+- Reverse beepers on dozers, loaders and haulers; F5 (pad: Y + Back) mutes them.
 - Your saves are backed up before SET UP MODS and before the launcher first starts the game (in saves_backups next to them).
 - Problems page: if the game refused a save because its map had changed, it says where the save is and how to get it back.
 

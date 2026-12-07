@@ -1,5 +1,8 @@
 # What's new
 
+## 1.4.1
+- Fixes a crash when hosting and opening the ESC menu with the spawner on (Steam build 27184849).
+
 ## 1.4.0
 - Controls and Help: the in-game spawner (` or both stick clicks) that brings any machine, attachment or trailer free, and puts away the one near you.
 

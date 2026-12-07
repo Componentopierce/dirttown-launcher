@@ -803,6 +803,10 @@ impl App {
             Err(s) => (s, true),
         };
     }
+    /// The packs beside the launcher that read (read once at start).
+    fn bundled_ok(&self) -> Vec<(PathBuf, PackManifest)> {
+        self.bundled.iter().filter_map(|(p, m)| m.as_ref().ok().map(|m| (p.clone(), m.clone()))).collect()
+    }
     fn open_pack(&mut self, p: PathBuf) {
         let m = read_pack(&p);
         self.pack_pick = m.as_ref().map(|m| m.mods.iter().map(|x| x.id.clone()).collect()).unwrap_or_default();
@@ -925,8 +929,7 @@ impl App {
         let ready = self.data.as_ref().map_or(false, |d| {
             let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
             let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
-            let missing = self.bundled.iter().find_map(|(_, m)| m.as_ref().ok().filter(|m| pack_fits(m, &d.state).is_ok()))
-                .map_or(false, |m| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            let missing = release_set_from(&self.bundled_ok(), &d.state).iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
             d.state.stock() && sl_ok && !missing && d.mods.iter().any(|m| m.on)
         });
         // 2026-12-06, a player's v1.3.0 screenshot: no pack beside the exe (the .exe downloaded alone) and no mods in
@@ -985,8 +988,10 @@ impl App {
             let knows = st.stock_game().map_or(false, sideloader_knows);
             let sl_ok = st.sideloader == Sideloader::Current && knows;
             // the pack that came with the launcher and fits this game
-            let fitting = self.bundled.iter().find_map(|(p, m)| m.as_ref().ok().filter(|m| pack_fits(m, &st).is_ok()).map(|m| (p.clone(), m.clone())));
-            let pack_missing = fitting.as_ref().map_or(false, |(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            // (1.4.1: the release set, a base pack and a tools pack, or one full pack)
+            let set = release_set_from(&self.bundled_ok(), &st);
+            let fitting = set.last().cloned();
+            let pack_missing = set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id))) || base_needed_in(&set);
             // ---------------- 2. set up, then play: the yellow job ticket
             paper(ui, TICKET, |ui| {
                 ui.set_width(ui.available_width());
@@ -1005,10 +1010,11 @@ impl App {
                 if no_mods {
                     ui.add(egui::Label::new(RichText::new("The mods aren't here yet. Download the zip from the release (not just the .exe), right-click it, Extract All, and open DirtTownLauncher.exe from that folder. Or download the mods pack from here:").size(15.0).color(RED)).wrap());
                     ui.add_space(6.0);
-                    let pack = self.update.as_ref().and_then(|u| u.pack.clone().map(|p| (u.clone(), p)));
+                    let pack = self.update.as_ref().filter(|u| u.pack.is_some() || u.base.is_some())
+                        .map(|u| (u.clone(), u.pack.as_ref().map_or(0, |p| p.size) + u.base.as_ref().map_or(0, |p| p.size)));
                     match pack {
-                        Some((rel, p)) => {
-                            if big_button(ui, &format!("DOWNLOAD THE MODS ({})", mb(p.size)), AMBER, INK, !busy) {
+                        Some((rel, size)) => {
+                            if big_button(ui, &format!("DOWNLOAD THE MODS ({})", mb(size)), AMBER, INK, !busy) {
                                 // the updater's own pack step only: the launcher stays as it is
                                 let mut rel = rel;
                                 rel.launcher = None;
@@ -1043,8 +1049,10 @@ impl App {
                         if big_button(ui, "SET UP MODS", AMBER, INK, !busy) {
                             let g2 = game.clone();
                             let st2 = st.clone();
-                            let pack = fitting.as_ref().map(|(p, _)| p.clone());
-                            self.run_job("Setting up", move |pr| easy_setup(&g2, pack.as_deref(), &st2, pr));
+                            self.cancel.store(false, Ordering::Relaxed);
+                            let cancel = self.cancel.clone();
+                            // the base pack is fetched first when only the tools pack came with the launcher
+                            self.run_job("Setting up", move |pr| crate::updater::setup(&g2, &st2, pr, &cancel));
                         }
                         // the game's red pen "START HERE", pointing up at the button from below
                         let b = ui.min_rect();

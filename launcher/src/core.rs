@@ -114,6 +114,59 @@ pub fn export_locks() -> bool {
     crate::locked::have_key() && !EXPORT_PLAIN.load(Ordering::Relaxed)
 }
 pub const PACK_EXT: &str = "dtpack";
+/// The base pack's extension (1.4.1 split packs: models, maps and sounds, about 1.5 GB, uploaded only when they
+/// change). Launchers up to 1.4.0 look for .dtpack alone, so they never pick it up.
+pub const BASE_EXT: &str = "dtbase";
+
+/// A release pack's kind (1.4.1): the base pack (.dtbase), the tools pack (a .dtpack whose name says "tools":
+/// dt_tools, settings, small config mods) or a classic full pack (any other .dtpack: everything in one).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PackKind {
+    Base,
+    Tools,
+    Full,
+}
+pub fn pack_kind(path: &Path, m: &PackManifest) -> PackKind {
+    if path.extension().map_or(false, |x| x.eq_ignore_ascii_case(BASE_EXT)) {
+        PackKind::Base
+    } else if m.name.to_ascii_lowercase().contains("tools") {
+        PackKind::Tools
+    } else {
+        PackKind::Full
+    }
+}
+
+/// The packs SET UP MODS installs, in order, from `packs` (beside the launcher, read): the newest base pack and the
+/// newest .dtpack (a release one before any other) that fit the game. A full pack at least as new as the base stands
+/// alone; otherwise the base goes in first, and a full pack older than the base before it, so the newer files win.
+pub fn release_set_from(packs: &[(PathBuf, PackManifest)], st: &GameState) -> Vec<(PathBuf, PackManifest)> {
+    let fits: Vec<&(PathBuf, PackManifest)> = packs.iter().filter(|(_, m)| pack_fits(m, st).is_ok()).collect();
+    let base = fits.iter().filter(|(p, m)| pack_kind(p, m) == PackKind::Base).max_by_key(|(_, m)| m.made_unix).copied();
+    let dt = fits.iter().filter(|(p, m)| pack_kind(p, m) != PackKind::Base)
+        .max_by_key(|(_, m)| (is_release(m), m.made_unix)).copied();
+    match (base, dt) {
+        (None, None) => Vec::new(),
+        (Some(b), None) => vec![b.clone()],
+        (None, Some(d)) => vec![d.clone()],
+        (Some(b), Some(d)) => {
+            if pack_kind(&d.0, &d.1) == PackKind::Full {
+                if d.1.made_unix >= b.1.made_unix { vec![d.clone()] } else { vec![d.clone(), b.clone()] }
+            } else {
+                vec![b.clone(), d.clone()]
+            }
+        }
+    }
+}
+/// The same from the packs beside the launcher now.
+pub fn release_set(st: &GameState) -> Vec<(PathBuf, PackManifest)> {
+    let packs: Vec<(PathBuf, PackManifest)> = bundled_packs().into_iter().filter_map(|p| read_pack(&p).ok().map(|m| (p, m))).collect();
+    release_set_from(&packs, st)
+}
+/// A tools pack is here without its base pack: SET UP MODS fetches the base first (a zip from 1.4.2 on holds the
+/// launcher and the tools pack only).
+pub fn base_needed_in(set: &[(PathBuf, PackManifest)]) -> bool {
+    set.iter().any(|(p, m)| pack_kind(p, m) == PackKind::Tools) && !set.iter().any(|(p, m)| pack_kind(p, m) == PackKind::Base)
+}
 
 /// The sideloader this launcher installs, carried inside the exe. build.rs picks the file: DT_SIDELOADER_DLL if set,
 /// else loader/ built with `cargo build --release --target-dir target_sideload`.
@@ -505,7 +558,7 @@ pub fn is_game_folder(game: &Path) -> bool {
 pub fn game_running(game: &Path) -> bool {
     game.join(EXE).is_file() && fs::OpenOptions::new().write(true).open(game.join(EXE)).is_err()
 }
-fn need_closed(game: &Path) -> Res<()> {
+pub(crate) fn need_closed(game: &Path) -> Res<()> {
     if game_running(game) {
         return Err("Dirt Town is running (or its exe is locked). Close the game and try again.".into());
     }
@@ -1187,14 +1240,20 @@ pub const RELEASE_NAME: &str = "Dirt Town mods";
 /// mods\.installed says `release = true`, or, written before 1.3.8, names a release pack) that this one no longer
 /// carries. The player's own mods and mods from packs opened on the Packs page are never in it.
 fn dropped_by(mods: &Path, m: &PackManifest) -> Vec<String> {
+    dropped_by_set(mods, &[m])
+}
+/// The same over a release's whole set of packs (1.4.1: the base pack and the tools pack): a mod is dropped only when
+/// none of them carries it, so moving a mod from one pack to the other takes nothing away.
+fn dropped_by_set(mods: &Path, set: &[&PackManifest]) -> Vec<String> {
     let mut out = Vec::new();
-    if !is_release(m) {
+    if set.is_empty() || !set.iter().all(|m| is_release(m)) {
         return out;
     }
+    let carried: std::collections::BTreeSet<&str> = set.iter().flat_map(|m| m.mods.iter().map(|md| md.id.as_str())).collect();
     for e in fs::read_dir(mods.join(".installed")).into_iter().flatten().flatten() {
         let p = e.path();
         let Some(id) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
-        if p.extension().map_or(true, |x| x != "toml") || !valid_id(&id) || m.mods.iter().any(|md| md.id == id) {
+        if p.extension().map_or(true, |x| x != "toml") || !valid_id(&id) || carried.contains(id.as_str()) {
             continue;
         }
         let text = fs::read_to_string(&p).unwrap_or_default();
@@ -1207,7 +1266,7 @@ fn dropped_by(mods: &Path, m: &PackManifest) -> Vec<String> {
     out.sort();
     // a release drops a mod or two; one that would take away more than a quarter of what it carries is not the
     // next release of these mods, so nothing goes
-    if out.len() * 4 > m.mods.len() {
+    if out.len() * 4 > carried.len() {
         return Vec::new();
     }
     out
@@ -1215,7 +1274,7 @@ fn dropped_by(mods: &Path, m: &PackManifest) -> Vec<String> {
 
 /// The pack is a release of the official mods: protected and named as one. SET UP MODS takes any pack beside the
 /// launcher, and a player's own pack there must never be taken for a release (its mods marked, others removed).
-fn is_release(m: &PackManifest) -> bool {
+pub(crate) fn is_release(m: &PackManifest) -> bool {
     !m.salt.is_empty() && m.name.starts_with(RELEASE_NAME)
 }
 
@@ -1233,17 +1292,17 @@ pub fn import_pack(game: &Path, path: &Path, only: Option<&[String]>, allow_plug
 /// The same into any mods folder: a server profile's `profiles\<server>\mods` (2026-11-29), so a server's pack never
 /// touches the player's own mods.
 pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
-    import_inner(game, mods, path, only, allow_plugins, st, pr, false)
+    import_inner(game, mods, path, only, allow_plugins, st, pr, false, false)
 }
 /// A whole pack into a mods folder the way SET UP MODS does it: when the pack is a release, the mods an earlier
 /// release put there that it no longer carries go (a server's profile, so online play has the same mod set).
 pub fn import_release_into(game: &Path, mods: &Path, path: &Path, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
-    import_inner(game, mods, path, None, allow_plugins, st, pr, true)
+    import_inner(game, mods, path, None, allow_plugins, st, pr, true, true)
 }
 /// `release`: the pack is the official mods (SET UP MODS, UPDATE): it also takes away the mods the last release put
 /// in that it no longer has (1.3.8, the user removing `mixer`).
 #[allow(clippy::too_many_arguments)]
-fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress, release: bool) -> Res<ImportReport> {
+fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress, release: bool, remove: bool) -> Res<ImportReport> {
     let m = read_pack(path)?;
     let release = release && is_release(&m);
     pack_fits(&m, st)?;
@@ -1351,7 +1410,7 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
         }
     }
     // 1.3.8: a whole release pack takes away the mods the last one had and this one dropped
-    if release && only.is_none() {
+    if release && remove && only.is_none() {
         for id in dropped_by(&mods, &m) {
             pr.say(&format!("removing {id} (the new pack no longer has it)"));
             fs::remove_dir_all(mods.join(&id)).map_err(e("removing a mod the new pack dropped"))?;
@@ -1384,14 +1443,12 @@ pub fn tidy_dropped(game: &Path, st: &GameState) -> Option<String> {
         return None;
     }
     let mods = game.join("mods");
-    let m = bundled_packs().into_iter()
-        .filter_map(|p| read_pack(&p).ok())
-        .filter(|m| is_release(m) && pack_fits(m, st).is_ok())
-        .max_by_key(|m| m.made_unix)?;
-    if !m.mods.iter().all(|x| mods.join(&x.id).join("mod.toml").is_file()) {
+    let set = release_set(st);
+    let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
+    if ms.is_empty() || !ms.iter().all(|m| is_release(m)) || !ms.iter().all(|m| m.mods.iter().all(|x| mods.join(&x.id).join("mod.toml").is_file())) {
         return None;
     }
-    let gone = dropped_by(&mods, &m);
+    let gone = dropped_by_set(&mods, &ms);
     if gone.is_empty() {
         return None;
     }
@@ -1809,7 +1866,7 @@ pub fn bundled_packs() -> Vec<PathBuf> {
     for d in [dir.clone(), dir.join("packs")] {
         let Ok(rd) = fs::read_dir(&d) else { continue };
         let mut v: Vec<PathBuf> = rd.flatten().map(|x| x.path())
-            .filter(|p| p.is_file() && p.extension().map_or(false, |x| x.eq_ignore_ascii_case(PACK_EXT))).collect();
+            .filter(|p| p.is_file() && p.extension().map_or(false, |x| x.eq_ignore_ascii_case(PACK_EXT) || x.eq_ignore_ascii_case(BASE_EXT))).collect();
         v.sort();
         out.extend(v);
     }
@@ -1818,7 +1875,7 @@ pub fn bundled_packs() -> Vec<PathBuf> {
 
 /// The start page's one button: the sideloader if it is missing, then the pack that came with the launcher (its
 /// plug-ins allowed: the pack beside the launcher came with it, and its README names them).
-pub fn easy_setup(game: &Path, pack: Option<&Path>, st: &GameState, pr: &Progress) -> Res<String> {
+pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress) -> Res<String> {
     let mut said = Vec::new();
     // the saves first (1.3.7): a save the game refuses after a change is moved, not lost, but players lose track of it
     pr.say("backing up your saves");
@@ -1830,14 +1887,39 @@ pub fn easy_setup(game: &Path, pack: Option<&Path>, st: &GameState, pr: &Progres
         install_sideloader(game)?;
         said.push("the sideloader is in".to_string());
     }
-    if let Some(p) = pack {
-        let r = import_inner(game, &game.join("mods"), p, None, true, st, pr, true)?;
-        said.push(format!("{} mods installed", r.added.len() + r.replaced.len()));
-        if !r.removed.is_empty() {
-            said.push(format!("removed {} (the new mods no longer have {})", r.removed.join(", "), if r.removed.len() == 1 { "it" } else { "them" }));
-        }
-        if !r.spawns_dropped.is_empty() {
-            said.push(format!("taken off your maps: {}", r.spawns_dropped.join(", ")));
+    // every pack of the set (1.4.1: the base pack, then the tools pack), then one removal over all of them
+    let mut n = 0;
+    let mut ms = Vec::new();
+    for p in packs {
+        let r = import_inner(game, &game.join("mods"), p, None, true, st, pr, true, false)?;
+        n += r.added.len() + r.replaced.len();
+        ms.push(read_pack(p)?);
+    }
+    if !packs.is_empty() {
+        said.push(format!("{n} mods installed"));
+        let mods = game.join("mods");
+        let refs: Vec<&PackManifest> = ms.iter().collect();
+        let gone = dropped_by_set(&mods, &refs);
+        if !gone.is_empty() {
+            crate::locked::forget_all();
+            let mut rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+            let mut done = Vec::new();
+            for id in gone {
+                pr.say(&format!("removing {id} (the new mods no longer have it)"));
+                fs::remove_dir_all(mods.join(&id)).map_err(e("removing a mod the new pack dropped"))?;
+                fs::remove_file(mods.join(".installed").join(format!("{id}.toml"))).ok();
+                rows.retain(|r| r.0 != id);
+                done.push(id);
+            }
+            save_order_in(&mods, &rows)?;
+            said.push(format!("removed {} (the new mods no longer have {})", done.join(", "), if done.len() == 1 { "it" } else { "them" }));
+            if !crate::spawns::read_spawns(game).is_empty() {
+                if let Ok(d) = crate::spawns::drop_missing(game) {
+                    if !d.is_empty() {
+                        said.push(format!("taken off your maps: {}", d.join(", ")));
+                    }
+                }
+            }
         }
     }
     if said.is_empty() {

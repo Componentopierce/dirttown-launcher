@@ -157,6 +157,9 @@ fn cli(args: &[String]) -> Res<()> {
         if let Some(a) = &rel.launcher {
             println!("  launcher {} bytes, sha256 {}{}", a.size, a.sha256.as_deref().unwrap_or("NONE"), if rel.newer_launcher() { "  NEWER" } else { "" });
         }
+        if let Some(a) = &rel.base {
+            println!("  base pack {} ({} bytes, from {}), sha256 {}  NOT BESIDE THE LAUNCHER", a.name, a.size, rel.base_tag, a.sha256.as_deref().unwrap_or("NONE"));
+        }
         if let Some(a) = &rel.pack {
             println!("  mods pack {} ({} bytes, from {}), sha256 {}  NOT BESIDE THE LAUNCHER", a.name, a.size, rel.pack_tag, a.sha256.as_deref().unwrap_or("NONE"));
         }
@@ -383,9 +386,9 @@ fn cli(args: &[String]) -> Res<()> {
         // the start page's two buttons, for scripts and tests (2026-12-06)
         "setup" => {
             let st = game_state(&game);
-            let pack = fitting_bundled(&st);
-            println!("pack beside the launcher that fits: {}", pack.as_ref().map_or("none".to_string(), |p| p.display().to_string()));
-            println!("{}", easy_setup(&game, pack.as_deref(), &st, &pr)?);
+            let set = release_set(&st);
+            println!("packs beside the launcher that it sets up: {}", if set.is_empty() { "none".to_string() } else { set.iter().map(|(p, m)| format!("{} ({:?})", p.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default(), pack_kind(p, m))).collect::<Vec<_>>().join(", ") });
+            println!("{}", updater::setup(&game, &st, &pr, &std::sync::atomic::AtomicBool::new(false))?);
         }
         "add-own" => {
             let src = PathBuf::from(pos.first().ok_or("add-own FOLDER_OR_ZIP")?);

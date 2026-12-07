@@ -7,7 +7,7 @@
 //!
 //! A row's `file = "machines/x.toml"` is read from the site's own folder (docs/ONLINE_PLAYERS.md, seen on the full
 //! game), so when no loaded mod has that file under the site already, my_spawns carries a copy beside its site file,
-//! with the rig it names. Meshes are found by the game anywhere in the mods, as for every mod site.
+//! with the rig it names. The game reads a config's mesh, rig and walk files beside the config, so the copy's bare names are rewritten to point back where the mod keeps them (point_back); meshes are never copied.
 
 use crate::core::{list_mods, pretty, read_game_file, game_file_names, save_order, Res};
 use serde::{Deserialize, Serialize};

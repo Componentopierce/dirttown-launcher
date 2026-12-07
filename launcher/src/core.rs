@@ -68,6 +68,19 @@ pub static STAGING: KnownGame = KnownGame {
     installer_route: false,
     dtserver_join: false,
 };
+/// The staging branch's build of 2026-12-07 ("staging2", Steam build 27212622): data mods, the exe patch groups and the
+/// players8 join patch are ported; the code features and the plug-in are not yet.
+pub static STAGING2: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27212622,
+    exe_sha256: "8c925a20d58b20dcbc3f771c275141bb1bd112b61261dfa49f98cb25d0f28d42",
+    pack_sha256: "2a305a1b52d3c6da179f7385dc9b305799092a623e41bba3d51c8dc5736c21c0",
+    exe_size: 32_177_152,
+    pack_size: 305_970_704,
+    installer_route: false,
+    dtserver_join: false,
+};
 pub static DEMO: KnownGame = KnownGame {
     name: "Dirt Town Demo",
     app_id: 5471710,
@@ -81,10 +94,10 @@ pub static DEMO: KnownGame = KnownGame {
 };
 /// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
 /// --game or the saved setting names the other.
-pub static GAMES: [&KnownGame; 3] = [&FULL, &STAGING, &DEMO];
+pub static GAMES: [&KnownGame; 4] = [&FULL, &STAGING, &STAGING2, &DEMO];
 /// Builds of one game whose mods are the same files: a pack made on one of them imports on the other (2026-12-06,
 /// the full game's public and staging branches; the sideloader ports the exe side per build).
-pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849]];
+pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622]];
 pub fn same_family(a: u64, b: u64) -> bool {
     a == b || FAMILIES.iter().any(|f| f.contains(&a) && f.contains(&b))
 }

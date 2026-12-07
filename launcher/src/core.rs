@@ -60,7 +60,7 @@ pub static FULL: KnownGame = KnownGame {
 pub static STAGING: KnownGame = KnownGame {
     name: "Dirt Town",
     app_id: 5275590,
-    build: 27184849, // Steam staging branch, build of 2026-12-06 10:30
+    build: 27184849, // Steam staging branch, build of 2026-12-06 10:30; the public branch too since 2026-12-07
     exe_sha256: "7de2c8575898322ab337147cba25dfff372b83295862123b93fe945a0c8ca140",
     pack_sha256: "0646eafd932afa9cebf4f38b8f9bfad05d5a93ff68cb1c0d64356f3f862b1163",
     exe_size: 32_428_544,
@@ -1331,7 +1331,10 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
         }
     }
     save_order_in(&mods, &rows)?;
-    if !rep.removed.is_empty() && mods == game.join("mods") {
+    // my_spawns holds its own copy of each map it adds machines to, taken when it was written: after any import
+    // (a mod may have changed a map, or gone) it is written again from what is installed now, or a stale copy would
+    // stand over the new map and the game would refuse saves made on it
+    if mods == game.join("mods") && !crate::spawns::read_spawns(game).is_empty() {
         match crate::spawns::drop_missing(game) {
             Ok(d) => rep.spawns_dropped = d,
             // the mods are in place already: say it, and the Maps page writes my_spawns again on its next change
@@ -1339,6 +1342,53 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
         }
     }
     Ok(rep)
+}
+
+/// At the launcher's start (1.3.8). An UPDATE runs in the old launcher, so a 1.3.7 set the 1.3.8 release up with its
+/// own step, which takes nothing away. The new launcher does it here: the newest release pack beside it, when it is
+/// the one set up here (every one of its mods installed), takes away the mods an earlier release put in that it no
+/// longer carries, by dropped_by's rules (release mods only, the quarter limit). Nothing while the game runs.
+/// Returns what it did, when it did anything.
+pub fn tidy_dropped(game: &Path, st: &GameState) -> Option<String> {
+    if game_running(game) {
+        return None;
+    }
+    let mods = game.join("mods");
+    let m = bundled_packs().into_iter()
+        .filter_map(|p| read_pack(&p).ok())
+        .filter(|m| is_release(m) && pack_fits(m, st).is_ok())
+        .max_by_key(|m| m.made_unix)?;
+    if !m.mods.iter().all(|x| mods.join(&x.id).join("mod.toml").is_file()) {
+        return None;
+    }
+    let gone = dropped_by(&mods, &m);
+    if gone.is_empty() {
+        return None;
+    }
+    crate::locked::forget_all();
+    let mut rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    let mut done = Vec::new();
+    for id in gone {
+        if fs::remove_dir_all(mods.join(&id)).is_err() {
+            continue;
+        }
+        fs::remove_file(mods.join(".installed").join(format!("{id}.toml"))).ok();
+        rows.retain(|r| r.0 != id);
+        done.push(id);
+    }
+    if done.is_empty() {
+        return None;
+    }
+    let _ = save_order_in(&mods, &rows);
+    let mut said = format!("Removed {} (the new mods no longer have {}).", done.join(", "), if done.len() == 1 { "it" } else { "them" });
+    if !crate::spawns::read_spawns(game).is_empty() {
+        match crate::spawns::drop_missing(game) {
+            Ok(d) if !d.is_empty() => said.push_str(&format!(" Taken off your maps: {}.", d.join(", "))),
+            Ok(_) => {}
+            Err(x) => said.push_str(&format!(" The machines you added to maps could not be written again ({x}).")),
+        }
+    }
+    Some(said)
 }
 
 #[derive(Debug, Default)]

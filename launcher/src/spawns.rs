@@ -712,6 +712,11 @@ fn config_source(game: &Path, on: &[String], m: Option<&Machine>, name: &str) ->
 /// data/sites/<site>/machines/ back to where its mod keeps them: `../../../<rel>/d4.mesh`. Seen working in a test copy
 /// (2026-12-06): "walk surface: .../sites/valley/machines/../../../machines/d4.walk.toml".
 fn point_back(text: &str, rel: &str) -> String {
+    point_back_from(text, rel, 3)
+}
+/// The same from a folder `ups` levels under the data root (5 for sites/<site>/versions/<stamp>/machines).
+fn point_back_from(text: &str, rel: &str, ups: usize) -> String {
+    let up = "../".repeat(ups);
     let mut out = String::with_capacity(text.len() + 256);
     for line in text.lines() {
         // only key = "value" lines; comments and tables pass as they are
@@ -731,7 +736,7 @@ fn point_back(text: &str, rel: &str) -> String {
             let ext = [".mesh", ".toml", ".coarse", ".finish", ".wav", ".ogg"].iter().any(|e| v.to_ascii_lowercase().ends_with(e));
             done.push_str(&rest[..a + 1]);
             if bare && ext {
-                done.push_str(&format!("../../../{rel}/{v}"));
+                done.push_str(&format!("{up}{rel}/{v}"));
             } else {
                 done.push_str(v);
             }
@@ -746,6 +751,92 @@ fn point_back(text: &str, rel: &str) -> String {
 }
 
 /// The rows of one spawn as the site file's text.
+/// At the launcher's start (1.3.8.1): my_spawns written before the kept versions were known (or before a game update
+/// brought new ones) is written again, so Continue shows the added machines. Returns what it said when it did.
+pub fn refresh_versions(game: &Path) -> Option<String> {
+    let list = read_spawns(game);
+    if list.is_empty() || crate::core::game_running(game) {
+        return None;
+    }
+    let on = on_mods(game);
+    let dir = game.join("mods").join(SPAWN_MOD);
+    let sites: BTreeSet<&str> = list.iter().map(|s| s.site.as_str()).filter(|s| !s.starts_with(CUSTOM)).collect();
+    let stale = sites.iter().any(|s| site_versions(game, &on, s).iter().any(|(rel, _)| !dir.join(rel).is_file()));
+    if !stale {
+        return None;
+    }
+    match drop_missing(game) {
+        Ok(_) => Some("Your machines on maps were written again: they now show when you continue a save too.".into()),
+        Err(x) => Some(format!("Your machines on maps could not be written again ({x}). Open the Maps page and add or remove one to try again.")),
+    }
+}
+
+/// The kept versions of a map the game continues saves on (sites/<site>/versions/<stamp>/<site>.toml), from the
+/// loaded mods (the last that has one wins) and data.pack, with their text.
+fn site_versions(game: &Path, on: &[String], site: &str) -> Vec<(String, String)> {
+    let mut rels: BTreeSet<String> = BTreeSet::new();
+    let want = |r: &str| {
+        let p: Vec<&str> = r.split('/').collect();
+        p.len() == 5 && p[0] == "sites" && p[1] == site && p[2] == "versions" && p[4] == format!("{site}.toml")
+    };
+    for n in game_file_names(game).unwrap_or_default() {
+        let n = n.replace('\\', "/");
+        if want(&n) {
+            rels.insert(n);
+        }
+    }
+    for id in on {
+        for (rel, _) in crate::locked::walk_all(&game.join("mods").join(id)) {
+            let rel = format!("sites/{}", rel.strip_prefix("sites/").unwrap_or(""));
+            if want(&rel) {
+                rels.insert(rel);
+            }
+        }
+    }
+    rels.into_iter().filter_map(|r| find_file(game, on, &r).map(|(b, _)| (r, String::from_utf8_lossy(&b).to_string()))).collect()
+}
+
+/// The added rows on another copy of a map (a kept version): what save_spawns does to the site file, without the
+/// configs (those are written once, beside the site file).
+fn add_rows(text: &str, list: &[&Spawn]) -> Res<String> {
+    let mut text = text.to_string();
+    let before: toml::Table = text.parse().map_err(|x| format!("it does not read ({x})"))?;
+    let spawns_here = spawn_rows(&text);
+    let mut kept: BTreeSet<String> = BTreeSet::new();
+    let mut want: BTreeMap<String, usize> = BTreeMap::new();
+    for s in list {
+        if let Some(toml::Value::Table(_)) = before.get(&s.class) {
+            let head = format!("[{}]", s.class);
+            let lines: Vec<String> = text.lines().map(|l| if l.trim() == head { format!("[[{}]]", s.class) } else { l.to_string() }).collect();
+            text = lines.join("\n");
+            text.push('\n');
+        }
+        if before.get(&s.class).is_none() && !kept.contains(&s.class) {
+            if let Some((x, z, yaw)) = spawns_here.get(&s.class).or_else(|| spawns_here.get(&format!("machine:{}", s.class))) {
+                text.push_str(&format!("\n# {SPAWN_MOD}: the map's own {} on its spawn row, so the added one does not take its place\n[[{}]]\nx = {}\nz = {}\nyaw_deg = {}\n",
+                    s.class, s.class, num(*x), num(*z), num(*yaw)));
+                kept.insert(s.class.clone());
+                *want.entry(s.class.clone()).or_insert(0) += 1;
+            }
+        }
+        text.push_str(&row_text(s));
+        let had = match before.get(&s.class) {
+            Some(toml::Value::Array(a)) => a.len(),
+            Some(toml::Value::Table(_)) => 1,
+            _ => 0,
+        };
+        *want.entry(s.class.clone()).or_insert(had) += 1;
+    }
+    let after: toml::Table = text.parse().map_err(|x| format!("the rows could not be added ({x})"))?;
+    for (c, n) in &want {
+        let got = after.get(c).and_then(|v| v.as_array()).map_or(0, |a| a.len());
+        if got != *n {
+            return Err(format!("{c} rows came out {got}, not {n}; nothing was written"));
+        }
+    }
+    Ok(text)
+}
+
 fn row_text(s: &Spawn) -> String {
     let mut t = format!("\n# {SPAWN_MOD}: {}, added on the launcher's Maps page\n[[{}]]\nx = {}\nz = {}\nyaw_deg = {}\n", if s.name.is_empty() { &s.class } else { &s.name }, s.class, num(s.x), num(s.z), num(s.yaw_deg));
     if !s.kind.is_empty() {
@@ -889,6 +980,27 @@ yaw_deg = {}
         }
         fs::create_dir_all(&sdir).map_err(|x| format!("writing my_spawns: {x}"))?;
         fs::write(sdir.join(format!("{site}.toml")), text).map_err(|x| format!("writing my_spawns: {x}"))?;
+        // 1.3.8.1: build 27184849 continues a save on the copy of the map it was made on, kept as
+        // sites/<site>/versions/<stamp>/<site>.toml ("played from ...versions\550cfe12e06bf614\flower_hill.toml"),
+        // so rows added to the site file alone never showed on Continue. Each kept version gets the same rows
+        // (its own ground stays, so its stamp and the save's match as before).
+        if !custom {
+            for (rel, base) in site_versions(game, &on, key) {
+                let with = add_rows(&base, list).map_err(|x| format!("{site} ({rel}): {x}"))?;
+                let to = tmp.join(&rel);
+                let vdir = to.parent().unwrap().to_path_buf();
+                fs::create_dir_all(&vdir).map_err(|x| format!("writing my_spawns: {x}"))?;
+                fs::write(&to, with).map_err(|x| format!("writing my_spawns: {x}"))?;
+                // the game reads a row's `file` beside the version it plays: each added kind's config goes there too
+                for s in list.iter().filter(|s| !s.file.is_empty()) {
+                    let name = s.file.rsplit('/').next().unwrap_or(&s.file).to_string();
+                    let m = machines.iter().find(|m| m.class == s.class && m.kind == s.kind);
+                    let (bytes, crel) = config_source(game, &on, m, &name).ok_or_else(|| format!("{}: its file {name} is in no loaded mod", s.name))?;
+                    fs::create_dir_all(vdir.join("machines")).map_err(|x| format!("writing my_spawns: {x}"))?;
+                    fs::write(vdir.join("machines").join(&name), point_back_from(&String::from_utf8_lossy(&bytes), &crel, 5)).map_err(|x| format!("writing my_spawns: {x}"))?;
+                }
+            }
+        }
         if !configs.is_empty() {
             fs::create_dir_all(sdir.join("machines")).map_err(|x| format!("writing my_spawns: {x}"))?;
         }

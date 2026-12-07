@@ -6,7 +6,9 @@ A small launcher that puts mods into **Dirt Town** (Steam) for you. You need the
 
 ## For players: set up in three clicks
 
-1. Download the latest release zip and unzip it anywhere (your Desktop is fine). Keep the `.dtpack` file next to
+1. From the [latest release](https://github.com/Componentopierce/dirttown-launcher/releases/latest), download only
+   `DirtTown-Mods-X.Y.Z.zip`. It holds the launcher and the mod pack; the other two files there are for the
+   launcher's auto-updater. Extract All anywhere (your Desktop is fine) and keep the `.dtpack` file next to
    `DirtTownLauncher.exe`.
 2. Start `DirtTownLauncher.exe`.
    - **Step 1:** click your game, **Dirt Town** or **Dirt Town Demo**. The launcher finds them through Steam.

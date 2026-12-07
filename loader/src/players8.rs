@@ -57,6 +57,30 @@ pub const BUILD_PE_TIMESTAMP: u32 = 0x6b12_8eec;
 pub const BUILD_IMAGE_SIZE: u32 = 0x0276_a000;
 pub const MAX_PLAYERS: u8 = 8;
 
+/// One build's join check and turned-away block (2026-12-06: Steam staging 27184849 added). The ring and colour
+/// patterns match both builds as they are; the join check's frame code changed (staging keeps the `lea` in r15 and
+/// drops the store), so each build has its own pattern. Same patch: the cmp's 03 and the two `mov edx,4`.
+pub struct Build {
+    pub id: u32,
+    pub stamp: u32,
+    pub image_size: u32,
+    /// the join check pattern, ending with `cmp r8d,3 ; jg rel32` (0f 8f)
+    pub cap: &'static [u8],
+    /// offset of the `cmp r8d,3` in `cap`; the jg's rel32 follows 6 bytes on
+    pub cap_cmp_at: usize,
+    /// the turned-away block's bytes from +AWAY_MID_AT, ending with the second `mov edx,` opcode (ba)
+    pub away_mid: &'static [u8],
+}
+pub const BUILDS: [Build; 2] = [
+    // public 27140130: lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg (RVA 0xb53d8b)
+    Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID },
+    // staging 27184849: lea r15,[rsp+250h] ; cmp r8d,3 ; jg (RVA 0xb9487a, function 0xb91780 = public 0xb50db0);
+    // turned away at 0xb97050: mov edx,4 ; lea rcx ; call ; mov rdi,[rsp+80h] ; mov dword [rbx+8],-1 ; mov edx,4
+    Build { id: 27184849, stamp: 0x6b15_7f54, image_size: 0x027f_5000, cap: &CAP_PATTERN_STAGING, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING },
+];
+const CAP_PATTERN_STAGING: [u8; 14] = [0x4c, 0x8d, 0xbc, 0x24, 0x50, 0x02, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
+const AWAY_MID_STAGING: [u8; 16] = [0x48, 0x8b, 0xbc, 0x24, 0x80, 0x00, 0x00, 0x00, 0xc7, 0x43, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
+
 /// lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg rel32
 const CAP_PATTERN: [u8; 19] = [
     0x48, 0x8d, 0x84, 0x24, 0x50, 0x02, 0x00, 0x00, 0x48, 0x89, 0x44, 0x24, 0x70, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f,
@@ -146,21 +170,23 @@ fn find_all(hay: &[u8], needle: &[u8]) -> Vec<usize> {
 }
 
 /// Find the patch points in the .text bytes. `text_rva` is the section's RVA.
-pub fn find(text: &[u8], text_rva: u32) -> Result<Found, String> {
-    let hits = find_all(text, &CAP_PATTERN);
+pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
+    let cap_jg_rel_at = b.cap_cmp_at + 6;
+    let away_imm2_at = AWAY_MID_AT + b.away_mid.len();
+    let hits = find_all(text, b.cap);
     if hits.len() != 1 {
         return Err(format!("the join check pattern matched {} times, wanted 1", hits.len()));
     }
     let at = hits[0];
-    if at + CAP_JG_REL_AT + 4 > text.len() {
+    if at + cap_jg_rel_at + 4 > text.len() {
         return Err("the join check sits at the section's end".into());
     }
-    let rel = i32::from_le_bytes(text[at + CAP_JG_REL_AT..at + CAP_JG_REL_AT + 4].try_into().unwrap());
-    let away = (at as i64 + CAP_JG_REL_AT as i64 + 4 + rel as i64) as usize;
-    let away_ok = away + AWAY_IMM2_AT + 5 <= text.len()
+    let rel = i32::from_le_bytes(text[at + cap_jg_rel_at..at + cap_jg_rel_at + 4].try_into().unwrap());
+    let away = (at as i64 + cap_jg_rel_at as i64 + 4 + rel as i64) as usize;
+    let away_ok = away + away_imm2_at + 5 <= text.len()
         && text[away..away + AWAY_HEAD.len()] == AWAY_HEAD
-        && text[away + AWAY_MID_AT..away + AWAY_MID_AT + AWAY_MID.len()] == AWAY_MID
-        && text[away + AWAY_IMM2_AT] == 0x04;
+        && text[away + AWAY_MID_AT..away + AWAY_MID_AT + b.away_mid.len()] == *b.away_mid
+        && text[away + away_imm2_at] == 0x04;
     let ring = {
         let r = find_all(text, &RING_PATTERN);
         if r.len() == 1 {
@@ -193,7 +219,7 @@ pub fn find(text: &[u8], text_rva: u32) -> Result<Found, String> {
         }
     };
     Ok(Found {
-        cap_cmp_rva: text_rva + (at + 13) as u32,
+        cap_cmp_rva: text_rva + (at + b.cap_cmp_at) as u32,
         away_rva: if away_ok { Some(text_rva + away as u32) } else { None },
         ring_rel_rva: ring,
         colours,
@@ -249,7 +275,7 @@ mod win {
 }
 
 /// The sections of a loaded image: (name, rva, virtual size). Also checks the build.
-unsafe fn sections(exe: *const u8) -> Result<Vec<([u8; 8], u32, u32)>, String> {
+unsafe fn sections(exe: *const u8) -> Result<(Vec<([u8; 8], u32, u32)>, &'static Build), String> {
     let rd32 = |o: usize| u32::from_le_bytes(core::slice::from_raw_parts(exe.add(o), 4).try_into().unwrap());
     let rd16 = |o: usize| u16::from_le_bytes(core::slice::from_raw_parts(exe.add(o), 2).try_into().unwrap());
     if rd16(0) != 0x5a4d {
@@ -264,11 +290,11 @@ unsafe fn sections(exe: *const u8) -> Result<Vec<([u8; 8], u32, u32)>, String> {
     let opt = pe + 24;
     let opt_size = rd16(pe + 20) as usize;
     let image_size = rd32(opt + 56);
-    if stamp != BUILD_PE_TIMESTAMP || image_size != BUILD_IMAGE_SIZE {
+    let Some(build) = BUILDS.iter().find(|b| b.stamp == stamp && b.image_size == image_size) else {
         return Err(format!(
-            "unknown build (time stamp {stamp:08x}, image size {image_size:x}); this is for build 27140130 ({BUILD_PE_TIMESTAMP:08x}, {BUILD_IMAGE_SIZE:x})"
+            "unknown build (time stamp {stamp:08x}, image size {image_size:x}); this is for builds 27140130 and 27184849"
         ));
-    }
+    };
     let mut out = Vec::new();
     for i in 0..nsec {
         let s = opt + opt_size + i * 40;
@@ -276,7 +302,7 @@ unsafe fn sections(exe: *const u8) -> Result<Vec<([u8; 8], u32, u32)>, String> {
         name.copy_from_slice(core::slice::from_raw_parts(exe.add(s), 8));
         out.push((name, rd32(s + 12), rd32(s + 8)));
     }
-    Ok(out)
+    Ok((out, build))
 }
 
 /// Apply to the running game. `exe` is the module base of dirttown.exe. `players` is 5..=8.
@@ -289,18 +315,18 @@ pub unsafe fn apply(exe: *mut u8, players: u8, looks: bool) -> Result<Report, St
     if !(5..=MAX_PLAYERS).contains(&players) {
         return Err(format!("players must be 5..={MAX_PLAYERS}, got {players}"));
     }
-    let secs = sections(exe)?;
+    let (secs, build) = sections(exe)?;
     let (_, text_rva, text_size) =
         *secs.iter().find(|s| &s.0[..5] == b".text").ok_or_else(|| "no .text section".to_string())?;
     let text = core::slice::from_raw_parts(exe.add(text_rva as usize), text_size as usize);
-    let found = find(text, text_rva)?;
+    let found = find(text, text_rva, build)?;
     // 1. the join check
     win::write(exe.add(found.cap_cmp_rva as usize + 3), &[players - 1])?;
     // 2. the messages
     let mut messages = false;
     if let Some(a) = found.away_rva {
         win::write(exe.add(a as usize + AWAY_IMM1_AT), &[players])?;
-        win::write(exe.add(a as usize + AWAY_IMM2_AT), &[players])?;
+        win::write(exe.add(a as usize + AWAY_MID_AT + build.away_mid.len()), &[players])?;
         messages = true;
     }
     // 3. the start ring
@@ -332,7 +358,7 @@ pub unsafe fn apply(exe: *mut u8, players: u8, looks: bool) -> Result<Report, St
     let mut colours_done = false;
     if looks {
         if let Some((fn_rva, use_rva, table_rva)) = found.colours {
-            if let Some(page) = win::alloc_near(exe, BUILD_IMAGE_SIZE as usize) {
+            if let Some(page) = win::alloc_near(exe, build.image_size as usize) {
                 // the 4 stock colours, then 4 more
                 core::ptr::copy_nonoverlapping(exe.add(table_rva as usize), page, 48);
                 let mut o = 48usize;
@@ -371,7 +397,9 @@ mod tests {
     /// Reads the clean exe from disk (never the Steam folder) and checks every address.
     #[test]
     fn finds_the_patch_points_in_build_27140130() {
-        let path = r"D:\dt_full_clean_27140130\dirttown.exe";
+        // 2026-12-06: the clean copy moved; D:\dt_public_27140130 holds the same exe (sha 2c00bcf7...)
+        let path = [r"D:\dt_full_clean_27140130\dirttown.exe", r"D:\dt_public_27140130\dirttown.exe"]
+            .into_iter().find(|p| std::path::Path::new(p).exists()).unwrap_or("none");
         let Ok(file) = std::fs::read(path) else {
             eprintln!("skipped: {path} is not here");
             return;
@@ -399,7 +427,7 @@ mod tests {
             }
         }
         let (text_rva, text) = text.unwrap();
-        let f = find(text, text_rva).unwrap();
+        let f = find(text, text_rva, &BUILDS[0]).unwrap();
         assert_eq!(f.cap_cmp_rva, 0xb53d8b);
         assert_eq!(f.away_rva, Some(0xb55a82));
         assert_eq!(f.ring_rel_rva, Some(0x489475));
@@ -422,5 +450,62 @@ mod tests {
             let v = (p as f32).to_le_bytes();
             assert!((0..rd.len() / 4).any(|i| rd[i * 4..i * 4 + 4] == v), "no {p}.0 in .rdata");
         }
+    }
+
+    /// The staging build 27184849 (2026-12-06), from the clean copy (never the Steam folder).
+    #[test]
+    fn finds_the_patch_points_in_build_27184849() {
+        let path = r"D:\dt_staging_27184849\dirttown.exe";
+        let Ok(file) = std::fs::read(path) else {
+            eprintln!("skipped: {path} is not here");
+            return;
+        };
+        let b = &BUILDS[1];
+        let rd32 = |o: usize| u32::from_le_bytes(file[o..o + 4].try_into().unwrap());
+        let rd16 = |o: usize| u16::from_le_bytes(file[o..o + 2].try_into().unwrap());
+        let pe = rd32(0x3c) as usize;
+        assert_eq!(rd32(pe + 8), b.stamp);
+        let opt = pe + 24;
+        assert_eq!(rd32(opt + 56), b.image_size);
+        let nsec = rd16(pe + 6) as usize;
+        let opt_size = rd16(pe + 20) as usize;
+        let (mut text, mut rdata) = (None, None);
+        for i in 0..nsec {
+            let s = opt + opt_size + i * 40;
+            let name = &file[s..s + 8];
+            let (vsize, rva, rawsize, raw) = (rd32(s + 8), rd32(s + 12), rd32(s + 16), rd32(s + 20));
+            let n = vsize.min(rawsize) as usize;
+            if &name[..5] == b".text" {
+                text = Some((rva, &file[raw as usize..raw as usize + n]));
+            }
+            if &name[..6] == b".rdata" {
+                rdata = Some((rva, &file[raw as usize..raw as usize + n]));
+            }
+        }
+        let (text_rva, text) = text.unwrap();
+        // the public pattern is not in staging, and staging's is not in public's place
+        assert!(find(text, text_rva, &BUILDS[0]).is_err());
+        let f = find(text, text_rva, b).unwrap();
+        assert_eq!(f.cap_cmp_rva, 0xb9487a);
+        assert_eq!(f.away_rva, Some(0xb97050));
+        let t = |rva: u32| text[(rva - text_rva) as usize];
+        assert_eq!(t(0xb9487a + 3), 3);
+        assert_eq!(t(0xb97050 + 1), 4);
+        assert_eq!(t(0xb97050 + AWAY_MID_AT as u32 + b.away_mid.len() as u32), 4);
+        let ring = f.ring_rel_rva.expect("ring code");
+        let (fn_rva, use_rva, table) = f.colours.expect("colour code");
+        eprintln!("staging: ring rel32 at {ring:#x}, colour fn {fn_rva:#x}, use {use_rva:#x}, table {table:#x}");
+        let (rd_rva, rd) = rdata.unwrap();
+        let rel_at = (ring - text_rva) as usize;
+        let rel = i32::from_le_bytes(text[rel_at..rel_at + 4].try_into().unwrap());
+        let target = (ring as i64 + 4 + rel as i64) as u32;
+        let o = (target - rd_rva) as usize;
+        assert_eq!(f32::from_le_bytes(rd[o..o + 4].try_into().unwrap()), 3.0);
+        assert!((0..rd.len() / 4).any(|i| rd[i * 4..i * 4 + 4] == 7.0f32.to_le_bytes()), "no 7.0 in .rdata");
+        // the 4 stock colours are the same in both builds
+        let o = (table - rd_rva) as usize;
+        let cols: Vec<f32> = (0..12).map(|i| f32::from_le_bytes(rd[o + 4 * i..o + 4 * i + 4].try_into().unwrap())).collect();
+        eprintln!("staging colours {cols:?}");
+        assert!(cols.iter().all(|c| (0.0..=1.0).contains(c)));
     }
 }

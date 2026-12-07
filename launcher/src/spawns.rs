@@ -179,6 +179,121 @@ pub fn homes(game: &Path) -> Vec<PathBuf> {
     out
 }
 
+// ------------------------------------------------------------------ saves (2026-12-07, 1.3.7)
+// A player: "I was trying to load mods into my save but when I loaded in with the mods it reset the save." The game
+// refuses a save whose map no longer matches its stamp and moves it into <home>\backup ("save: refused, set %s aside
+// as %s", "{0} Starting fresh."), so nothing is deleted, but a player does not know where it went. The launcher now
+// copies the saves (and the player's own maps) before SET UP MODS and before its first start of the game, and the
+// Problems page names saves the game set aside.
+
+fn stamp_now() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}{m:02}{d:02}-{:02}{:02}{:02}", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
+    let mut n = 0;
+    fs::create_dir_all(to)?;
+    for e in fs::read_dir(from)?.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            n += copy_tree(&p, &to.join(e.file_name()))?;
+        } else {
+            fs::copy(&p, to.join(e.file_name()))?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+/// Copies every account's saves\ (and sites\, the player's own maps) into <home>\saves_backups\<date>-<why>\.
+/// Returns where, one line per account that had any; nothing when there is nothing to keep.
+pub fn backup_saves(game: &Path, why: &str) -> Res<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    for h in homes_all(game) {
+        let saves = h.join("saves");
+        let has = |d: &Path| fs::read_dir(d).map(|r| r.flatten().next().is_some()).unwrap_or(false);
+        if !has(&saves) && !has(&h.join("sites")) {
+            continue;
+        }
+        let to = h.join("saves_backups").join(format!("{}-{why}", stamp_now()));
+        if saves.is_dir() {
+            copy_tree(&saves, &to.join("saves")).map_err(|x| format!("backing up {}: {x}", saves.display()))?;
+        }
+        if has(&h.join("sites")) {
+            copy_tree(&h.join("sites"), &to.join("sites")).map_err(|x| format!("backing up {}: {x}", h.display()))?;
+        }
+        out.push(to);
+    }
+    Ok(out)
+}
+
+/// Once per game folder: the saves backed up before the launcher's first start of the game (a marker in each home).
+pub fn backup_saves_once(game: &Path) -> Res<Vec<PathBuf>> {
+    let marked = homes_all(game).iter().all(|h| h.join("saves_backups").join("launcher_first_start.txt").is_file());
+    if marked {
+        return Ok(Vec::new());
+    }
+    let done = backup_saves(game, "before-mods")?;
+    for h in homes_all(game) {
+        let _ = fs::create_dir_all(h.join("saves_backups"));
+        let _ = fs::write(h.join("saves_backups").join("launcher_first_start.txt"), "The Dirt Town launcher backed up the saves here before its first start of the game with mods.\n");
+    }
+    Ok(done)
+}
+
+/// What the game's latest run said about refused saves ("save: refused ..." lines of the newest log/run.*.log in each
+/// data home). The backup folder alone does not tell: the game also keeps a dated copy of every save there.
+pub fn refused_saves(game: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for h in homes_all(game) {
+        let mut logs: Vec<PathBuf> = fs::read_dir(h.join("log")).into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|p| p.file_name().map_or(false, |n| n.to_string_lossy().starts_with("run."))).collect();
+        logs.sort_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok());
+        if let Some(last) = logs.last() {
+            for l in fs::read_to_string(last).unwrap_or_default().lines() {
+                if l.contains("save: refused") {
+                    out.push(l.trim().to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Every account's data home for this game folder (also those without sites or workshop yet).
+pub fn homes_all(game: &Path) -> Vec<PathBuf> {
+    let roots: Vec<PathBuf> = if game.join("steam_appid.txt").is_file() {
+        vec![game.join("out").join("home")]
+    } else {
+        let title = crate::core::guess_game(game).map(|g| g.0.name).unwrap_or("Dirt Town");
+        std::env::var_os("APPDATA").map(|a| vec![PathBuf::from(a).join(title)]).unwrap_or_default()
+    };
+    let mut out = Vec::new();
+    for r in roots {
+        for d in fs::read_dir(&r).into_iter().flatten().flatten() {
+            let p = d.path();
+            let n = d.file_name().to_string_lossy().to_string();
+            if p.is_dir() && n.chars().all(|c| c.is_ascii_digit()) && !n.is_empty() {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// The custom maps: (key "custom:sites/<id>" or "custom:workshop/<file id>/<stem>", its file).
 pub fn custom_maps(game: &Path) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();

@@ -965,6 +965,12 @@ pub fn last_start(game: &Path) -> Option<LastStart> {
 /// Problems the launcher can see without starting the game: the build, the sideloader, needs between mods.
 pub fn preflight(game: &Path, st: &GameState, mods: &[ModEntry]) -> Vec<(String, String)> {
     let mut out = Vec::new();
+    // a save the game refused at its last start (1.3.7): it is moved, not lost; how to get it back
+    let refused = crate::spawns::refused_saves(game);
+    if !refused.is_empty() {
+        out.push((String::new(), format!("At its last start the game refused a save (its map had changed since the save was made) and started that map fresh: {}. The save is not lost: the game keeps it, with a date in its name, in the backup folder next to your saves folder (%APPDATA%\\Dirt Town\\<your number>\\backup). To play it again: close the game, copy it back into saves under the map's name (for example flower_hill.save), and play it on the same Steam branch and with the same mods it was made with. The launcher also keeps copies in saves_backups there.",
+            refused.join(" | "))));
+    }
     if !st.stock() {
         out.push((String::new(), format!("{}. The sideloader only works on the stock files of a build it knows ({}) and stands down otherwise. {}", st.files_line(), known_builds(), st.wrong_build_help())));
     }
@@ -1454,18 +1460,24 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
 // ------------------------------------------------------------------ starting the game
 /// Starts the game. A copy with a steam_appid.txt (a test copy) is started directly; the Steam install is started
 /// through Steam, so Steam's own launch (overlay, play time) is as always. The sideloader loads either way.
+fn kept_note(kept: &[PathBuf]) -> String {
+    if kept.is_empty() { String::new() } else { format!("; your saves were backed up first in {}", kept.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")) }
+}
+
 pub fn play(game: &Path) -> Res<String> {
     if game_running(game) {
         return Err("Dirt Town is already running.".into());
     }
+    // the first start with mods from this launcher: the saves are copied first (1.3.7)
+    let kept = crate::spawns::backup_saves_once(game)?;
     if started_directly(game) {
         let child = std::process::Command::new(game.join(EXE)).current_dir(game).spawn().map_err(e("starting dirttown.exe"))?;
-        Ok(format!("started dirttown.exe directly (pid {})", child.id()))
+        Ok(format!("started dirttown.exe directly (pid {}){}", child.id(), kept_note(&kept)))
     } else {
         // Steam starts an app by its id: the demo and the full game have their own
         let g = which_game(game).ok_or_else(|| format!("which game {} holds could not be told (its exe is no build this launcher knows, and neither its size nor the folder's name says), so Steam was not asked: start it from Steam", game.display()))?;
         std::process::Command::new("cmd").args(["/C", "start", "", &format!("steam://rungameid/{}", g.app_id)]).spawn().map_err(e("asking Steam to start the game"))?;
-        Ok(format!("asked Steam to start {} (app {})", g.name, g.app_id))
+        Ok(format!("asked Steam to start {} (app {}){}", g.name, g.app_id, kept_note(&kept)))
     }
 }
 /// A copy with a steam_appid.txt, or a folder outside Steam's libraries (a test copy), is started by its exe.
@@ -1651,6 +1663,11 @@ pub fn bundled_packs() -> Vec<PathBuf> {
 /// plug-ins allowed: the pack beside the launcher came with it, and its README names them).
 pub fn easy_setup(game: &Path, pack: Option<&Path>, st: &GameState, pr: &Progress) -> Res<String> {
     let mut said = Vec::new();
+    // the saves first (1.3.7): a save the game refuses after a change is moved, not lost, but players lose track of it
+    pr.say("backing up your saves");
+    for d in crate::spawns::backup_saves(game, "before-setup")? {
+        said.push(format!("your saves are backed up in {}", d.display()));
+    }
     if st.sideloader != Sideloader::Current {
         pr.say("putting version.dll beside the game");
         install_sideloader(game)?;

@@ -1,5 +1,8 @@
 # What's new
 
+## 1.4.0
+- UPDATE and DOWNLOAD THE MODS find the mods pack in the newest release that has one, so a release with only a new launcher downloads quickly.
+
 ## 1.3.9
 - Maps page: machines you added now show when you continue a save on that map, not only on a new game. The game plays a saved game on the copy of the map it was started on, and the launcher now adds your machines to those copies too (written again the first time this launcher starts).
 - A RELEASE NOTES page: every version's notes, newest first.

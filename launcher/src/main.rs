@@ -158,7 +158,7 @@ fn cli(args: &[String]) -> Res<()> {
             println!("  launcher {} bytes, sha256 {}{}", a.size, a.sha256.as_deref().unwrap_or("NONE"), if rel.newer_launcher() { "  NEWER" } else { "" });
         }
         if let Some(a) = &rel.pack {
-            println!("  mods pack {} ({} bytes), sha256 {}  NOT BESIDE THE LAUNCHER", a.name, a.size, a.sha256.as_deref().unwrap_or("NONE"));
+            println!("  mods pack {} ({} bytes, from {}), sha256 {}  NOT BESIDE THE LAUNCHER", a.name, a.size, rel.pack_tag, a.sha256.as_deref().unwrap_or("NONE"));
         }
         if has("--check") || !rel.anything() {
             println!("{}", if rel.anything() { "an update is there" } else { "up to date" });

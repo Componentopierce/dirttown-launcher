@@ -9,7 +9,8 @@
 //!   - the launcher: the `DirtTownLauncher.exe` asset, checked the same way, is swapped in: the running exe is renamed
 //!     to `.old`, the new one put in its place, and started; the `.old` file goes at the next start.
 //! A download goes to a `.part` file first; a failure or CANCEL removes it and leaves everything as it was.
-//! For tests: DT_LAUNCHER_UPDATE_URL=<url of a releases/latest-shaped JSON> stands in for GitHub (http works too).
+//! For tests: DT_LAUNCHER_UPDATE_URL=<url of a releases/latest-shaped JSON> stands in for GitHub (http works too),
+//! DT_LAUNCHER_RELEASES_URL=<url of a releases list> for the pack of an earlier release (a release with no pack).
 
 use crate::core::{Progress, Res, PACK_EXT};
 use sha2::{Digest, Sha256};
@@ -37,6 +38,9 @@ pub struct Release {
     pub launcher: Option<Asset>,
     /// the mods pack, when this release carries one that is not the pack beside the launcher already
     pub pack: Option<Asset>,
+    /// the release the pack comes from: this one, or (1.4.0) the newest earlier release that has one when this one
+    /// carries the launcher alone
+    pub pack_tag: String,
 }
 impl Release {
     pub fn version_text(&self) -> String {
@@ -71,6 +75,40 @@ fn ua() -> String {
 fn latest_url() -> String {
     std::env::var("DT_LAUNCHER_UPDATE_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| LATEST.to_string())
 }
+/// The release list (newest first), for a mods pack when the latest release carries none. For tests:
+/// DT_LAUNCHER_RELEASES_URL=<url of a releases-shaped JSON list>.
+fn releases_url() -> String {
+    std::env::var("DT_LAUNCHER_RELEASES_URL").ok().filter(|u| !u.is_empty())
+        .unwrap_or_else(|| LATEST.replace("/releases/latest", "/releases?per_page=20"))
+}
+
+/// A release's launcher and mods pack assets.
+fn assets_of(v: &serde_json::Value) -> (Option<Asset>, Option<Asset>) {
+    let mut launcher = None;
+    let mut pack = None;
+    for a in v.get("assets").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
+        let name = a.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let url = a.get("browser_download_url").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let size = a.get("size").and_then(|x| x.as_u64()).unwrap_or(0);
+        let sha256 = a.get("digest").and_then(|x| x.as_str()).and_then(|d| d.strip_prefix("sha256:")).map(|h| h.to_ascii_lowercase());
+        let asset = Asset { name: name.clone(), url, size, sha256 };
+        if name.eq_ignore_ascii_case(EXE_ASSET) {
+            launcher = Some(asset);
+        } else if name.to_ascii_lowercase().ends_with(&format!(".{PACK_EXT}")) {
+            pack = Some(asset);
+        }
+    }
+    (launcher, pack)
+}
+
+/// The newest published release (no draft, no pre-release) that carries a mods pack: (its tag, the pack).
+fn newest_pack() -> Option<(String, Asset)> {
+    let r = agent().get(&releases_url()).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call().ok()?;
+    let v: serde_json::Value = serde_json::from_reader(r.into_reader()).ok()?;
+    v.as_array()?.iter()
+        .filter(|rel| !rel.get("draft").and_then(|x| x.as_bool()).unwrap_or(false) && !rel.get("prerelease").and_then(|x| x.as_bool()).unwrap_or(false))
+        .find_map(|rel| assets_of(rel).1.map(|p| (rel.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string(), p)))
+}
 
 /// The folder the launcher runs from (where the pack and the exe are swapped).
 pub fn exe_dir() -> Res<PathBuf> {
@@ -85,21 +123,14 @@ pub fn check(packs_here: &[(String, u64)]) -> Res<Release> {
     let v: serde_json::Value = serde_json::from_reader(r.into_reader()).map_err(|x| format!("GitHub's answer did not read ({x})"))?;
     let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let version = parse_version(&tag).ok_or_else(|| format!("the latest release's tag \"{tag}\" is not a version"))?;
-    let mut launcher = None;
-    let mut pack = None;
-    for a in v.get("assets").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
-        let name = a.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
-        let url = a.get("browser_download_url").and_then(|x| x.as_str()).unwrap_or("").to_string();
-        let size = a.get("size").and_then(|x| x.as_u64()).unwrap_or(0);
-        let sha256 = a.get("digest").and_then(|x| x.as_str()).and_then(|d| d.strip_prefix("sha256:")).map(|h| h.to_ascii_lowercase());
-        let asset = Asset { name: name.clone(), url, size, sha256 };
-        if name.eq_ignore_ascii_case(EXE_ASSET) {
-            launcher = Some(asset);
-        } else if name.to_ascii_lowercase().ends_with(&format!(".{PACK_EXT}")) && !packs_here.iter().any(|(n, s)| n.eq_ignore_ascii_case(&name) && *s == size) {
-            pack = Some(asset);
-        }
-    }
-    Ok(Release { tag, version, name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(), launcher, pack })
+    let (launcher, own_pack) = assets_of(&v);
+    // a release with the launcher alone (1.4.0 on: no 1.6 GB pack each time) points at the newest one that has a pack
+    let (pack_tag, pack) = match own_pack {
+        Some(p) => (tag.clone(), Some(p)),
+        None => newest_pack().map_or((String::new(), None), |(t, p)| (t, Some(p))),
+    };
+    let pack = pack.filter(|p| !packs_here.iter().any(|(n, s)| n.eq_ignore_ascii_case(&p.name) && *s == p.size));
+    Ok(Release { tag, version, name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(), launcher, pack, pack_tag })
 }
 
 /// Downloads `a` to `to` through `to.part`, checking its size and SHA-256 (refused when GitHub gave no digest).

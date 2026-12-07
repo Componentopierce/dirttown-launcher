@@ -1,5 +1,8 @@
 # What's new
 
+## 1.3.9
+- Controls and Help: the in-game spawner (` or both stick clicks) that brings any machine free, and DESPAWN for the one you look at.
+
 ## 1.3.8
 - Invisible machines: some mods draw their machines from another mod (Easy Mode and Hotrod Tractor from Demo Machine Meshes, Driver Clips from the hauler mods). Switching one on now switches on what it needs, switching off a needed mod asks first, and the Problems page names any mod left without what it needs.
 - Settings: RESTORE A SAVE lists the saves the game set aside and puts the one you pick back (the one in its place is kept).

@@ -28,9 +28,11 @@ pub const SHEETS: &[Sheet] = &[
             ("The wheel: everything with no button of its own", "-", "Y, point with the right stick, A picks, B closes"),
             ("Grade grid", "G", "Wheel"),
             ("Backup beepers on / off (one chirp on, two off)", "F5", "Hold Y, press Back"),
+            ("Spawner: open / close", "` (the key left of 1)", "Left stick click + right stick click together"),
+            ("In the spawner: move / pick / close", "-", "D-pad, A, B"),
             ("Debug dump / record take", "F8 / F9", "-"),
         ],
-        notes: &["The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own."],
+        notes: &["The spawner brings any machine, free: BRING TO ME, or AT THE STATION on maps with a Forward Station. Its LOOKING AT row has DESPAWN for the machine in front of you (it asks first when someone sits in it or it is loaded); a despawned machine can be fetched back from the Forward Station board. Online, only the host can spawn for now.", "The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own."],
     },
     Sheet {
         id: "excavator",

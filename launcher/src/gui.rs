@@ -1524,6 +1524,12 @@ impl App {
                 "In the game you can also buy machines at the Forward Station shop on a site.",
                 "Machines added on the Maps page can be put away and brought back at the Forward Station like the map's own. To take one off the map for good, press REMOVE on the Maps page.",
             ]);
+            section(ui, "Spawning machines in game", &[
+                "Press ` (the key left of 1), or on the pad left stick click and right stick click together, to open the spawner. Pick a machine and press BRING TO ME, or AT THE STATION on a map with a Forward Station. It costs nothing.",
+                "To take a machine away, look at it and open the spawner: the LOOKING AT row has DESPAWN. It asks first when someone sits in it or it is loaded. A despawned machine can be fetched back from the Forward Station board.",
+                "On the pad: d-pad moves, A picks, B closes. The key can be changed in your own settings.",
+                "Online, only the host can spawn machines for now.",
+            ]);
             section(ui, "Playing with friends", &[
                 "Everyone needs exactly the same mods: the same launcher and pack version, ALL ON, nothing extra added, and the same Steam branch.",
                 "The game turns away a friend whose mod files differ in any way, even a changed Tools setting.",

@@ -11,6 +11,8 @@
 //!   3. in each loader's load block the call that builds the class name, `call 0xdec550` (std::string(const char *), rcx = this,
 //!      rdx = class), goes through a stub that appends "_" and the row's kind (row+170h) when the kind is not empty. rbx is the
 //!      row in all eleven loaders (arg 5, kept in rbx from the prologue on), rdi the class.
+//!   4. the test after the slot test, `cmp r13,rbx ; je skip` (this row is not the class's first table), only validates and is FATAL
+//!      for a row that names its own file (`file = ...`, as every variant row of our sites does): its `je` becomes `jmp`.
 //! Every place is checked against its expected bytes first; one mismatch and nothing is written.
 
 use std::ffi::c_void;
@@ -127,6 +129,10 @@ pub unsafe fn apply(base: usize) -> Result<(usize, String), String> {
             [0x90, 0xe9] => already += 1,
             _ => return Err(format!("loader {k}: the slot test's jump at {je:#x} is not a je rel32")),
         }
+        let sh = rd(base, je + 6, 9);
+        if sh[..3] != [0x49, 0x39, 0xdd] || sh[3..5] != [0x0f, 0x84] {
+            return Err(format!("loader {k}: the test after the slot test ({:#x}) is not `cmp r13,rbx ; je rel32`", je + 6));
+        }
         let c = rd(base, *call, 5);
         let target = (*call as i64 + 5 + i32::from_le_bytes(c[1..5].try_into().unwrap()) as i64) as usize;
         if c[0] != 0xe8 || target != RVA_STRING_CTOR {
@@ -147,6 +153,11 @@ pub unsafe fn apply(base: usize) -> Result<(usize, String), String> {
             write(base + je, &new)?;
             n += 1;
         }
+        let b = rd(base, je + 9, 6);
+        let mut new = [0x90, 0xe9, 0, 0, 0, 0];
+        new[2..].copy_from_slice(&b[2..]);
+        write(base + je + 9, &new)?;
+        n += 1;
         let rel = page as i64 - (base + call + 5) as i64;
         let mut new = [0xe8, 0, 0, 0, 0];
         new[1..].copy_from_slice(&(rel as i32).to_le_bytes());

@@ -27,11 +27,14 @@ Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 22
 
 | What it does | Keyboard | Controller |
 |---|---|---|
-| Bucket out / in, in a straight line | X / Z | Left stick up / down |
-| Bucket up / down, in a straight line | Up / Down | Right stick up / down |
+| Arm (stick) out / in | W / S | Left stick up / down |
+| Boom | Up / Down | Right stick up / down |
 | Curl / dump | Left / Right, or left / right mouse button | Right stick left / right |
-| Swing; steer while driving | A / D | Left stick left / right |
-| Drive forward / back | W / S | RT / LT |
+| Swing | A / D | Left stick left / right |
+| Tracks | Left Shift + W / S / A / D | RT / LT forward, RB / LB back (right / left) |
+| Simple: bucket out / in, in a straight line | X / Z | Left stick up / down |
+| Simple: bucket up / down, in a straight line | Up / Down | Right stick up / down |
+| Simple: drive forward / back; A / D steer while driving | W / S | RT / LT |
 | Tiltrotator tilt | Q / E | Hold LB + right stick |
 | Tiltrotator turn | [ / ] | Hold LB + right stick |
 | Tiltrotator straight again | `\` | LB + A |
@@ -42,7 +45,7 @@ Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 22
 | Simple controls on / off | F2 | Hold Y, left stick click |
 | Range / warning light / horn / attachment lock | 1-9 / L / M / U | Wheel |
 
-Simple controls are on when you sit in. F2 switches to the game's own: W / S stick out / in, A / D swing, Up / Down boom, Left Shift + W / S / A / D tracks. On the pad: left stick arm and swing, right stick boom and bucket, RT / LT right and left track forward, RB / LB back.
+You start with the game's own controls (since 1.3.5). F2 (pad: hold Y, left stick click) switches to the simple ones, the rows marked Simple: the bucket moves in a straight line and the triggers drive. F2 again goes back.
 
 Logging heads: F6 grip, F10 saw (hold), F11 let go. Pad: hold Y, then RB grip, RT saw (hold), LB let go.
 
@@ -63,6 +66,7 @@ D4, D6N, D7, D8T, D355A, compact, Leitwolf, both graders, the track loader.
 | Grade hold on / off | J | A |
 | Blade float | N | B |
 | Range / horn / attachment | 1-9 / M / T | Wheel |
+| Leitwolf tiller up / down / follow or static | Page Up / Page Down / Home | Hold Y, d-pad up / down / left |
 
 Leitwolf wings: [ fold, ] open, \ picks both, left or right. One wing: ; / ' left fold / open, - / = right. Tiller: Page Up raise, Delete (or Page Down) lower, Home follow or static, 0 all the way. Pad: hold Y, then LB / RB fold / open, left stick click picks the wing, d-pad up / down / left the tiller.
 

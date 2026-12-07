@@ -260,7 +260,7 @@ pub fn prepare(game: &Path, addr: &str, info: &ServerInfo, allow_plugins: bool, 
         }
         pr.say(&format!("installing {} into the server's profile", p.name));
         fs::create_dir_all(&mods).map_err(e("making the profile's mods folder"))?;
-        let r = import_pack_into(game, &mods, &file, None, allow_plugins, &st, pr)?;
+        let r = import_release_into(game, &mods, &file, allow_plugins, &st, pr)?;
         rep.mods.extend(r.added.into_iter().chain(r.replaced));
         fs::write(&done, &p.name).map_err(e("noting the pack"))?;
     }

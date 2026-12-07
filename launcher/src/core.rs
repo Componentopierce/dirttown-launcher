@@ -1205,6 +1205,11 @@ pub fn import_pack(game: &Path, path: &Path, only: Option<&[String]>, allow_plug
 pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
     import_inner(game, mods, path, only, allow_plugins, st, pr, false)
 }
+/// A whole pack into a mods folder the way SET UP MODS does it: when the pack is a release, the mods an earlier
+/// release put there that it no longer carries go (a server's profile, so online play has the same mod set).
+pub fn import_release_into(game: &Path, mods: &Path, path: &Path, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
+    import_inner(game, mods, path, None, allow_plugins, st, pr, true)
+}
 /// `release`: the pack is the official mods (SET UP MODS, UPDATE): it also takes away the mods the last release put
 /// in that it no longer has (1.3.8, the user removing `mixer`).
 #[allow(clippy::too_many_arguments)]

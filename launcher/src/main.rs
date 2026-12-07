@@ -48,6 +48,20 @@ mod viewer;
 
 use core::*;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// This start is the first after a self-update (updater::first_start_after_update, 1.4.2).
+static AFTER_UPDATE: AtomicBool = AtomicBool::new(false);
+
+/// The command line's start steps that a window start also does: an older sideloader replaced, and after a
+/// self-update the base pack fetched and set up when the release's is not installed.
+fn cli_start(game: &Path, pr: &Progress) -> Res<()> {
+    println!("{}", refresh_sideloader(game).unwrap_or_else(|| "The sideloader is as it should be.".into()));
+    if AFTER_UPDATE.swap(false, Ordering::Relaxed) && updater::after_update_needed(game, &game_state(game)) {
+        println!("{}", updater::after_update(game, pr, &AtomicBool::new(false))?);
+    }
+    Ok(())
+}
 use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
@@ -276,7 +290,7 @@ fn cli(args: &[String]) -> Res<()> {
         }
         "tidy" => {
             // the start's tidy-up (core::refresh_sideloader, tidy_dropped, spawns::refresh_versions), for tests
-            println!("{}", refresh_sideloader(&game).unwrap_or_else(|| "The sideloader is as it should be.".into()));
+            cli_start(&game, &pr)?;
             println!("{}", tidy_dropped(&game, &game_state(&game)).unwrap_or_else(|| "Nothing to tidy.".into()));
             println!("{}", spawns::refresh_versions(&game).unwrap_or_else(|| "my_spawns is up to date.".into()));
         }
@@ -395,7 +409,10 @@ fn cli(args: &[String]) -> Res<()> {
             let id = if src.is_dir() { add_own_folder(&game, &src)? } else { add_own_zip(&game, &src)? };
             println!("added {id} and switched it on");
         }
-        "play" => println!("{}", play(&game)?),
+        "play" => {
+            cli_start(&game, &pr)?;
+            println!("{}", play(&game)?);
+        }
         "join" => {
             let addr = pos.first().ok_or("join HOST[:47102] [--game FOLDER] [--no-start] [--allow-plugins]")?;
             let info = servers::fetch_info(addr)?;
@@ -415,10 +432,20 @@ fn cli(args: &[String]) -> Res<()> {
 }
 
 fn main() {
-    updater::tidy_old(); // the .old launcher a finished self-update left
     let args: Vec<String> = std::env::args().skip(1).collect();
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let dropped = args.len() == 1 && args[0].to_lowercase().ends_with(".dtpack") && Path::new(&args[0]).is_file();
+    // the first start after a self-update (the window, or `tidy` / `play`) takes the after-update step once; any other
+    // command leaves the .old launcher, the sign of it, for that start
+    let starts = args.is_empty() || dropped || ["gui", "tidy", "play"].contains(&args[0].as_str());
+    let after = updater::first_start_after_update();
+    if after && starts {
+        updater::mark_after_update();
+        AFTER_UPDATE.store(true, Ordering::Relaxed);
+    }
+    if !after || starts {
+        updater::tidy_old(); // the .old launcher a finished self-update left
+    }
     if args.is_empty() || dropped || args[0] == "gui" {
         let o = gui::Opts {
             game: opt("--game").map(PathBuf::from),
@@ -427,6 +454,7 @@ fn main() {
             pack: if dropped { Some(PathBuf::from(&args[0])) } else { opt("--pack").map(PathBuf::from) },
             shot: opt("--shot").map(PathBuf::from),
             view: opt("--view").map(|v| v.split(',').filter_map(|x| x.trim().parse::<f32>().ok()).collect()),
+            after_update: AFTER_UPDATE.load(Ordering::Relaxed),
         };
         if let Err(x) = gui::run(o) {
             eprintln!("{x}");

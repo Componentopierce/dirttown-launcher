@@ -2,6 +2,7 @@
 
 ## 1.4.2
 - The mods come in two packs from now on: a big base pack (models, maps, sounds) that changes rarely, and a small tools pack. UPDATE downloads only the one that changed, and SET UP MODS fetches the base pack itself the first time.
+- Coming from 1.4.1 or older: the old launcher's UPDATE brings only the small tools pack, so the new launcher's first start downloads the new base pack and sets it up by itself (if that fails, SET UP MODS stays there to try again).
 - Maps page: the game's own snowmobile and dirt bike can be added to any map. The game keeps one of each per map, so the page says so instead of adding a second where a map has its own.
 - UPDATE and DOWNLOAD THE MODS find the mods pack in the newest release that has one, so a release with only a new launcher downloads quickly.
 - After an UPDATE the launcher puts its own, newer sideloader in by itself (no more "another version.dll" and PLAY WITHOUT MODS until you install it).

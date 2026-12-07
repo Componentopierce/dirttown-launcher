@@ -214,6 +214,13 @@ pub fn release_set(st: &GameState) -> Vec<(PathBuf, PackManifest)> {
 pub fn base_needed_in(set: &[(PathBuf, PackManifest)]) -> bool {
     set.iter().any(|(p, m)| pack_kind(p, m) == PackKind::Tools) && !set.iter().any(|(p, m)| pack_kind(p, m) == PackKind::Base)
 }
+/// The release's base pack is not installed at the release's version (1.4.2): it is not beside the launcher (an old
+/// launcher's UPDATE fetched only the tools pack), or one of its mods is missing or came from another pack.
+pub fn base_out_of_date(game: &Path, set: &[(PathBuf, PackManifest)]) -> bool {
+    let mods = game.join("mods");
+    base_needed_in(set) || set.iter().filter(|(p, m)| pack_kind(p, m) == PackKind::Base)
+        .any(|(_, m)| m.mods.iter().any(|x| installed_from(&mods, &x.id).as_deref() != Some(m.name.as_str())))
+}
 
 /// The sideloader this launcher installs, carried inside the exe. build.rs picks the file: DT_SIDELOADER_DLL if set,
 /// else loader/ built with `cargo build --release --target-dir target_sideload`.
@@ -1794,6 +1801,9 @@ pub struct Config {
     /// the launcher version whose "what's new" was last shown (1.3.6)
     #[serde(default)]
     pub seen_version: String,
+    /// the launcher version whose first start after a self-update ran its after-update step (1.4.2), so it runs once
+    #[serde(default)]
+    pub after_update_for: String,
 }
 fn config_path() -> Option<PathBuf> {
     // for tests: a settings file of their own, so the person's is neither read nor written
@@ -2143,6 +2153,35 @@ mod order_tests {
     }
     fn loadorder(g: &Path) -> String {
         fs::read_to_string(g.join("mods").join("loadorder.toml")).unwrap()
+    }
+
+    #[test]
+    fn base_out_of_date_after_an_old_update() {
+        let root = std::env::temp_dir().join(format!("dtl_base_test_{}", std::process::id()));
+        fs::remove_dir_all(&root).ok();
+        fs::create_dir_all(&root).unwrap();
+        std::env::set_var("DT_LAUNCHER_CONFIG", root.join("launcher_config.toml"));
+        let packs = root.join("packs");
+        fs::create_dir_all(&packs).unwrap();
+        let old = pack(&packs, "dirttown_mods_old.dtpack", "Dirt Town mods (full game), 1", 50, &["a", "b", "t1"]);
+        let base = pack(&packs, "dirttown_base_2.dtbase", "Dirt Town mods (full game), base 2", 100, &["a", "b", "c"]);
+        let tools = pack(&packs, "dirttown_tools_2.dtpack", "Dirt Town mods (full game), tools 2", 200, &["t1"]);
+        let read = |ps: &[&PathBuf]| -> Vec<(PathBuf, PackManifest)> { ps.iter().map(|p| (p.to_path_buf(), read_pack(p).unwrap())).collect() };
+        let pr = Progress::default();
+        // an old launcher's UPDATE: the old full pack set up, then the new tools pack alone beside the launcher
+        let g = game(&root, "g", &[]);
+        easy_setup(&g, &[old.clone()], &st(), &pr).unwrap();
+        easy_setup(&g, &[tools.clone()], &st(), &pr).unwrap();
+        let tools_only = release_set_from(&read(&[&tools]), &st());
+        assert!(base_out_of_date(&g, &tools_only), "no base pack beside the launcher");
+        // the base downloaded but not set up yet: its mods came from the old pack
+        let both = release_set_from(&read(&[&tools, &base]), &st());
+        assert!(base_out_of_date(&g, &both), "base beside, mods from the old pack");
+        easy_setup(&g, &[base.clone(), tools.clone()], &st(), &pr).unwrap();
+        assert!(!base_out_of_date(&g, &both), "set up: nothing to do");
+        // a classic full release has no base pack: nothing to do
+        assert!(!base_out_of_date(&g, &release_set_from(&read(&[&old]), &st())));
+        fs::remove_dir_all(&root).ok();
     }
 
     #[test]

@@ -254,6 +254,33 @@ pub fn setup(game: &Path, st: &crate::core::GameState, pr: &Progress, cancel: &A
     set_up(game, &crate::core::game_state(game), pr)
 }
 
+/// Whether this start is the first one after a self-update (1.4.2): the `.old` launcher the swap left is still there
+/// (call before tidy_old), and this version's after-update step has not run yet.
+pub fn first_start_after_update() -> bool {
+    let Ok(me) = std::env::current_exe() else { return false };
+    me.with_extension("exe.old").exists() && crate::core::load_config().after_update_for != env!("CARGO_PKG_VERSION")
+}
+/// Marks this version's after-update step as taken, so later starts never run it again.
+pub fn mark_after_update() {
+    let mut c = crate::core::load_config();
+    c.after_update_for = env!("CARGO_PKG_VERSION").to_string();
+    crate::core::save_config(&c);
+}
+/// Whether the after-update step has work: the release's base pack is not installed at the release's version.
+pub fn after_update_needed(game: &Path, st: &crate::core::GameState) -> bool {
+    st.stock() && crate::core::base_out_of_date(game, &crate::core::release_set(st))
+}
+/// The after-update step (1.4.2): a launcher up to 1.4.1 updates only the .dtpack (the tools pack), so the new
+/// launcher's first start downloads the base pack and sets everything up, as SET UP MODS does. On a failure nothing
+/// more is changed and SET UP MODS stays on the Start page.
+pub fn after_update(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
+    let st = crate::core::game_state(game);
+    match setup(game, &st, pr, cancel) {
+        Ok(s) => Ok(format!("Launcher updated: the new base mods pack is downloaded and set up. {s}")),
+        Err(x) => Err(format!("Launcher updated, but the new base mods pack could not be fetched or set up: {x} Your mods are as they were; press SET UP MODS to try again.")),
+    }
+}
+
 /// The packs beside the launcher, as (file name, size).
 pub fn packs_here() -> Vec<(String, u64)> {
     crate::core::bundled_packs().into_iter()

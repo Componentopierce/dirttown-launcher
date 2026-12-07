@@ -21,6 +21,8 @@ pub struct Opts {
     pub shot: Option<PathBuf>,
     /// --view yaw,pitch,zoom: the 3D view held still at that angle (degrees), for pictures
     pub view: Option<Vec<f32>>,
+    /// the first start after a self-update: fetch and set up the release's base pack when it is not installed (1.4.2)
+    pub after_update: bool,
 }
 
 // The game's start menu, as colours. The old names stay so every page takes them: CARD is paper, CREAM the ink text
@@ -148,6 +150,8 @@ struct App {
     whats_new: bool,
     /// frames counted for the DT_LAUNCHER_CLICKS test switch
     click_frame: u32,
+    /// the after-update step waits for the first refresh (the sideloader put right first), then runs once
+    after_update: bool,
 }
 
 struct MapsData {
@@ -215,6 +219,7 @@ pub fn run(o: Opts) -> Res<()> {
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         whats_new: false,
         click_frame: 0,
+        after_update: o.after_update,
     };
     // what's new: shown once after an update; a first install only remembers the version
     let me = env!("CARGO_PKG_VERSION");
@@ -2592,6 +2597,18 @@ impl eframe::App for App {
                 }
                 self.data = Some(l);
                 self.loading = None;
+                if std::mem::take(&mut self.after_update) && self.job.is_none() {
+                    if let (Some(game), Some(d)) = (self.game.clone(), &self.data) {
+                        if crate::updater::after_update_needed(&game, &d.state) {
+                            self.cancel.store(false, Ordering::Relaxed);
+                            let cancel = self.cancel.clone();
+                            self.run_job("Updating", move |pr| {
+                                pr.say("the launcher was updated: fetching the new base mods pack");
+                                crate::updater::after_update(&game, pr, &cancel)
+                            });
+                        }
+                    }
+                }
             }
         }
         if let Some(rx) = &self.update_rx {
@@ -2614,6 +2631,8 @@ impl eframe::App for App {
                 if r.is_ok() {
                     self.update = None;
                 }
+                // a job may have downloaded or removed packs beside the launcher (SET UP MODS fetching the base pack)
+                self.bundled = bundled_packs().into_iter().map(|p| { let m = read_pack(&p); (p, m) }).collect();
                 self.say(r);
                 self.export_pick = None;
                 self.refresh();

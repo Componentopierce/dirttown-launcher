@@ -1874,6 +1874,13 @@ no game folder picked
                 });
             });
         });
+        // one dirt bike and one snowmobile per map: the game removes a second at the start, so it is refused here
+        if let Some(s) = &add {
+            if let Some(why) = crate::spawns::mount_clash(&game, &crate::spawns::on_mods(&game), &s.site, &s.class, &spawns) {
+                self.say(Err(why));
+                add = None;
+            }
+        }
         if add.is_some() || remove.is_some() {
             let mut list = spawns.clone();
             if let Some(s) = add {

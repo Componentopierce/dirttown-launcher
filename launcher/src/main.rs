@@ -294,6 +294,9 @@ fn cli(args: &[String]) -> Res<()> {
                 let site = pos.first().ok_or("map-add SITE CLASS/KIND [X Z YAW]")?.clone();
                 let key = pos.get(1).ok_or("map-add SITE CLASS/KIND [X Z YAW]")?;
                 let m = machines.iter().find(|m| &m.key() == key || (m.kind.is_empty() && &m.class == key)).ok_or_else(|| format!("{key}: no such machine (see `maps`)"))?;
+                if let Some(why) = spawns::mount_clash(&game, &on, &site, &m.class, &list) {
+                    return Err(why);
+                }
                 let (sx, sz, syaw) = spawns::start_spot(&spawns::site_text(&game, &on, &site)?.0);
                 let n = |i: usize, d: f64| pos.get(i).and_then(|x| x.parse::<f64>().ok()).unwrap_or(d);
                 list.push(spawns::Spawn { site, class: m.class.clone(), kind: m.kind.clone(), file: m.file.clone(), x: n(2, sx + 10.0), z: n(3, sz + 8.0), yaw_deg: n(4, syaw), name: m.name.clone(), extra: m.extra.clone() });

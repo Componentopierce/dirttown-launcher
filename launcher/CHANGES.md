@@ -1,5 +1,8 @@
 # What's new
 
+## 1.4.0
+- Maps page: the game's own snowmobile and dirt bike can be added to any map. The game keeps one of each per map, so the page says so instead of adding a second where a map has its own.
+
 ## 1.3.9
 - Maps page: machines you added now show when you continue a save on that map, not only on a new game. The game plays a saved game on the copy of the map it was started on, and the launcher now adds your machines to those copies too (written again the first time this launcher starts).
 - A RELEASE NOTES page: every version's notes, newest first.

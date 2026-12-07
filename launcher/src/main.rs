@@ -16,7 +16,7 @@
 //!       import FILE [--only a,b] [--allow-plugins]
 //!       export FILE [--mods a,b] [--name N] [--author A] [--with-game-files] [--plain]   default: every mod that is ON; an official build locks the pack unless --plain
 //!       play
-//!       gui [--page home|library|maps|controls|packs|problems|settings] [--pick ID] [--pack FILE] [--shot OUT.png]
+//!       gui [--page home|library|maps|controls|packs|problems|settings|help|notes] [--pick ID] [--pack FILE] [--shot OUT.png]
 //!           [--view YAW,PITCH,ZOOM]  the window, for pictures; --view holds the 3D view still at that angle (degrees)
 //!       controls-md                 the Controls page as Markdown (docs/CONTROLS.md)
 //!       maps                        the machines and maps the Maps page offers, and what mods\my_spawns adds
@@ -28,6 +28,7 @@
 //! launcher's settings file.
 //!       report                      the Problems page's COPY REPORT text (no user name or Steam id)
 //!       deps                        what each mod needs from other mods; what is unmet now
+//!       tidy                        what a start does: mods the release beside the launcher dropped go
 //!       saves | restore-save N      the saves the game set aside in its backup folder; put the Nth back
 //!       update [--check]            the self-updater (updater.rs): what the latest GitHub release offers, or fetch it
 //!                                   (the mods pack set up into --game, then the launcher swapped in)
@@ -269,6 +270,11 @@ fn cli(args: &[String]) -> Res<()> {
             for (id, prov, files) in deps::unmet(&rows, &d) {
                 println!("UNMET: {id} is on, {} is off ({})", prov.join(" / "), files.join(", "));
             }
+        }
+        "tidy" => {
+            // the start's tidy-up (core::tidy_dropped), for tests
+            println!("{}", tidy_dropped(&game, &game_state(&game)).unwrap_or_else(|| "Nothing to tidy.".into()));
+            println!("{}", spawns::refresh_versions(&game).unwrap_or_else(|| "my_spawns is up to date.".into()));
         }
         "saves" => {
             // the saves the game set aside in its backup folder (Settings, RESTORE A SAVE)

@@ -54,6 +54,7 @@ enum Page {
     Servers,
     Settings,
     Help,
+    Notes,
 }
 
 struct Loaded {
@@ -62,6 +63,8 @@ struct Loaded {
     last: Option<LastStart>,
     /// what each mod needs from other mods (deps.rs), worked out with the list
     deps: std::collections::BTreeMap<String, Vec<crate::deps::Need>>,
+    /// what the start's tidy-up did (core::tidy_dropped: mods the new release dropped, after an UPDATE)
+    tidied: Option<String>,
 }
 struct Job {
     title: String,
@@ -167,6 +170,7 @@ pub fn run(o: Opts) -> Res<()> {
         Some("problems") => Page::Problems,
         Some("settings") => Page::Settings,
         Some("help") => Page::Help,
+        Some("notes") => Page::Notes,
         Some("servers") => Page::Servers,
         Some("home") => Page::Home,
         _ if o.pack.is_some() => Page::Packs,
@@ -427,6 +431,24 @@ pub fn report_for(game: &std::path::Path) -> String {
 fn beeper_home(game: &std::path::Path) -> Option<std::path::PathBuf> {
     crate::spawns::homes_all(game).into_iter()
         .max_by_key(|h| std::fs::metadata(h.join("settings.machine.toml")).and_then(|m| m.modified()).ok())
+}
+
+/// Every version's notes in the bundled CHANGES.md, newest first, up to this launcher's own version (a section for a
+/// version not out yet is left out): (version, its "- " lines).
+fn all_changes() -> Vec<(String, Vec<String>)> {
+    let me = crate::updater::own_version();
+    let mut out: Vec<((u32, u32, u32), String, Vec<String>)> = Vec::new();
+    for part in include_str!("../CHANGES.md").replace('\r', "").split("\n## ").skip(1) {
+        let mut lines = part.lines();
+        let v = lines.next().unwrap_or("").trim().to_string();
+        let Some(n) = crate::updater::parse_version(&v) else { continue };
+        if n > me {
+            continue;
+        }
+        out.push((n, v, lines.filter_map(|l| l.trim_end().strip_prefix("- ").map(String::from)).collect()));
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.into_iter().map(|(_, v, l)| (v, l)).collect()
 }
 
 /// This version's lines of the bundled CHANGES.md.
@@ -750,9 +772,13 @@ impl App {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let state = game_state(&game);
+            let tidied = match (tidy_dropped(&game, &state), crate::spawns::refresh_versions(&game)) {
+                (Some(a), Some(b)) => Some(format!("{a} {b}")),
+                (a, b) => a.or(b),
+            };
             let mods = list_mods(&game);
             let deps = crate::deps::needs(&game, &mods);
-            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps });
+            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied });
         });
         self.loading = Some(rx);
     }
@@ -841,6 +867,7 @@ impl App {
                 (Page::Servers, format!("Servers   {}", self.srv_list.len())),
                 (Page::Settings, "Settings".to_string()),
                 (Page::Help, "Help".to_string()),
+                (Page::Notes, "Release notes".to_string()),
             ];
             for (p, label) in items {
                 let on = self.page == p;
@@ -1466,6 +1493,9 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(format!("•  {}", &l[2..])).size(14.0).color(INK)).wrap());
                 }
                 ui.add_space(6.0);
+                if ui.button("ALL RELEASE NOTES").clicked() {
+                    self.page = Page::Notes;
+                }
                 if ui.button("GOT IT").clicked() {
                     self.whats_new = false;
                     self.cfg.seen_version = me.to_string();
@@ -1502,6 +1532,27 @@ impl App {
     }
 
     /// The Help page (1.3.6): what players asked most, short, in the launcher's look.
+    /// Every version's notes, newest first, from the CHANGES.md built into this launcher.
+    fn notes_page(&mut self, ui: &mut egui::Ui) {
+        banner_title(ui, "RELEASE NOTES");
+        ui.add_space(6.0);
+        let me = env!("CARGO_PKG_VERSION");
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for (v, lines) in all_changes() {
+                card(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let title = if v == me { format!("{v}   (this launcher)") } else { v.clone() };
+                    step_head(ui, "", &title, false);
+                    for l in &lines {
+                        ui.add(egui::Label::new(RichText::new(format!("\u{2022}  {l}")).size(14.5).color(INK)).wrap());
+                        ui.add_space(3.0);
+                    }
+                });
+                ui.add_space(12.0);
+            }
+        });
+    }
+
     fn help_page(&mut self, ui: &mut egui::Ui) {
         banner_title(ui, "HELP");
         ui.add_space(6.0);
@@ -1534,8 +1585,8 @@ impl App {
                 "The mods in the pack are encrypted so they can't be re-uploaded elsewhere. They work normally: a ticked mod loads. There is nothing to unlock.",
                 "They only open with the official launcher from the releases page.",
             ]);
-            section(ui, "Steam's staging branch", &[
-                "The mods work on the normal branch and on the staging branch (build 27184849). A different build turns the mods off until a new launcher comes out; the Start page says so.",
+            section(ui, "Steam branches and game updates", &[
+                "The mods work on Steam build 27184849 (the normal branch since 2026-12-07) and the older 27140130. A different build turns the mods off until a new launcher comes out; the Start page says so.",
                 "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
             ]);
             section(ui, "Help and bugs", &[
@@ -2510,7 +2561,10 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // results from the worker threads
         if let Some(rx) = &self.loading {
-            if let Ok(l) = rx.try_recv() {
+            if let Ok(mut l) = rx.try_recv() {
+                if let Some(t) = l.tidied.take() {
+                    self.toast = (t, false);
+                }
                 self.data = Some(l);
                 self.loading = None;
             }
@@ -2582,6 +2636,7 @@ impl eframe::App for App {
             Page::Servers => self.servers_page(ui),
             Page::Settings => self.settings(ui),
             Page::Help => self.help_page(ui),
+            Page::Notes => self.notes_page(ui),
         } });
         self.dialogs(ctx);
         if self.job.is_some() || self.loading.is_some() {

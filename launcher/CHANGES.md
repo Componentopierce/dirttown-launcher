@@ -1,9 +1,20 @@
 # What's new
 
+## 1.3.9
+- Maps page: machines you added now show when you continue a save on that map, not only on a new game. The game plays a saved game on the copy of the map it was started on, and the launcher now adds your machines to those copies too (written again the first time this launcher starts).
+- A RELEASE NOTES page: every version's notes, newest first.
+
 ## 1.3.8
+- The mixer truck is gone: the Mixer mod and the mixer on Feature Yard, Flower Works, Granite Bend and Ironwood Valley.
+- Saves keep loading on Steam's current build when a map's machines change (the game used to start the map fresh).
+- Cat D4, D6N, D7 and D8T push with their real weight and power; the D7 and D8T no longer bury their blades and stall.
+- Parked rollers draw as themselves, and the cab view of the rollers sits in the cab, not on the roof.
+- The quick coupler stays on the excavator when you let a bucket go (new: tell us if it still comes off).
+- A DIRT FUEL can in the wheel loader cabs.
 - Invisible machines: some mods draw their machines from another mod (Easy Mode and Hotrod Tractor from Demo Machine Meshes, Driver Clips from the hauler mods). Switching one on now switches on what it needs, switching off a needed mod asks first, and the Problems page names any mod left without what it needs.
 - Settings: RESTORE A SAVE lists the saves the game set aside and puts the one you pick back (the one in its place is kept).
 - Settings: backup beepers on or off and their volume.
+- Maps page: the machines you added follow a map that an update changed (the launcher's copy of the map is written again after every update).
 - UPDATE and SET UP MODS take away the mods the new release no longer has (Mixer goes in this one). Your own mods, mods from other packs and the machines you added on the Maps page stay.
 
 ## 1.3.7

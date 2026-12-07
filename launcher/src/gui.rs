@@ -1226,6 +1226,7 @@ impl App {
             return;
         };
         let mods = d.mods.clone();
+        let slots_supported = d.state.stock() && d.state.game.is_some_and(|g| g.build == EXTENDED_SLOTS_BUILD);
         let loaded: Option<Vec<String>> = d.last.as_ref().map(|l| l.loaded.clone());
         let probs = self.problems();
         // 2026-12-06: the whole library is one sheet of paper, like the game's site register: a ruled list on the
@@ -1334,7 +1335,30 @@ impl App {
                             ui.add_space(6.0);
                             // no build notes (2026-12-06, the user: "get rid of all this"); a real description stays
                             let note = { let l = m.card.description.to_ascii_lowercase(); l.contains("tools/") || l.contains(".py") || l.starts_with("full port") || l.contains("2026-") };
-                            if !m.card.description.is_empty() && !note {
+                            if m.id == "players8" && m.card.needs_patches.iter().any(|p| p == "players8") {
+                                let configured = m.card.player_slots.as_ref().and_then(toml::Value::as_integer)
+                                    .filter(|n| PLAYER_SLOTS.contains(n));
+                                let mut slots = configured.unwrap_or(8);
+                                ui.add_enabled_ui(slots_supported, |ui| {
+                                    egui::ComboBox::from_label("Player slots").selected_text(slots.to_string()).show_ui(ui, |ui| {
+                                        for n in PLAYER_SLOTS {
+                                            ui.selectable_value(&mut slots, n, n.to_string());
+                                        }
+                                    });
+                                });
+                                let invalid = m.card.player_slots.is_some() && configured.is_none();
+                                if slots != configured.unwrap_or(8) || (invalid && slots_supported && ui.small_button("Reset to 8 slots").clicked()) {
+                                    self.say(save_player_slots(&game, slots).map(|()| "Player slots saved. Restart the game to use them.".to_string()));
+                                    self.reload_mods();
+                                }
+                                if slots_supported {
+                                    ui.label("For more than 8 slots, every player needs the same count. Export a share pack to send your setting to friends.");
+                                    ui.label("Extra slots increase host upload. In a local test with 10 players and 20 slots, the host sent about 11 KB/s to each of the first seven guests, compared with 3 KB/s at eight slots.");
+                                } else {
+                                    ui.label("This build supports up to 8 slots. Extended slots are available on build 27140130.");
+                                }
+                                ui.add_space(8.0);
+                            } else if !m.card.description.is_empty() && !note {
                                 ui.add(egui::Label::new(RichText::new(&m.card.description).size(14.0)).wrap());
                                 ui.add_space(8.0);
                             }

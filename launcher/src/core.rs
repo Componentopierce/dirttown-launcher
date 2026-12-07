@@ -817,6 +817,8 @@ pub struct Card {
     pub code: Vec<String>,
     #[serde(default)]
     pub plugins: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_slots: Option<toml::Value>,
     /// false: never goes into a share pack unless asked for by name with the game-files switch
     #[serde(default)]
     pub redistribute: Option<bool>,
@@ -972,6 +974,22 @@ pub fn list_mods_in(mods: &Path) -> Vec<ModEntry> {
         m.carries_third = m.card.embeds.iter().filter(|x| third.contains(*x)).cloned().collect();
     }
     out
+}
+
+pub const EXTENDED_SLOTS_BUILD: u64 = 27140130;
+pub const PLAYER_SLOTS: std::ops::RangeInclusive<i64> = 8..=32;
+
+pub fn save_player_slots(game: &Path, slots: i64) -> Res<()> {
+    if !PLAYER_SLOTS.contains(&slots) {
+        return Err("Choose between 8 and 32 player slots.".to_string());
+    }
+    let path = game.join("mods").join("players8").join("mod.toml");
+    let mut doc = fs::read_to_string(&path).map_err(e("reading players8 settings"))?
+        .parse::<toml_edit::DocumentMut>().map_err(e("reading players8 settings"))?;
+    doc["player_slots"] = toml_edit::value(slots);
+    let tmp = path.with_extension("toml.new");
+    fs::write(&tmp, doc.to_string()).map_err(e("saving players8 settings"))?;
+    fs::rename(&tmp, &path).map_err(e("saving players8 settings"))
 }
 
 pub fn save_order(game: &Path, rows: &[(String, bool)]) -> Res<()> {
@@ -2182,6 +2200,30 @@ mod order_tests {
         // a classic full release has no base pack: nothing to do
         assert!(!base_out_of_date(&g, &release_set_from(&read(&[&old]), &st())));
         fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn saving_player_slots_preserves_the_mod_card() {
+        let root = std::env::temp_dir().join(format!("dtl_slots_test_{}", std::process::id()));
+        let dir = root.join("mods").join("players8");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mod.toml");
+        let original = "# Existing mod card\nname = 'Multiplayer'\nneeds_patches = ['players8']\n";
+        fs::write(&path, original).unwrap();
+
+        save_player_slots(&root, 20).unwrap();
+        let edited = fs::read_to_string(&path).unwrap();
+        assert!(edited.starts_with(original));
+        let card: Card = toml::from_str(&edited).unwrap();
+        assert_eq!(card.player_slots.and_then(|v| v.as_integer()), Some(20));
+        assert_eq!(card.needs_patches, ["players8"]);
+        assert!(save_player_slots(&root, 33).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+        fs::remove_dir(root.join("mods")).unwrap();
+        fs::remove_dir(root).unwrap();
     }
 
     #[test]

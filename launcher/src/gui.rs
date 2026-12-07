@@ -1488,6 +1488,7 @@ impl App {
                 "On any other map: the Maps page. Pick a machine, pick the map, press ADD TO MAP, then PLAY THIS MAP (or start the game and pick that map).",
                 "A saved game keeps the machines it had. If an added machine doesn't show, start that map fresh (a new game on it).",
                 "In the game you can also buy machines at the Forward Station shop on a site.",
+                "Machines added on the Maps page stay on the map: the Forward Station can only put away the map's own machines. To take one away, press REMOVE on the Maps page.",
             ]);
             section(ui, "Playing with friends", &[
                 "Everyone needs exactly the same mods: the same launcher and pack version, ALL ON, nothing extra added, and the same Steam branch.",
@@ -1774,7 +1775,7 @@ no game folder picked
                         }
                         if !spawns.is_empty() {
                             ui.add_space(6.0);
-                            ui.label(type_("They stand near where you start on that map, from the next time the game starts. A saved game keeps them too: the map builds every machine, then puts back the saved ones.", 11.5).color(MUTED));
+                            ui.label(type_("They stand near where you start on that map, from the next time the game starts. A saved game keeps them too: the map builds every machine, then puts back the saved ones. Machines added here stay on the map: the Forward Station can only put away the map's own machines.", 11.5).color(MUTED));
                         }
                     });
                 });

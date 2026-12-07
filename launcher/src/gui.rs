@@ -1489,6 +1489,12 @@ impl App {
                 "A saved game keeps the machines it had. If an added machine doesn't show, start that map fresh (a new game on it).",
                 "In the game you can also buy machines at the Forward Station shop on a site.",
             ]);
+            section(ui, "Playing with friends", &[
+                "Everyone needs exactly the same mods: the same launcher and pack version, ALL ON, nothing extra added, and the same Steam branch.",
+                "The game turns away a friend whose mod files differ in any way, even a changed Tools setting.",
+                "Join from the game's start screen (Join a game) rather than a Steam invite link: a slow start can time out.",
+                "Someone turned away? Both of you open Problems, press COPY REPORT and compare the mods lines.",
+            ]);
             section(ui, "PROTECTED mods", &[
                 "The mods in the pack are encrypted so they can't be re-uploaded elsewhere. They work normally: a ticked mod loads. There is nothing to unlock.",
                 "They only open with the official launcher from the releases page.",

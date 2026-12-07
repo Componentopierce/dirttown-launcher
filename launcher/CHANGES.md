@@ -1,7 +1,8 @@
 # What's new
 
 ## 1.3.6
-- A Help page: how to get machines into the game, what PROTECTED means, the staging branch, where to ask.
+- Library: ticking a single mod works again (the click went to the row).
+- A Help page: how to get machines into the game, playing with friends, what PROTECTED means, the staging branch, where to ask.
 - Problems page: COPY REPORT puts a short report on the clipboard (no user name or Steam id) to paste in Discord.
 - Maps page: PLAY THIS MAP starts the game straight on that map (it continues your save there if you have one).
 - Maps page: a mod excavator added to Flower Hill (or a map made from it) now stands as itself, not as the game's own.

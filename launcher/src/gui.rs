@@ -1526,8 +1526,8 @@ impl App {
             ]);
             section(ui, "Spawning machines in game", &[
                 "Press ` (the key left of 1), or on the pad left stick click and right stick click together, to open the spawner. Pick a machine and press BRING TO ME, or AT THE STATION on a map with a Forward Station. It costs nothing.",
-                "To take a machine away, look at it and open the spawner: the LOOKING AT row has DESPAWN. It asks first when someone sits in it or it is loaded. A despawned machine can be fetched back from the Forward Station board.",
-                "On the pad: d-pad moves, A picks, B closes.",
+                "To put a machine away, stand by it and open the spawner: the NEAR YOU row names it (Page Up / Page Down, or LB / RB, steps to another) and Delete (pad: X) puts it away after a confirm. A machine put away can be fetched back from the Forward Station board.",
+                "In the panel: arrow keys move and change tab (MACHINES, ATTACHMENTS, TRAILERS), Enter picks, Tab switches BRING TO ME and AT THE STATION, Backspace or Esc closes. On the pad: d-pad, A picks, B closes. The mouse works too.",
                 "To change the key, open dt_spawner_user.toml in the game's data home (%APPDATA%\\Dirt Town\\<number>, where dt_beeper_user.toml is; the game writes it on its first start) and set key = \"f6\", say: `, insert, home, end, pageup, pagedown, pause, scrolllock, backslash, f1 to f12 or a letter. pad = false turns off the two-stick-click shortcut.",
                 "Online, only the host can spawn machines for now.",
             ]);

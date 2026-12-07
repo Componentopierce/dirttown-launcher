@@ -1,11 +1,16 @@
 # What's new
 
+## 1.3.8
+- Invisible machines: some mods draw their machines from another mod (Easy Mode and Hotrod Tractor from Demo Machine Meshes, Driver Clips from the hauler mods). Switching one on now switches on what it needs, switching off a needed mod asks first, and the Problems page names any mod left without what it needs.
+- Settings: RESTORE A SAVE lists the saves the game set aside and puts the one you pick back (the one in its place is kept).
+- Settings: backup beepers on or off and their volume.
+- UPDATE and SET UP MODS take away the mods the new release no longer has (Mixer goes in this one). Your own mods, mods from other packs and the machines you added on the Maps page stay.
+
 ## 1.3.7
 - Forward Station: DESPAWN and RESPAWN reach machines that mods or the Maps page add, and a machine you put away comes back as its own model with SPAWN, also after a reload (the last one put away first).
 - Reverse beepers on dozers, loaders and haulers; F5 (pad: Y + Back) mutes them.
 - Your saves are backed up before SET UP MODS and before the launcher first starts the game (in saves_backups next to them).
 - Problems page: if the game refused a save because its map had changed, it says where the save is and how to get it back.
-- Invisible machines: some mods draw their machines from another mod (Easy Mode and Hotrod Tractor from Demo Machine Meshes, Driver Clips from the hauler mods). Switching one on now switches on what it needs, switching off a needed mod asks first, and the Problems page names any mod left without what it needs.
 
 ## 1.3.6
 - Library: ticking a single mod works again (the click went to the row).

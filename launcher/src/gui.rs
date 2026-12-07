@@ -62,6 +62,8 @@ struct Loaded {
     last: Option<LastStart>,
     /// what each mod needs from other mods (deps.rs), worked out with the list
     deps: std::collections::BTreeMap<String, Vec<crate::deps::Need>>,
+    /// what the start's tidy-up did (core::tidy_dropped: mods the new release dropped, after an UPDATE)
+    tidied: Option<String>,
 }
 struct Job {
     title: String,
@@ -750,9 +752,10 @@ impl App {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let state = game_state(&game);
+            let tidied = tidy_dropped(&game, &state);
             let mods = list_mods(&game);
             let deps = crate::deps::needs(&game, &mods);
-            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps });
+            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied });
         });
         self.loading = Some(rx);
     }
@@ -2503,7 +2506,10 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // results from the worker threads
         if let Some(rx) = &self.loading {
-            if let Ok(l) = rx.try_recv() {
+            if let Ok(mut l) = rx.try_recv() {
+                if let Some(t) = l.tidied.take() {
+                    self.toast = (t, false);
+                }
                 self.data = Some(l);
                 self.loading = None;
             }

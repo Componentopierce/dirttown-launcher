@@ -1344,6 +1344,53 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
     Ok(rep)
 }
 
+/// At the launcher's start (1.3.8). An UPDATE runs in the old launcher, so a 1.3.7 set the 1.3.8 release up with its
+/// own step, which takes nothing away. The new launcher does it here: the newest release pack beside it, when it is
+/// the one set up here (every one of its mods installed), takes away the mods an earlier release put in that it no
+/// longer carries, by dropped_by's rules (release mods only, the quarter limit). Nothing while the game runs.
+/// Returns what it did, when it did anything.
+pub fn tidy_dropped(game: &Path, st: &GameState) -> Option<String> {
+    if game_running(game) {
+        return None;
+    }
+    let mods = game.join("mods");
+    let m = bundled_packs().into_iter()
+        .filter_map(|p| read_pack(&p).ok())
+        .filter(|m| is_release(m) && pack_fits(m, st).is_ok())
+        .max_by_key(|m| m.made_unix)?;
+    if !m.mods.iter().all(|x| mods.join(&x.id).join("mod.toml").is_file()) {
+        return None;
+    }
+    let gone = dropped_by(&mods, &m);
+    if gone.is_empty() {
+        return None;
+    }
+    crate::locked::forget_all();
+    let mut rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    let mut done = Vec::new();
+    for id in gone {
+        if fs::remove_dir_all(mods.join(&id)).is_err() {
+            continue;
+        }
+        fs::remove_file(mods.join(".installed").join(format!("{id}.toml"))).ok();
+        rows.retain(|r| r.0 != id);
+        done.push(id);
+    }
+    if done.is_empty() {
+        return None;
+    }
+    let _ = save_order_in(&mods, &rows);
+    let mut said = format!("Removed {} (the new mods no longer have {}).", done.join(", "), if done.len() == 1 { "it" } else { "them" });
+    if !crate::spawns::read_spawns(game).is_empty() {
+        match crate::spawns::drop_missing(game) {
+            Ok(d) if !d.is_empty() => said.push_str(&format!(" Taken off your maps: {}.", d.join(", "))),
+            Ok(_) => {}
+            Err(x) => said.push_str(&format!(" The machines you added to maps could not be written again ({x}).")),
+        }
+    }
+    Some(said)
+}
+
 #[derive(Debug, Default)]
 pub struct ExportReport {
     pub mods: Vec<String>,

@@ -28,6 +28,7 @@
 //! launcher's settings file.
 //!       report                      the Problems page's COPY REPORT text (no user name or Steam id)
 //!       deps                        what each mod needs from other mods; what is unmet now
+//!       tidy                        what a start does: mods the release beside the launcher dropped go
 //!       saves | restore-save N      the saves the game set aside in its backup folder; put the Nth back
 //!       update [--check]            the self-updater (updater.rs): what the latest GitHub release offers, or fetch it
 //!                                   (the mods pack set up into --game, then the launcher swapped in)
@@ -269,6 +270,10 @@ fn cli(args: &[String]) -> Res<()> {
             for (id, prov, files) in deps::unmet(&rows, &d) {
                 println!("UNMET: {id} is on, {} is off ({})", prov.join(" / "), files.join(", "));
             }
+        }
+        "tidy" => {
+            // the start's tidy-up (core::tidy_dropped), for tests
+            println!("{}", tidy_dropped(&game, &game_state(&game)).unwrap_or_else(|| "Nothing to tidy.".into()));
         }
         "saves" => {
             // the saves the game set aside in its backup folder (Settings, RESTORE A SAVE)

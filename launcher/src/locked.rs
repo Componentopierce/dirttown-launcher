@@ -70,7 +70,7 @@ fn split(p: &Path) -> Option<(PathBuf, String)> {
 }
 
 fn not_found(p: &Path) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::NotFound, format!("{} is not in its locked mod", p.display()))
+    std::io::Error::new(std::io::ErrorKind::NotFound, format!("{} is not in its protected mod", p.display()))
 }
 
 /// The bytes of a file: a real file, or a locked mod's file decrypted in memory.

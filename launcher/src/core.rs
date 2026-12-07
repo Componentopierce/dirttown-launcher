@@ -106,7 +106,7 @@ pub const PACK_FORMAT_LOCKED: u32 = 2;
 /// The About lines (side bar; `--help` on the command line).
 pub const ABOUT_SHORT: &str = "Code: MIT licence. Mods: all rights reserved, no re-upload to the Workshop or elsewhere.";
 pub const ABOUT_LICENCE: &str = "The launcher and sideloader source code is open source under the MIT licence (LICENSE in the GitHub repository). The mod packs and everything in them (maps, models, textures, shaders, sounds, plug-ins) are all rights reserved: play them through the launcher, but do not extract, copy or re-upload them to the Steam Workshop or anywhere else. Some mods are converted from other people's work; the Library shows each one's source.";
-pub const ABOUT_BUILD: &str = if dtcrypt::HAVE_KEY { "official build: opens locked packs" } else { "public source build: plain mods only, locked packs need the official launcher" };
+pub const ABOUT_BUILD: &str = if dtcrypt::HAVE_KEY { "official build: opens protected packs" } else { "public source build: plain mods only, protected packs need the official launcher" };
 /// Set: export writes a plain (format 1) pack even when this build could lock it. Default: an official build locks.
 pub static EXPORT_PLAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Whether an export now makes a locked pack.
@@ -1088,7 +1088,7 @@ pub fn read_pack(path: &Path) -> Res<PackManifest> {
     z.by_name("pack.toml").map_err(|_| "this file has no pack.toml: not a Dirt Town share pack".to_string())?.read_to_string(&mut text).map_err(e("pack.toml"))?;
     let m: PackManifest = toml::from_str(&text).map_err(e("pack.toml"))?;
     if m.format == PACK_FORMAT_LOCKED && !crate::locked::have_key() {
-        return Err(format!("\"{}\" is a locked pack: {}. Nothing was changed.", m.name, crate::locked::NEED_OFFICIAL));
+        return Err(format!("\"{}\" is a protected pack: {}. Nothing was changed.", m.name, crate::locked::NEED_OFFICIAL));
     }
     if m.format != PACK_FORMAT && m.format != PACK_FORMAT_LOCKED {
         return Err(format!("this launcher reads pack formats {PACK_FORMAT} and {PACK_FORMAT_LOCKED}; the pack is format {} (made with a newer launcher?)", m.format));
@@ -1215,7 +1215,7 @@ pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[St
             let cf = dir.join(crate::locked::FILE_NAME);
             // (a mod of a locked pack with nothing but its card, picture and plug-ins has no container)
             if cf.is_file() {
-                pr.say(&format!("checking {} (locked)", md.id));
+                pr.say(&format!("checking {} (protected)", md.id));
                 let k = crate::locked::Container::open(&cf).map_err(|x| format!("{}: {x}. Nothing was installed.", md.id))?;
                 k.verify().map_err(|x| format!("{}: {x}. Nothing was installed.", md.id))?;
             }
@@ -1316,7 +1316,7 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
         // a locked mod never leaves as loose files: it travels only inside a locked pack
         let shut: Vec<&str> = chosen.iter().filter(|m| m.locked.is_some()).map(|m| m.id.as_str()).collect();
         if !shut.is_empty() {
-            return Err(format!("{} {} locked (from an official pack), so {} only go into a locked pack, which only the official launcher makes. No pack was written.",
+            return Err(format!("{} {} protected (from an official pack), so {} only go into a protected pack, which only the official launcher makes. No pack was written.",
                 shut.join(", "), if shut.len() == 1 { "is" } else { "are" }, if shut.len() == 1 { "it can" } else { "they can" }));
         }
     }
@@ -1402,7 +1402,7 @@ pub fn export_pack(game: &Path, ids: &[String], with_game_files: bool, out: &Pat
                 }
                 let in_container = p.ancestors().skip(1).any(|a| a.file_name().map_or(false, |n| n.eq_ignore_ascii_case(crate::locked::FILE_NAME)));
                 if in_container && !(lock && plain_mod) {
-                    return Err(format!("{}/{rel}: a locked mod's file cannot go into a plain pack", m.id)); // never reached: checked above
+                    return Err(format!("{}/{rel}: a protected mod's file cannot go into a plain pack", m.id)); // never reached: checked above
                 }
                 zw.start_file(format!("mods/{}/{rel}", m.id), opts).map_err(e(&rel))?;
                 // a plug-in mod installed from an older locked pack: its files come out of its container, in memory

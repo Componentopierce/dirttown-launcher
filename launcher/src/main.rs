@@ -271,7 +271,7 @@ fn cli(args: &[String]) -> Res<()> {
             for m in list_mods(&game) {
                 println!("{:3} {:24} {:8} {:>5} files {:>8}  {}{}{}{}", if m.on { "ON" } else { "off" }, m.id, m.card.version, m.files, mb(m.bytes), m.card.name,
                          if m.third_party() { "  [3rd party]" } else { "" }, if m.game_files { "  [game files]" } else { "" },
-                         match &m.locked { None => String::new(), Some(None) => "  [locked]".into(), Some(Some(x)) => format!("  [locked, NOT readable: {x}]") });
+                         match &m.locked { None => String::new(), Some(None) => "  [protected]".into(), Some(Some(x)) => format!("  [protected, NOT readable: {x}]") });
             }
         }
         "enable" | "disable" => {
@@ -323,7 +323,7 @@ fn cli(args: &[String]) -> Res<()> {
             crate::core::EXPORT_PLAIN.store(has("--plain"), std::sync::atomic::Ordering::Relaxed);
             let locks = crate::core::export_locks();
             let rep = export_pack(&game, &ids, has("--with-game-files"), &out, &name, &opt("--author").unwrap_or_default(), &pr)?;
-            println!("{} pack written: {} ({}), {} mods, {} files, {} unpacked", if locks { "locked (format 2)" } else { "plain (format 1)" }, out.display(), mb(rep.pack_bytes), rep.mods.len(), rep.files, mb(rep.bytes));
+            println!("{} pack written: {} ({}), {} mods, {} files, {} unpacked", if locks { "protected (format 2)" } else { "plain (format 1)" }, out.display(), mb(rep.pack_bytes), rep.mods.len(), rep.files, mb(rep.bytes));
             println!("third party work in it ({}): {}", rep.third_party.len(), if rep.third_party.is_empty() { "none".to_string() } else { rep.third_party.join(", ") });
             println!("left out, built from another game's own files: {}", if rep.left_out.is_empty() { "none".to_string() } else { rep.left_out.join(", ") });
         }

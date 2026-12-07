@@ -356,9 +356,9 @@ fn type_(text: impl Into<String>, size: f32) -> RichText {
     RichText::new(text).family(egui::FontFamily::Monospace).size(size)
 }
 
-fn chip(ui: &mut egui::Ui, text: &str, fg: Color32) {
+fn chip(ui: &mut egui::Ui, text: &str, fg: Color32) -> egui::Response {
     egui::Frame::none().stroke(Stroke::new(1.3, fg)).rounding(Rounding::same(1.0)).inner_margin(egui::Margin::symmetric(6.0, 1.0))
-        .show(ui, |ui| ui.label(type_(text, 12.0).color(fg)));
+        .show(ui, |ui| ui.label(type_(text, 12.0).color(fg))).response.interact(egui::Sense::hover())
 }
 /// A sheet of paper with a soft shadow, as the game's register and tickets.
 fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
@@ -938,7 +938,7 @@ impl App {
                     Sideloader::Current => chip(ui, "SIDELOADER INSTALLED", GREEN),
                     Sideloader::Missing => chip(ui, "SIDELOADER NOT INSTALLED", AMBER),
                     Sideloader::Other(_) => chip(ui, "ANOTHER VERSION.DLL", RED),
-                }
+                };
                 chip(ui, &format!("{n_on} OF {n_all} MODS ON"), CREAM);
             });
             ui.add_space(18.0);
@@ -1149,8 +1149,8 @@ impl App {
                                     if let Some(x) = &m.locked {
                                         // a locked mod (official pack); a public build cannot read it
                                         match x {
-                                            None => chip(ui, "LOCKED", MUTED),
-                                            Some(why) => { chip(ui, "LOCKED: NEEDS THE OFFICIAL LAUNCHER", RED); ui.label("").on_hover_text(why.as_str()); }
+                                            None => { chip(ui, "PROTECTED", MUTED).on_hover_text("Encrypted so it can't be re-uploaded. Works normally."); }
+                                            Some(why) => { chip(ui, "PROTECTED: NEEDS THE OFFICIAL LAUNCHER", RED).on_hover_text(why.as_str()); }
                                         }
                                     }
                                     if let Some(l) = &loaded {
@@ -1744,11 +1744,11 @@ impl App {
                 let ids: Vec<String> = chosen.iter().map(|m| m.id.clone()).collect();
                 let plan = export_plan(&mods, &ids, self.with_game_files);
                 ui.label(RichText::new(if crate::core::export_locks() {
-                    "This official launcher writes a locked pack: each mod's files are encrypted and only open in the official launcher."
+                    "This official launcher writes a protected pack: each mod's files are encrypted (so they can't be re-uploaded) and only open in the official launcher."
                 } else if chosen.iter().any(|m| m.locked.is_some()) {
-                    "Locked mods (from an official pack) can only go into a locked pack, which only the official launcher makes."
+                    "Protected mods (from an official pack) can only go into a protected pack, which only the official launcher makes."
                 } else {
-                    "This launcher writes a plain pack (it has no key for locked packs)."
+                    "This launcher writes a plain pack (it has no key for protected packs)."
                 }).size(11.5).color(MUTED));
                 if let Err(x) = &plan {
                     ui.label(RichText::new(x).color(RED));

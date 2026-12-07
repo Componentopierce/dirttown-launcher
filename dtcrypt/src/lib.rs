@@ -37,7 +37,7 @@ const HEAD: usize = 60;
 const ENTRY_FIXED: usize = 2 + 8 + 8 + 8 + 1 + 12;
 
 /// What a build without the key says about a locked pack or mod.
-pub const NEED_OFFICIAL: &str = "this is a locked (encrypted) official mod: it needs the official Dirt Town launcher from the releases page. A launcher built from the public source has no key and runs plain mods only";
+pub const NEED_OFFICIAL: &str = "this is a protected (encrypted) official mod: it needs the official Dirt Town launcher from the releases page. A launcher built from the public source has no key and runs plain mods only";
 
 /// true when this build carries the pack master key (an official build).
 pub const HAVE_KEY: bool = key::HAVE;
@@ -106,7 +106,7 @@ pub struct Entry {
 /// encrypted. `progress` gets the plain bytes done.
 pub fn write_container<W: Write + Seek>(out: &mut W, salt: &[u8; 16], names: &[String], mut read: impl FnMut(usize) -> Result<Vec<u8>, String>, mut progress: impl FnMut(u64)) -> Result<Vec<Entry>, String> {
     let files: Vec<(&String, usize)> = names.iter().zip(0..).collect();
-    let key = pack_key(salt).ok_or_else(|| "this launcher has no pack key, so it cannot make a locked pack (only the official build can)".to_string())?;
+    let key = pack_key(salt).ok_or_else(|| "this launcher has no pack key, so it cannot make a protected pack (only the official build can)".to_string())?;
     let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
     let index_plain_len = 4 + names.iter().map(|p| ENTRY_FIXED + p.len()).sum::<usize>();
     let index_len = index_plain_len + 16;
@@ -174,10 +174,10 @@ pub enum OpenError {
 impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            OpenError::NotContainer(s) => write!(f, "not a locked mod container ({s})"),
+            OpenError::NotContainer(s) => write!(f, "not a protected mod container ({s})"),
             OpenError::NoKey => write!(f, "{NEED_OFFICIAL}"),
-            OpenError::WrongKey => write!(f, "this locked mod was made for another launcher (its key does not fit this one)"),
-            OpenError::Damaged(s) => write!(f, "the locked mod is damaged or was changed ({s}); import its pack again"),
+            OpenError::WrongKey => write!(f, "this protected mod was made for another launcher (its key does not fit this one)"),
+            OpenError::Damaged(s) => write!(f, "the protected mod is damaged or was changed ({s}); import its pack again"),
         }
     }
 }

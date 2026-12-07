@@ -1134,6 +1134,7 @@ impl App {
                             }
                             let picked = self.picked.as_deref() == Some(m.id.as_str()) || (self.picked.is_none() && i == 0);
                             let trouble = probs.iter().any(|p| p.0 == m.id);
+                            let mut pick_this = false;
                             let fr = egui::Frame::none().fill(if picked { TICKET } else { Color32::TRANSPARENT }).inner_margin(egui::Margin::symmetric(6.0, 3.0));
                             let resp = fr.show(ui, |ui| {
                                 ui.set_width(ui.available_width());
@@ -1142,7 +1143,15 @@ impl App {
                                     if ui.checkbox(&mut on, "").changed() {
                                         act = Some((i, 0));
                                     }
-                                    ui.label(bold(m.card.name.to_uppercase(), 15.0).color(if m.on { INK } else { MUTED }));
+                                    // the name picks the row; the tick box and UP / DOWN take their own clicks (2026-12-07: a click
+                                    // area over the whole row, added after them, took every click, so one mod could not be ticked)
+                                    let nr = ui.add(egui::Label::new(bold(m.card.name.to_uppercase(), 15.0).color(if m.on { INK } else { MUTED })).sense(egui::Sense::click()));
+                                    if nr.clicked() {
+                                        pick_this = true;
+                                    }
+                                    if nr.hovered() && !picked {
+                                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                    }
                                     if trouble {
                                         chip(ui, "PROBLEM", RED);
                                     }
@@ -1173,15 +1182,12 @@ impl App {
                                         }
                                     });
                                 });
-                            }).response.interact(egui::Sense::click());
+                            }).response;
                             // the register's ruled line under each row
                             let y = resp.rect.bottom();
                             ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
-                            if resp.clicked() {
+                            if pick_this {
                                 self.picked = Some(m.id.clone());
-                            }
-                            if resp.hovered() && !picked {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
                         }
                     });

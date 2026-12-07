@@ -1,5 +1,8 @@
 # What's new
 
+## 1.4.0
+- Controls and Help: the in-game spawner (` or both stick clicks) that brings any machine, attachment or trailer free, and puts away the one near you.
+
 ## 1.3.9
 - Maps page: machines you added now show when you continue a save on that map, not only on a new game. The game plays a saved game on the copy of the map it was started on, and the launcher now adds your machines to those copies too (written again the first time this launcher starts).
 - A RELEASE NOTES page: every version's notes, newest first.

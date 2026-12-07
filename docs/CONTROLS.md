@@ -17,7 +17,15 @@ In every seat and on foot.
 | The wheel: everything with no button of its own | - | Y, point with the right stick, A picks, B closes |
 | Grade grid | G | Wheel |
 | Backup beepers on / off (one chirp on, two off) | F5 | Hold Y, press Back |
+| Spawner: open / close | ` (the key left of 1) | Left stick click + right stick click together |
+| Spawner: move / change tab | Up / Down, Left / Right | D-pad up / down, left / right |
+| Spawner: pick (spawn, yes) | Enter or Space | A |
+| Spawner: close / no | Backspace or Esc | B or Start |
+| Spawner: BRING TO ME or AT THE STATION | Tab | Y |
+| Spawner: put away the machine NEAR YOU / step to another | Delete / Page Up, Page Down | X / LB, RB |
 | Debug dump / record take | F8 / F9 | - |
+
+The spawner brings any machine, attachment or trailer free (tabs MACHINES, ATTACHMENTS, TRAILERS): BRING TO ME, or AT THE STATION on maps with a Forward Station. Its NEAR YOU row puts away the machine beside you, after a confirm; a machine put away can be fetched back from the Forward Station board. The keys work only while the panel is open, and the mouse works on every button. Online, only the host can spawn for now.
 
 The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own.
 

@@ -270,6 +270,14 @@ pub fn spawn_rows(text: &str) -> BTreeMap<String, (f64, f64, f64)> {
                     }
                     _ => {}
                 }
+                // a machine the recipe places itself, `{ tool = "machine", name = "<class>" }` (Flower Hill's locked
+                // excavator): it too takes the class's first table (seen 2026-12-06: with a plain first table at its
+                // spot, an added SK480 on Flower Hill stood as itself, not as the game's excavator)
+                if s("tool") == Some("machine") {
+                    if let (Some(m), Some(x), Some(z)) = (s("name"), n("x"), n("z")) {
+                        out.entry(format!("machine:{m}")).or_insert((x, z, n("yaw_deg").unwrap_or(0.0)));
+                    }
+                }
                 t.values().for_each(|x| walk(x, out));
             }
             toml::Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
@@ -631,7 +639,7 @@ pub fn save_spawns(game: &Path, spawns: &[Spawn], machines: &[Machine]) -> Res<S
             // excavator spot, far from the start). So the map's own machine gets a plain first table on its spawn
             // row, and the added one stands where it was put.
             if before.get(&s.class).is_none() && !kept.contains(&s.class) {
-                if let Some((x, z, yaw)) = spawns_here.get(&s.class) {
+                if let Some((x, z, yaw)) = spawns_here.get(&s.class).or_else(|| spawns_here.get(&format!("machine:{}", s.class))) {
                     text.push_str(&format!("
 # {SPAWN_MOD}: the map's own {} on its spawn row, so the added one does not take its place
 [[{}]]

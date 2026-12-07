@@ -1488,6 +1488,12 @@ pub struct Config {
     /// look for a new release on GitHub when the launcher starts (None: yes, the default)
     #[serde(default)]
     pub update_check: Option<bool>,
+    /// the first-run tip was closed (1.3.6)
+    #[serde(default)]
+    pub tip_seen: bool,
+    /// the launcher version whose "what's new" was last shown (1.3.6)
+    #[serde(default)]
+    pub seen_version: String,
 }
 fn config_path() -> Option<PathBuf> {
     // for tests: a settings file of their own, so the person's is neither read nor written

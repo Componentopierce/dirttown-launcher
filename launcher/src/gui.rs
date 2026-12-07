@@ -53,6 +53,7 @@ enum Page {
     Problems,
     Servers,
     Settings,
+    Help,
 }
 
 struct Loaded {
@@ -136,6 +137,8 @@ struct App {
     update_later: bool,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     restart: Arc<std::sync::atomic::AtomicBool>,
+    /// show this version's notes once on the Start page (an update happened since the last start)
+    whats_new: bool,
 }
 
 struct MapsData {
@@ -157,6 +160,7 @@ pub fn run(o: Opts) -> Res<()> {
         Some("packs") => Page::Packs,
         Some("problems") => Page::Problems,
         Some("settings") => Page::Settings,
+        Some("help") => Page::Help,
         Some("servers") => Page::Servers,
         Some("home") => Page::Home,
         _ if o.pack.is_some() => Page::Packs,
@@ -199,7 +203,21 @@ pub fn run(o: Opts) -> Res<()> {
         update_later: false,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        whats_new: false,
     };
+    // what's new: shown once after an update; a first install only remembers the version
+    let me = env!("CARGO_PKG_VERSION");
+    if app.cfg.seen_version != me && app.shot.is_none() {
+        // an update from a launcher before 1.3.6 has no seen_version yet, but has saved its game folder
+        app.whats_new = !app.cfg.seen_version.is_empty() || !app.cfg.game.is_empty();
+        if !app.whats_new && app.persist {
+            app.cfg.seen_version = me.to_string();
+            save_config(&app.cfg);
+        }
+    }
+    if std::env::var_os("DT_LAUNCHER_SHOW_NEW").is_some() {
+        app.whats_new = true; // test switch for pictures
+    }
     // the update check: one HTTPS GET to GitHub on a worker thread, unless switched off (or a picture run, unless a
     // test URL is given)
     let test_url = std::env::var_os("DT_LAUNCHER_UPDATE_URL").is_some();
@@ -337,6 +355,154 @@ fn png_image(bytes: &[u8]) -> Option<egui::ColorImage> {
         _ => return None,
     };
     Some(egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba))
+}
+
+/// The report COPY REPORT puts on the clipboard (1.3.6; also `DirtTownLauncher report`): versions, build and branch,
+/// the mods, the problems and the sideloader log's last 40 lines, with the Windows user's folder and the Steam account
+/// ids taken out.
+pub fn report_for(game: &std::path::Path) -> String {
+    let st = game_state(game);
+    let mods = list_mods(game);
+    let mut t = String::new();
+    t.push_str(&format!("Dirt Town launcher {} / sideloader {SIDELOADER_VERSION}
+", env!("CARGO_PKG_VERSION")));
+    t.push_str(&format!("game: {}
+", st.files_line()));
+    t.push_str(&format!("steam build {} branch {}
+", st.steam_build.map_or("?".to_string(), |b| b.to_string()), st.steam_beta.clone().unwrap_or_else(|| "public".to_string())));
+    t.push_str(&format!("{}
+", st.summary()));
+    let on: Vec<&str> = mods.iter().filter(|m| m.on).map(|m| m.id.as_str()).collect();
+    let off: Vec<&str> = mods.iter().filter(|m| !m.on).map(|m| m.id.as_str()).collect();
+    t.push_str(&format!("mods on ({}): {}
+", on.len(), on.join(", ")));
+    t.push_str(&format!("mods off ({}): {}
+", off.len(), off.join(", ")));
+    let mut probs = preflight(game, &st, &mods);
+    if let Some(l) = last_start(game) {
+        for i in &l.issue {
+            probs.push((i.mod_id.clone(), format!("at the last start: {}", i.text)));
+        }
+    }
+    t.push_str(&format!("problems ({}):
+", probs.len()));
+    for (who, p) in probs {
+        t.push_str(&format!("  {}: {p}
+", if who.is_empty() { "game" } else { &who }));
+    }
+    if let Ok(log) = std::fs::read_to_string(game.join("dirttown_loader.log")) {
+        let lines: Vec<&str> = log.lines().collect();
+        t.push_str("sideloader log, last lines:
+");
+        for l in &lines[lines.len().saturating_sub(40)..] {
+            t.push_str(&format!("  {l}
+"));
+        }
+    }
+    for h in crate::spawns::homes(game) {
+        if let Some(acct) = h.file_name().map(|x| x.to_string_lossy().to_string()).filter(|a| a.len() > 4) {
+            t = t.replace(&acct, "<account>");
+        }
+    }
+    // the full game's real account folder, also when this is a test copy
+    if let Some(a) = std::env::var_os("APPDATA") {
+        for d in std::fs::read_dir(std::path::PathBuf::from(a).join("Dirt Town")).into_iter().flatten().flatten() {
+            let n = d.file_name().to_string_lossy().to_string();
+            if n.len() > 4 && n.chars().all(|c| c.is_ascii_digit()) {
+                t = t.replace(&n, "<account>");
+            }
+        }
+    }
+    scrub(&t)
+}
+
+/// This version's lines of the bundled CHANGES.md.
+fn changes_for(v: &str) -> String {
+    let all = include_str!("../CHANGES.md");
+    let head = format!("## {v}");
+    let Some(a) = all.find(&head) else { return String::new() };
+    let rest = &all[a + head.len()..];
+    rest[..rest.find("\n## ").unwrap_or(rest.len())].to_string()
+}
+
+/// Personal bits out of a report: the Windows user's folder becomes %USERPROFILE%, the user name <user>, a 17-digit
+/// Steam id <steamid>.
+fn scrub(t: &str) -> String {
+    let mut t = t.to_string();
+    if let Some(home) = std::env::var_os("USERPROFILE").map(|h| h.to_string_lossy().to_string()).filter(|h| h.len() > 3) {
+        for v in [home.clone(), home.replace('\\', "/")] {
+            let low = t.to_lowercase();
+            let mut out = String::new();
+            let mut i = 0;
+            let lv = v.to_lowercase();
+            while let Some(k) = low[i..].find(&lv) {
+                out.push_str(&t[i..i + k]);
+                out.push_str("%USERPROFILE%");
+                i += k + lv.len();
+            }
+            out.push_str(&t[i..]);
+            t = out;
+        }
+    }
+    if let Some(u) = std::env::var_os("USERNAME").map(|u| u.to_string_lossy().to_string()).filter(|u| u.len() > 2) {
+        t = t.replace(&u, "<user>");
+    }
+    // 17-digit Steam ids (7656...)
+    let b = t.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i].is_ascii_digit() && (i == 0 || !b[i - 1].is_ascii_digit()) {
+            let mut j = i;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j - i == 17 && t[i..].starts_with("7656") {
+                out.push_str("<steamid>");
+                i = j;
+                continue;
+            }
+            out.push_str(&t[i..j]);
+            i = j;
+            continue;
+        }
+        let ch = t[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// PLAY THIS MAP (1.3.6): the sideloader's start switch (`dt_autostart.toml` beside the exe, read once at the start
+/// screen, then renamed .used) picks the map's row as if clicked: continue (action 3) when the map has a save, else
+/// a new game (action 1). Then the game is started as PLAY does.
+pub fn play_map(game: &std::path::Path, site: &str, spawns: &[crate::spawns::Spawn]) -> Res<String> {
+    play_map_with(game, site, spawns, true)
+}
+/// `start`: false only for tests (`map-play --dry`): the start file is written, the game is not started.
+pub fn play_map_with(game: &std::path::Path, site: &str, spawns: &[crate::spawns::Spawn], start: bool) -> Res<String> {
+    let st = game_state(game);
+    // any sideloader since 2026-12-04 reads the start switch, an older release's too
+    if matches!(st.sideloader, Sideloader::Missing) || !st.stock() {
+        return Err("PLAY THIS MAP needs the mods set up (Start page). Until then, start the game and pick the map in its site list.".into());
+    }
+    let custom = site.starts_with(crate::spawns::CUSTOM);
+    let has_rows = spawns.iter().any(|s| s.site == site);
+    // the row the game lists: a custom map with added machines is our copy; without, the player's own
+    let row = if custom && has_rows { crate::spawns::custom_out_id(site) } else { site.rsplit('/').next().unwrap_or(site).to_string() };
+    let save_names = if custom && !has_rows { vec![format!("player-{row}.save"), format!("{row}.save")] } else { vec![format!("{row}.save")] };
+    let saved = crate::spawns::homes(game).iter().any(|h| save_names.iter().any(|n| h.join("saves").join(n).is_file()));
+    let action = if saved { 3 } else { 1 };
+    std::fs::write(game.join("dt_autostart.toml"), format!("# PLAY THIS MAP (the launcher's Maps page): read once by the sideloader at the start screen\nsite = \"{row}\"\nwait_frames = 60\naction = {action}\n"))
+        .map_err(|x| format!("writing dt_autostart.toml: {x}"))?;
+    if !start {
+        return Ok(format!("dt_autostart.toml written: site {row}, action {action}"));
+    }
+    let r = play(game);
+    if r.is_err() {
+        let _ = std::fs::remove_file(game.join("dt_autostart.toml"));
+    }
+    r.map(|s| format!("{s}; it opens on the map ({})", if saved { "continuing your save" } else { "a new game" }))
 }
 
 /// The 3D view's paint: the machine's own colours where its config gives them.
@@ -653,6 +819,7 @@ impl App {
                 (Page::Problems, if n_problems > 0 { format!("Problems   {n_problems}") } else { "Problems".to_string() }),
                 (Page::Servers, format!("Servers   {}", self.srv_list.len())),
                 (Page::Settings, "Settings".to_string()),
+                (Page::Help, "Help".to_string()),
             ];
             for (p, label) in items {
                 let on = self.page == p;
@@ -727,6 +894,7 @@ impl App {
             if !no_mods || self.update.as_ref().map_or(false, |u| u.newer_launcher()) {
                 self.update_banner(ui);
             }
+            self.start_notes(ui);
             // ---------------- 1. the game
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1243,6 +1411,99 @@ impl App {
         ui.add_space(16.0);
     }
 
+    /// The Start page's once-only notes (1.3.6): what's new after an update, and a first-run tip pointing at Help.
+    fn start_notes(&mut self, ui: &mut egui::Ui) {
+        let me = env!("CARGO_PKG_VERSION");
+        if self.whats_new {
+            let notes = changes_for(me);
+            paper(ui, TICKET, |ui| {
+                ui.set_width(ui.available_width());
+                step_head(ui, "", &format!("What's new in {me}"), false);
+                for l in notes.lines().filter(|l| l.starts_with("- ")) {
+                    ui.add(egui::Label::new(RichText::new(format!("•  {}", &l[2..])).size(14.0).color(INK)).wrap());
+                }
+                ui.add_space(6.0);
+                if ui.button("GOT IT").clicked() {
+                    self.whats_new = false;
+                    self.cfg.seen_version = me.to_string();
+                    if self.persist {
+                        save_config(&self.cfg);
+                    }
+                }
+            });
+            ui.add_space(16.0);
+        } else if !self.cfg.tip_seen && self.shot.is_none() || std::env::var_os("DT_LAUNCHER_SHOW_TIP").is_some() {
+            card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(bold("NEW HERE?", 18.0).color(INK));
+                ui.add(egui::Label::new(RichText::new("Set up the mods below, then press PLAY. To put a mod machine on a map, use the Maps page. Everything else: the Help page.").size(14.0).color(INK)).wrap());
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if ui.button("OPEN HELP").clicked() {
+                        self.page = Page::Help;
+                        self.cfg.tip_seen = true;
+                        if self.persist {
+                            save_config(&self.cfg);
+                        }
+                    }
+                    if ui.button("GOT IT").clicked() {
+                        self.cfg.tip_seen = true;
+                        if self.persist {
+                            save_config(&self.cfg);
+                        }
+                    }
+                });
+            });
+            ui.add_space(16.0);
+        }
+    }
+
+    /// The Help page (1.3.6): what players asked most, short, in the launcher's look.
+    fn help_page(&mut self, ui: &mut egui::Ui) {
+        banner_title(ui, "HELP");
+        ui.add_space(6.0);
+        let section = |ui: &mut egui::Ui, title: &str, lines: &[&str]| {
+            card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                step_head(ui, "", title, false);
+                for l in lines {
+                    ui.add(egui::Label::new(RichText::new(*l).size(14.5).color(INK)).wrap());
+                    ui.add_space(3.0);
+                }
+            });
+            ui.add_space(12.0);
+        };
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            section(ui, "Getting machines into the game", &[
+                "On a mod map they are already there: Feature Yard, Flower Hill Quarries and the others have the mod machines parked near the start.",
+                "On any other map: the Maps page. Pick a machine, pick the map, press ADD TO MAP, then PLAY THIS MAP (or start the game and pick that map).",
+                "A saved game keeps the machines it had. If an added machine doesn't show, start that map fresh (a new game on it).",
+                "In the game you can also buy machines at the Forward Station shop on a site.",
+            ]);
+            section(ui, "PROTECTED mods", &[
+                "The mods in the pack are encrypted so they can't be re-uploaded elsewhere. They work normally: a ticked mod loads. There is nothing to unlock.",
+                "They only open with the official launcher from the releases page.",
+            ]);
+            section(ui, "Steam's staging branch", &[
+                "The mods work on the normal branch and on the staging branch (build 27184849). A different build turns the mods off until a new launcher comes out; the Start page says so.",
+                "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
+            ]);
+            section(ui, "Help and bugs", &[
+                "Ask in the Dirt Town Discord, where you found the launcher.",
+                "Something broken? Open the Problems page and press COPY REPORT, then paste it in Discord. It has no user name or Steam id in it.",
+            ]);
+        });
+    }
+
+    fn report(&self) -> String {
+        match &self.game {
+            Some(g) => report_for(g),
+            None => scrub(&format!("Dirt Town launcher {} / sideloader {SIDELOADER_VERSION}
+no game folder picked
+", env!("CARGO_PKG_VERSION"))),
+        }
+    }
+
     /// Asks for a model; read on a worker thread unless it is the one already shown or coming.
     fn want_model(&mut self, key: String, f: impl FnOnce(u64) -> Res<crate::viewer::Model> + Send + 'static) {
         if self.model_key == key {
@@ -1462,10 +1723,18 @@ impl App {
                                 ui.add(egui::Label::new(RichText::new(format!("Your own map: it shows in the game as \"{cur} + my machines\", a copy with its own saves. Your map stays as it is.")).size(13.0).color(AMBER)).wrap());
                             }
                             ui.add_space(6.0);
-                            if big_button(ui, "ADD TO MAP", INK, CARD, !site_id.is_empty()) {
-                                add = Some(crate::spawns::Spawn { site: site_id.clone(), class: m.class.clone(), kind: m.kind.clone(), file: m.file.clone(),
-                                    x: self.map_spot.0, z: self.map_spot.1, yaw_deg: self.map_spot.2, name: m.name.clone(), extra: m.extra.clone() });
-                            }
+                            ui.horizontal(|ui| {
+                                if big_button(ui, "ADD TO MAP", INK, CARD, !site_id.is_empty()) {
+                                    add = Some(crate::spawns::Spawn { site: site_id.clone(), class: m.class.clone(), kind: m.kind.clone(), file: m.file.clone(),
+                                        x: self.map_spot.0, z: self.map_spot.1, yaw_deg: self.map_spot.2, name: m.name.clone(), extra: m.extra.clone() });
+                                }
+                                ui.add_space(8.0);
+                                if ui.add_enabled(!site_id.is_empty() && self.job.is_none(), egui::Button::new(bold("PLAY THIS MAP", 16.0).color(INK)).min_size(Vec2::new(180.0, 60.0)))
+                                    .on_hover_text("Starts the game straight on this map. It continues your save there if you have one.").clicked() {
+                                    let r = play_map(&game, &site_id, &spawns);
+                                    self.say(r);
+                                }
+                            });
                         }
                         ui.add_space(14.0);
                         step_head(ui, "", "Added to maps", false);
@@ -1849,6 +2118,15 @@ impl App {
     fn problems_page(&mut self, ui: &mut egui::Ui) {
         let Some(game) = self.game.clone() else { return };
         banner_title(ui, "PROBLEMS");
+        ui.horizontal(|ui| {
+            if ui.button("COPY REPORT").on_hover_text("A short report for Discord: versions, build, mods, problems and the last log lines. No user name or Steam id.").clicked() {
+                let r = self.report();
+                ui.output_mut(|o| o.copied_text = r);
+                self.toast = ("Report copied. Paste it in Discord (Ctrl+V).".to_string(), false);
+            }
+            ui.label(type_("paste it in Discord when you ask for help", 12.5).color(MUTED));
+        });
+        ui.add_space(4.0);
         let probs = self.problems();
         let Some(d) = &self.data else { return };
         let (state, last) = (d.state.clone(), d.last.clone());
@@ -2118,6 +2396,7 @@ impl eframe::App for App {
             Page::Problems => self.problems_page(ui),
             Page::Servers => self.servers_page(ui),
             Page::Settings => self.settings(ui),
+            Page::Help => self.help_page(ui),
         } });
         self.dialogs(ctx);
         if self.job.is_some() || self.loading.is_some() {

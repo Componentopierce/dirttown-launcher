@@ -26,6 +26,7 @@
 //! has: the full game when both are installed.
 //! For tests: DT_LAUNCHER_STEAM_ROOT=<folder> stands in for Steam's own folder, DT_LAUNCHER_CONFIG=<file> for the
 //! launcher's settings file.
+//!       report                      the Problems page's COPY REPORT text (no user name or Steam id)
 //!       update [--check]            the self-updater (updater.rs): what the latest GitHub release offers, or fetch it
 //!                                   (the mods pack set up into --game, then the launcher swapped in)
 //! Network: `servers` and `join` (servers.rs, plain HTTP to a dtserver), and the update check (updater.rs, one HTTPS
@@ -141,6 +142,11 @@ fn cli(args: &[String]) -> Res<()> {
         }
         return Ok(());
     }
+    if cmd == "report" {
+        // the Problems page's COPY REPORT, printed
+        print!("{}", gui::report_for(&resolve_game(opt("--game"))?));
+        return Ok(());
+    }
     if cmd == "update" {
         let rel = updater::check(&updater::packs_here())?;
         println!("latest release {} (version {}); this launcher {}", rel.tag, rel.version_text(), env!("CARGO_PKG_VERSION"));
@@ -246,6 +252,10 @@ fn cli(args: &[String]) -> Res<()> {
             for (i, s) in spawns::read_spawns(&game).iter().enumerate() {
                 println!("added {i}: {}/{} on {} at {} {} {}", s.class, s.kind, s.site, s.x, s.z, s.yaw_deg);
             }
+        }
+        "map-play" => {
+            let site = pos.first().ok_or("map-play SITE [--dry]")?;
+            println!("{}", gui::play_map_with(&game, site, &spawns::read_spawns(&game), !has("--dry"))?);
         }
         "map-add" | "map-remove" => {
             let on = spawns::on_mods(&game);

@@ -1,0 +1,24 @@
+# What's new
+
+## 1.3.6
+- A Help page: how to get machines into the game, what PROTECTED means, the staging branch, where to ask.
+- Problems page: COPY REPORT puts a short report on the clipboard (no user name or Steam id) to paste in Discord.
+- Maps page: PLAY THIS MAP starts the game straight on that map (it continues your save there if you have one).
+- Maps page: a mod excavator added to Flower Hill (or a map made from it) now stands as itself, not as the game's own.
+
+## 1.3.5
+- The Library's LOCKED tag now reads PROTECTED: the mods are encrypted so they can't be re-uploaded, and they work normally.
+
+## 1.3.4
+- Maps page: your own maps (made in the editor, or from the Workshop) are listed as "custom".
+
+## 1.3.3
+- Maps page: the Cat 637K, Kenworth T800, Peterbilt 379 and Liebherr TA230 can be added again.
+
+## 1.3.2
+- Knows the Steam staging build 27184849.
+
+## 1.3.1
+- The launcher updates itself and the mods from GitHub (only when you press UPDATE).
+- A plain message when the game is on Steam's staging or a beta branch.
+- Maps page: added machines stand near where you start, with their own model and paint.

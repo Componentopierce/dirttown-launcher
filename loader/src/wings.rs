@@ -469,6 +469,9 @@ static TILLER_VOLUME: AtomicU32 = AtomicU32::new(0);
 /// 1000 while the tiller is down and its drum turns; and how fast the machine moves, 0..1000 at 2 m/s
 static TILLER_RUN: AtomicU32 = AtomicU32::new(0);
 static TILLER_CHURN: AtomicU32 = AtomicU32::new(0);
+static TILLER_AT: AtomicU64 = AtomicU64::new(0); // when TILLER_RUN was last set (the loudest of the last 0.1 s)
+static TILLER_WAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TILLER_SAID: AtomicU32 = AtomicU32::new(0);
 static HEARD_MS: AtomicU64 = AtomicU64::new(0);
 
 unsafe extern "system" fn h_rig(a: usize, machine: usize, c: usize, d: usize) -> usize {
@@ -518,6 +521,12 @@ fn sound() {
     unsafe {
         const RATE: f32 = 22050.0;
         const N: usize = 441;
+        // 2026-12-07: the output opens only when there is something to play (a wing or the blade moving, the tiller at
+        // work), not at start-up: an idle synth holds no audio device, and a test harness that takes waveOut over at the
+        // game's first frame (tools/sdl_shim) records it instead of it reaching the speakers.
+        while FLOW.load(Ordering::Relaxed) == 0 && RELIEF.load(Ordering::Relaxed) == 0 && TILLER_RUN.load(Ordering::Relaxed) == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         let fmt = WaveFormat { tag: 1, channels: 1, rate: RATE as u32, bytes_per_s: RATE as u32 * 2, align: 2, bits: 16, extra: 0 };
         let mut out = 0isize;
         if waveOutOpen(&mut out, 0xFFFF_FFFF, &fmt, 0, 0, 0) != 0 {
@@ -1753,8 +1762,24 @@ unsafe fn pose(ctx: usize) {
             TILLER_DOWN.store(down, Ordering::Relaxed);
             let m = MACHINE.load(Ordering::Relaxed);
             let sp = if m != 0 { (*((m + M_SPEED) as *const f32)).abs() } else { 0.0 };
-            TILLER_RUN.store(if down { 1000 } else { 0 }, Ordering::Relaxed);
-            TILLER_CHURN.store(if sp.is_finite() { ((sp / 2.0).clamp(0.0, 1.0) * 1000.0) as u32 } else { 0 }, Ordering::Relaxed);
+            // 2026-12-07 (v1.4.0; players: "a weird whirring sound" on the mod maps, the user: the snowcat's tiller): the
+            // tiller is heard only while it is down AND the machine moves (0.3 m/s, full at 1.5 m/s); a parked or idle
+            // Leitwolf is silent. With several in view the loudest of the last 0.1 s plays (a parked one drawn after the
+            // one at work does not cut it off).
+            let moving = if sp.is_finite() { ((sp - 0.3) / 1.2).clamp(0.0, 1.0) } else { 0.0 };
+            let run = if down { (moving * 1000.0) as u32 } else { 0 };
+            let churn = if down && sp.is_finite() { ((sp / 2.0).clamp(0.0, 1.0) * 1000.0) as u32 } else { 0 };
+            let now_ms = GetTickCount64();
+            // the tiller sound turning on or off, in the log (the first 20 times): a headless test reads it there
+            let on = run > 0;
+            if on != TILLER_WAS.swap(on, Ordering::Relaxed) && TILLER_SAID.fetch_add(1, Ordering::Relaxed) < 20 {
+                crate::log(&format!("wings: tiller sound {} (tiller {}, {sp:.2} m/s)", if on { "on" } else { "off" }, if down { "down" } else { "up" }));
+            }
+            if run >= TILLER_RUN.load(Ordering::Relaxed) || now_ms.saturating_sub(TILLER_AT.load(Ordering::Relaxed)) > 100 {
+                TILLER_RUN.store(run, Ordering::Relaxed);
+                TILLER_CHURN.store(churn, Ordering::Relaxed);
+                TILLER_AT.store(now_ms, Ordering::Relaxed);
+            }
             LEIT_MACHINE.store(MACHINE.load(Ordering::Relaxed), Ordering::Relaxed);
             let want = if st.follow { f32::from_bits(SWING.load(Ordering::Relaxed)) } else { 0.0 };
             st.swing += (want - st.swing) * (dt * 4.0).min(1.0);

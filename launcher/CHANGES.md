@@ -1,9 +1,15 @@
 # What's new
 
-## Next
+## 1.4.3
+- Spawner: every machine and attachment card has a picture.
+- Spawner: the rollers that compact the ground are listed once (the old tractor-roller copies are gone).
+- Loaders arrive with their bucket on (the Bobcat S590 HD, the L90 HD and the large loader included). The ATTACHMENTS tab marks what fits your machine. When a map already has as many buckets and beds as the game allows (16), the spawner says so clearly instead of doing nothing.
+- The compact track loader is now the Cat 259D3.
+- Padfoot, smooth drum and Terror rollers: frames and drivers fixed.
+- Granite Bend: its rollers compact the ground.
+- Working rippers on the D6N, D7, D8T and D355A: hold O to lower, I to raise; pad: hold Y, d-pad down / up.
 - Optional: veilednet's Dirt Town Trainer, a cheat menu (Insert opens it), comes with the mods but stays unticked. Tick it in the Library to use it; an UPDATE leaves it as you set it. It is for single player: it changes game data, so friends who join need it ticked too. Its keys (Delete, End, F2 to F6, Page Up, Page Down, Home) are also used by some of our mods; change them in its Game tab, Keys.
-- Sideloader 2.2.0 loads mods made for the Dirt Town Mod Loader 2.0 (a DLL beside mod.toml, game files in override\), so the trainer runs without a second version.dll.
-
+- Sideloader 2.2.0 (put in by itself after an UPDATE; it has 2.1.0's tiller fix) loads mods made for the Dirt Town Mod Loader 2.0 (a DLL beside mod.toml, game files in override\), so the trainer runs without a second version.dll.
 ## 1.4.2
 - The mods come in two packs from now on: a big base pack (models, maps, sounds) that changes rarely, and a small tools pack. UPDATE downloads only the one that changed, and SET UP MODS fetches the base pack itself the first time.
 - Coming from 1.4.1 or older: the old launcher's UPDATE brings only the small tools pack, so the new launcher's first start downloads the new base pack and sets it up by itself (if that fails, SET UP MODS stays there to try again).

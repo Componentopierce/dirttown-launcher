@@ -1,5 +1,11 @@
 # What's new
 
+## 1.4.8
+- The update card lists the models and maps pack and its download size when it is needed.
+- Problems can compare a host's report with your build, launcher version and enabled mod order.
+- The stock compactor, Monodrum, Padfoot and Terror level shallow ruts as they roll.
+- On Steam build 27212622, custom ground-machine gauges use live RPM and speed. The Bobcat S590 HD and Screen also have working engine temperature needles.
+
 ## 1.4.6
 - The Bobcat S590 screening-bucket and HD variants keep their rear wheels aligned in turns. All four wheels roll correctly in both directions.
 - The standard Grader's rear ripper lowers into the ground and rips with all three shanks. Hold O to lower it and I to raise it with the default controls.

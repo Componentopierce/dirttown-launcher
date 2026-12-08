@@ -86,17 +86,33 @@ fn releases_url() -> String {
 }
 
 /// A release's launcher and mods pack assets.
-fn assets_of(v: &serde_json::Value) -> (Option<Asset>, Option<Asset>, Option<Asset>) {
+fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Option<Asset>, Option<Asset>) {
     let mut launcher = None;
     let mut pack = None;
     let mut base = None;
+    let mut selected = None;
+    let mut scoped = false;
     for a in v.get("assets").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
         let name = a.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
         let url = a.get("browser_download_url").and_then(|x| x.as_str()).unwrap_or("").to_string();
         let size = a.get("size").and_then(|x| x.as_u64()).unwrap_or(0);
         let sha256 = a.get("digest").and_then(|x| x.as_str()).and_then(|d| d.strip_prefix("sha256:")).map(|h| h.to_ascii_lowercase());
         let asset = Asset { name: name.clone(), url, size, sha256 };
-        if name.eq_ignore_ascii_case(EXE_ASSET) {
+        let public_pack = name.strip_suffix(".dtpublic");
+        let staging_pack = name.strip_suffix(".dtstage");
+        if public_pack.is_some() || staging_pack.is_some() {
+            scoped = true;
+            let stem = match build {
+                Some(b) if crate::core::same_family(b, crate::core::FULL.build) => public_pack,
+                Some(b) if b == crate::core::STAGING3.build => staging_pack,
+                _ => None,
+            };
+            if let Some(stem) = stem {
+                if !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+                    selected = Some(Asset { name: format!("{stem}.{PACK_EXT}"), ..asset });
+                }
+            }
+        } else if name.eq_ignore_ascii_case(EXE_ASSET) {
             launcher = Some(asset);
         } else if name.to_ascii_lowercase().ends_with(&format!(".{PACK_EXT}")) {
             pack = Some(asset);
@@ -104,7 +120,7 @@ fn assets_of(v: &serde_json::Value) -> (Option<Asset>, Option<Asset>, Option<Ass
             base = Some(asset);
         }
     }
-    (launcher, pack, base)
+    (launcher, if scoped { selected } else { pack }, base)
 }
 
 /// The published releases (no draft, no pre-release), newest first; empty when the list does not answer.
@@ -116,8 +132,8 @@ fn published() -> Vec<serde_json::Value> {
         .collect()
 }
 /// The newest of `list` with a pack of the kind `pick` takes: (its tag, the pack).
-fn newest_of(list: &[serde_json::Value], pick: impl Fn((Option<Asset>, Option<Asset>, Option<Asset>)) -> Option<Asset>) -> Option<(String, Asset)> {
-    list.iter().find_map(|rel| pick(assets_of(rel)).map(|p| (rel.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string(), p)))
+fn newest_of(list: &[serde_json::Value], build: Option<u64>, pick: impl Fn((Option<Asset>, Option<Asset>, Option<Asset>)) -> Option<Asset>) -> Option<(String, Asset)> {
+    list.iter().find_map(|rel| pick(assets_of(rel, build)).map(|p| (rel.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string(), p)))
 }
 
 /// The folder the launcher runs from (where the pack and the exe are swapped).
@@ -127,23 +143,28 @@ pub fn exe_dir() -> Res<PathBuf> {
 
 /// Reads the latest release. `packs_here`: (file name, size) of the packs already beside the launcher, so a pack
 /// asset of the same name and size is not offered again.
-pub fn check(packs_here: &[(String, u64)]) -> Res<Release> {
+pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     let r = agent().get(&latest_url()).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call()
         .map_err(|x| format!("the update check did not reach GitHub ({x})"))?;
     let v: serde_json::Value = serde_json::from_reader(r.into_reader()).map_err(|x| format!("GitHub's answer did not read ({x})"))?;
     let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let version = parse_version(&tag).ok_or_else(|| format!("the latest release's tag \"{tag}\" is not a version"))?;
-    let (launcher, own_pack, own_base) = assets_of(&v);
+    let (launcher, own_pack, own_base) = assets_of(&v, build);
+    let scoped = v["assets"].as_array().into_iter().flatten()
+        .filter_map(|a| a["name"].as_str()).any(|n| n.ends_with(".dtpublic") || n.ends_with(".dtstage"));
+    let legacy_base = !scoped || build.is_some_and(|b| crate::core::same_family(b, crate::core::FULL.build));
     // a release without a pack of a kind (1.4.0 on: no 1.6 GB pack each time; 1.4.1: the base pack only when models
     // or maps change) points at the newest release that has one of that kind
     let list = if own_pack.is_none() || own_base.is_none() { published() } else { Vec::new() };
     let (pack_tag, pack) = match own_pack {
         Some(p) => (tag.clone(), Some(p)),
-        None => newest_of(&list, |a| a.1).map_or((String::new(), None), |(t, p)| (t, Some(p))),
+        None if scoped => (String::new(), None),
+        None => newest_of(&list, build, |a| a.1).map_or((String::new(), None), |(t, p)| (t, Some(p))),
     };
     let (base_tag, base) = match own_base {
         Some(p) => (tag.clone(), Some(p)),
-        None => newest_of(&list, |a| a.2).map_or((String::new(), None), |(t, p)| (t, Some(p))),
+        None if !legacy_base => (String::new(), None),
+        None => newest_of(&list, build, |a| a.2).map_or((String::new(), None), |(t, p)| (t, Some(p))),
     };
     let beside = |p: &Asset| packs_here.iter().any(|(n, s)| n.eq_ignore_ascii_case(&p.name) && *s == p.size);
     let pack = pack.filter(|p| !beside(p));
@@ -228,11 +249,33 @@ pub fn tidy_old() {
 /// release packs beside it that the set no longer needs are removed (a player's own packs stay).
 fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String> {
     let set = crate::core::release_set(st);
+    let bundled = crate::core::bundled_packs();
+    if set.is_empty() && !bundled.is_empty() {
+        return Err("No bundled mod pack matches this game build. The existing packs and installed mods have been kept.".into());
+    }
+    if st.stock_game().is_some_and(|g| g.build == crate::core::STAGING3.build) && !set.is_empty() {
+        let installed = crate::core::list_mods(game);
+        let mods = game.join("mods");
+        let outside: Vec<_> = installed.iter().filter(|m| m.on
+            && crate::core::installed_from(&mods, &m.id).is_some_and(|s| s.starts_with(crate::core::RELEASE_NAME))
+            && !set.iter().any(|(_, pack)|
+            pack.mods.iter().any(|entry| entry.id == m.id))).map(|m| m.id.as_str()).collect();
+        if !outside.is_empty() {
+            return Err(format!("This staging pack supports a smaller mod list. In Library, turn off these mods and run Set Up Mods again: {}", outside.join(", ")));
+        }
+    }
     let paths: Vec<PathBuf> = set.iter().map(|x| x.0.clone()).collect();
     let r = crate::core::easy_setup(game, &paths, st, pr)?;
     if let Ok(dir) = exe_dir() {
-        for old in crate::core::bundled_packs() {
-            if old.parent() == Some(dir.as_path()) && !paths.contains(&old) && crate::core::read_pack(&old).map_or(false, |m| crate::core::is_release(&m)) {
+        for old in bundled {
+            if old.parent() != Some(dir.as_path()) || paths.contains(&old) {
+                continue;
+            }
+            let Ok(manifest) = crate::core::read_pack(&old) else { continue };
+            let kind = crate::core::pack_kind(&old, &manifest);
+            let superseded = set.iter().any(|(p, m)| crate::core::is_release(m)
+                && crate::core::pack_kind(p, m) == kind && m.made_unix >= manifest.made_unix);
+            if superseded && crate::core::is_release(&manifest) && crate::core::pack_fits(&manifest, st).is_ok() {
                 let _ = fs::remove_file(&old);
             }
         }
@@ -247,7 +290,7 @@ pub fn setup(game: &Path, st: &crate::core::GameState, pr: &Progress, cancel: &A
     if crate::core::base_needed_in(&crate::core::release_set(st)) {
         crate::core::need_closed(game)?;
         pr.say("looking for the base mods pack");
-        let rel = check(&packs_here())?;
+        let rel = check(&packs_here(), st.stock_game().map(|g| g.build))?;
         let b = rel.base.ok_or("The base mods pack (models and maps) is not beside the launcher and could not be found online. Download the full zip from the release page.")?;
         download(&b, &exe_dir()?.join(&b.name), pr, cancel)?;
     }
@@ -304,6 +347,12 @@ pub fn run(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBoo
             download(p, &dir.join(&p.name), pr, cancel)?;
         }
         let st = crate::core::game_state(game);
+        for p in &packs {
+            let path = dir.join(&p.name);
+            let manifest = crate::core::read_pack(&path)?;
+            crate::core::pack_fits(&manifest, &st)
+                .map_err(|why| format!("{} was downloaded for a different or unsupported game installation: {why}", p.name))?;
+        }
         pr.say("setting up the new mods");
         match set_up(game, &st, pr) {
             Ok(s) => said.push(format!("mods updated ({s})")),

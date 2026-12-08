@@ -270,16 +270,7 @@ pub fn run(o: Opts) -> Res<()> {
     if std::env::var_os("DT_LAUNCHER_SHOW_NEW").is_some() {
         app.whats_new = true; // test switch for pictures
     }
-    // the update check: one HTTPS GET to GitHub on a worker thread, unless switched off (or a picture run, unless a
-    // test URL is given)
-    let test_url = std::env::var_os("DT_LAUNCHER_UPDATE_URL").is_some();
-    if app.cfg.update_check != Some(false) && (app.shot.is_none() || test_url) {
-        let (tx, rx) = channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(crate::updater::check(&crate::updater::packs_here()));
-        });
-        app.update_rx = Some(rx);
-    }
+    app.check_for_updates();
     if let Some(p) = o.pack {
         app.open_pack(p);
     }
@@ -837,6 +828,20 @@ fn big_button(ui: &mut egui::Ui, text: &str, _fill: Color32, _fg: Color32, enabl
 }
 
 impl App {
+    fn check_for_updates(&mut self) {
+        self.update = None;
+        self.update_rx = None;
+        if self.cfg.update_check == Some(false) || (self.shot.is_some() && std::env::var_os("DT_LAUNCHER_UPDATE_URL").is_none()) {
+            return;
+        }
+        let game = self.game.clone();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let build = game.as_deref().and_then(|p| game_state(p).stock_game()).map(|g| g.build);
+            let _ = tx.send(crate::updater::check(&crate::updater::packs_here(), build));
+        });
+        self.update_rx = Some(rx);
+    }
     fn refresh(&mut self) {
         let Some(game) = self.game.clone() else { return };
         let (tx, rx) = channel();
@@ -982,6 +987,7 @@ impl App {
         }
         self.game_text = p.display().to_string();
         self.game = Some(p);
+        self.check_for_updates();
         self.data = None;
         self.refresh();
     }
@@ -2502,6 +2508,7 @@ no game folder picked
                     let p = PathBuf::from(self.game_text.trim().trim_matches('"'));
                     if is_game_folder(&p) {
                         self.game = Some(p.clone());
+                        self.check_for_updates();
                         if self.persist {
                             self.cfg.game = p.display().to_string();
                             save_config(&self.cfg);

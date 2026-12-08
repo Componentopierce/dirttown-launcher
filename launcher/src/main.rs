@@ -176,7 +176,9 @@ fn cli(args: &[String]) -> Res<()> {
         return Ok(());
     }
     if cmd == "update" {
-        let rel = updater::check(&updater::packs_here())?;
+        let game = resolve_game(opt("--game")).ok();
+        let build = game.as_deref().and_then(|p| game_state(p).stock_game()).map(|g| g.build);
+        let rel = updater::check(&updater::packs_here(), build)?;
         println!("latest release {} (version {}); this launcher {}", rel.tag, rel.version_text(), env!("CARGO_PKG_VERSION"));
         if let Some(a) = &rel.launcher {
             println!("  launcher {} bytes, sha256 {}{}", a.size, a.sha256.as_deref().unwrap_or("NONE"), if rel.newer_launcher() { "  NEWER" } else { "" });
@@ -191,7 +193,6 @@ fn cli(args: &[String]) -> Res<()> {
             println!("{}", if rel.anything() { "an update is there" } else { "up to date" });
             return Ok(());
         }
-        let game = resolve_game(opt("--game")).ok();
         let pr = Progress::default();
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let (said, restart) = updater::run(&rel, game.as_deref(), &pr, &cancel)?;

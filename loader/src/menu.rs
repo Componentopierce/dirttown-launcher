@@ -105,6 +105,18 @@ const STAGING2_KIT_SIGS: [crate::sig::Sig; 10] = [
     crate::sig::Sig { name: "palette", rva: 0x120fdd0, delta: 0, pat: STAGING_KIT_SIGS[8].pat },
     crate::sig::Sig { name: "paper panel", rva: 0x1210200, delta: 0, pat: STAGING_KIT_SIGS[9].pat },
 ];
+const STAGING3_KIT_SIGS: [crate::sig::Sig; 10] = [
+    crate::sig::Sig { name: "start screen", rva: 0x11ced10, delta: 0, pat: STAGING2_KIT_SIGS[0].pat },
+    crate::sig::Sig { name: "ImGui GetIO", rva: 0x1703320, delta: 0, pat: STAGING2_KIT_SIGS[1].pat },
+    crate::sig::Sig { name: "ImGui GetFontSize", rva: 0x1706ff0, delta: 0, pat: STAGING2_KIT_SIGS[2].pat },
+    crate::sig::Sig { name: "ImGui GetForegroundDrawList", rva: 0x1703560, delta: 0, pat: STAGING2_KIT_SIGS[3].pat },
+    crate::sig::Sig { name: "ImDrawList AddText", rva: 0x177baf0, delta: 0, pat: STAGING2_KIT_SIGS[4].pat },
+    crate::sig::Sig { name: "ImDrawList AddRectFilled", rva: 0x1766420, delta: 0, pat: STAGING2_KIT_SIGS[5].pat },
+    crate::sig::Sig { name: "body font", rva: 0x1235970, delta: 0, pat: STAGING2_KIT_SIGS[6].pat },
+    crate::sig::Sig { name: "heading font", rva: 0x12359a0, delta: 0, pat: "48 8b 05 b1 39 c7 00 48 85 c0 74 04 c3 0f 1f 00" },
+    crate::sig::Sig { name: "palette", rva: 0x1235aa0, delta: 0, pat: STAGING2_KIT_SIGS[8].pat },
+    crate::sig::Sig { name: "paper panel", rva: 0x1235ed0, delta: 0, pat: STAGING2_KIT_SIGS[9].pat },
+];
 static mut KIT: Kit = DEMO_KIT;
 /// Test switch for the full game (2026-12-04), the plug-in's autostart moved into the loader: a file
 /// <game>\dt_autostart.toml (site = "<stem>", wait_frames = 90, action = 1) makes the start screen answer PLAY on that
@@ -196,7 +208,7 @@ pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_b
     }
     let full = crate::is_full(crate::build());
     if full {
-        match crate::sig::resolve(base, match crate::build() { crate::BUILD_STAGING => &STAGING_KIT_SIGS, crate::BUILD_STAGING2 => &STAGING2_KIT_SIGS, _ => &FULL_KIT_SIGS }) {
+        match crate::sig::resolve(base, match crate::build() { crate::BUILD_STAGING => &STAGING_KIT_SIGS, crate::BUILD_STAGING2 => &STAGING2_KIT_SIGS, crate::BUILD_STAGING3 => &STAGING3_KIT_SIGS, _ => &FULL_KIT_SIGS }) {
             Ok(r) => {
                 KIT = Kit { main_menu: r[0], get_io: r[1], font_size: r[2], fg_drawlist: r[3], add_text: r[4], add_rect_filled: r[5], body_font: r[6], head_font: r[7], palette: r[8], panel: r[9] };
                 BAR = [657.0 / 720.0, 697.0 / 720.0, 331.0 / 720.0, 5.0 / 720.0, 2.0 / 720.0];
@@ -393,7 +405,7 @@ unsafe fn draw(m: &mut Menu) {
         let on = m.rows.iter().filter(|r| r.on).count();
         // staging2 (2026-12-07): the game has its own MODS button (bar: SETTINGS, MODS, QUIT), so ours is "DT MODS" and sits
         // above the bar's left end, on no button of the game's (measured on a 1280 x 720 shot: bar x 151.., y 657..697)
-        let above = crate::build() == crate::BUILD_STAGING2;
+        let above = matches!(crate::build(), crate::BUILD_STAGING2 | crate::BUILD_STAGING3);
         let name = if above { "DT MODS" } else { "MODS" };
         let label = if issues.is_empty() { format!("{name} {on}/{}", m.rows.len()) } else if above { format!("{name} {on}/{}  !{}", m.rows.len(), issues.len()) } else { format!("{name} {on}/{}  {} PROBLEM{}", m.rows.len(), issues.len(), if issues.len() == 1 { "" } else { "S" }) };
         let bar = BAR;

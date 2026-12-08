@@ -81,6 +81,18 @@ pub static STAGING2: KnownGame = KnownGame {
     installer_route: false,
     dtserver_join: false,
 };
+/// Steam Windows staging 27236198, identified by its exact executable and data pack.
+pub static STAGING3: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27236198,
+    exe_sha256: "180d7ec06ff178c2ae2adbf7dee3d6d5cfc2d6e60701e0561c5132ae6148423e",
+    pack_sha256: "051e4451709bab3503d8f5ec7aab6e67b959356e4a8f094b1e88c71ec9154325",
+    exe_size: 32_364_032,
+    pack_size: 308_876_859,
+    installer_route: false,
+    dtserver_join: false,
+};
 pub static DEMO: KnownGame = KnownGame {
     name: "Dirt Town Demo",
     app_id: 5471710,
@@ -94,7 +106,7 @@ pub static DEMO: KnownGame = KnownGame {
 };
 /// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
 /// --game or the saved setting names the other.
-pub static GAMES: [&KnownGame; 4] = [&FULL, &STAGING, &STAGING2, &DEMO];
+pub static GAMES: [&KnownGame; 5] = [&FULL, &STAGING, &STAGING2, &STAGING3, &DEMO];
 /// Builds of one game whose mods are the same files: a pack made on one of them imports on the other (2026-12-06,
 /// the full game's public and staging branches; the sideloader ports the exe side per build).
 pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622]];
@@ -1584,7 +1596,7 @@ pub fn import_release_into(game: &Path, mods: &Path, path: &Path, allow_plugins:
     import_inner(game, mods, path, None, allow_plugins, st, pr, PackImport::Server)
 }
 /// The pack named in a mod's file list (mods\.installed\<id>.toml), if any.
-fn installed_from(mods: &Path, id: &str) -> Option<String> {
+pub(crate) fn installed_from(mods: &Path, id: &str) -> Option<String> {
     let t = fs::read_to_string(mods.join(".installed").join(format!("{id}.toml"))).ok()?;
     toml::from_str::<toml::Value>(&t).ok()?.get("pack")?.as_str().map(str::to_string)
 }

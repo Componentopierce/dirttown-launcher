@@ -1,5 +1,11 @@
 # What's new
 
+## 1.5.0
+- Adds Alder Run Valley and Wilson Creek Gorge. Wilson Creek charges $10,000 for each marked tree you cut.
+- The Cat D4 cab displays live grading against placed grade sticks. Rollers fill shallow ruts, and working dozer rippers cut the ground.
+- Adds a build-specific mod selection for Steam staging 27236198. The public Steam build keeps the full mod collection and reuses the 1.4.5 base.
+- The launcher checks the selected game folder before reporting it is running. Disabled mod choices carry over through setup.
+
 ## 1.4.8
 - The sidebar links to Ko-fi, the Dirt Town Discord, and the game's Steam store page.
 - The update card lists the models and maps pack and its download size when it is needed.

@@ -1,4 +1,4 @@
-//! The patch group "variants" on Steam staging2 27212622 (2026-12-07): a machine row's `kind = "x"` loads machines/<class>_<x>.toml.
+//! The patch group "variants" on Steam builds 27212622 and 27236198 loads machines/<class>_<kind>.toml.
 //!
 //! The older builds had a variant lookup (class + kind -> a stem) and a config slot per variant; their groups are byte patches in
 //! patches_27140130.toml / patches_27184849.toml. Staging2 dropped the lookup: the row parser (0x564980) refuses any row with a
@@ -31,7 +31,7 @@ const RVA_STRING_APPEND: usize = 0x1ad04f0; // std::string::append(const char *)
 const CTOR_HEAD: [u8; 8] = [0x55, 0x57, 0x56, 0x53, 0x48, 0x83, 0xec, 0x28];
 const APPEND_HEAD: [u8; 9] = [0x56, 0x53, 0x48, 0x83, 0xec, 0x28, 0x48, 0x89, 0xcb];
 /// Offsets of the slot test, class string construction and row passed to the file resolver.
-const LOADERS: [(usize, usize, usize); 11] = [
+const LOADERS_STAGING2: [(usize, usize, usize); 11] = [
     (0x1973b1c, 0x1973c7b, 0x1973cde), // feeder
     (0x1974501, 0x1974668, 0x19746c8), // hauler
     (0x1974eb2, 0x197501b, 0x197507e), // wheel loaders
@@ -43,6 +43,20 @@ const LOADERS: [(usize, usize, usize); 11] = [
     (0x1978a8c, 0x1978be8, 0x1978c48), // snowmobile
     (0x197918c, 0x19792e8, 0x1979348), // dozer
     (0x1979961, 0x1979ac8, 0x1979b28), // truck
+];
+
+const LOADERS_STAGING3: [(usize, usize, usize); 11] = [
+    (0x199d51c, 0x199d67b, 0x199d6de), // feeder
+    (0x199df11, 0x199e078, 0x199e0d8), // hauler
+    (0x199e8f2, 0x199ea5b, 0x199eabe), // wheel loaders
+    (0x199f4c1, 0x199f628, 0x199f688), // bandvagn
+    (0x199fe0c, 0x199ff68, 0x199ffc8), // dirtbike
+    (0x19a06a1, 0x19a0808, 0x19a0868), // hooklift
+    (0x19a1121, 0x19a1288, 0x19a12e8), // compactor
+    (0x19a1907, 0x19a1a6b, 0x19a1ace), // excavator
+    (0x19a266c, 0x19a27c8, 0x19a2828), // snowmobile
+    (0x19a2dac, 0x19a2f08, 0x19a2f68), // dozer
+    (0x19a3581, 0x19a36e8, 0x19a3748), // truck
 ];
 
 unsafe fn rd(base: usize, rva: usize, n: usize) -> &'static [u8] {
@@ -80,7 +94,7 @@ unsafe fn alloc_near(base: usize, image: usize) -> Option<usize> {
     None
 }
 
-fn stub(ctor: usize, append: usize) -> Vec<u8> {
+fn stub(ctor: usize, append: usize, kind_ptr: u32) -> Vec<u8> {
     let mut c: Vec<u8> = vec![0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x89, 0xcf]; // push rdi ; sub rsp,20h ; mov rdi,rcx
     let call = |c: &mut Vec<u8>, f: usize| {
         c.extend_from_slice(&[0x48, 0xb8]);
@@ -88,7 +102,9 @@ fn stub(ctor: usize, append: usize) -> Vec<u8> {
         c.extend_from_slice(&[0xff, 0xd0]); // mov rax,f ; call rax
     };
     call(&mut c, ctor);
-    c.extend_from_slice(&[0x48, 0x83, 0xbb, 0x78, 0x01, 0x00, 0x00, 0x00]); // cmp qword [rbx+178h],0
+    c.extend_from_slice(&[0x48, 0x83, 0xbb]); // cmp qword [rbx+kind_len],0
+    c.extend_from_slice(&(kind_ptr + 8).to_le_bytes());
+    c.push(0);
     let je_at = c.len();
     c.extend_from_slice(&[0x74, 0x00]); // je done
     c.extend_from_slice(&[0x48, 0x89, 0xf9]); // mov rcx,rdi
@@ -96,7 +112,8 @@ fn stub(ctor: usize, append: usize) -> Vec<u8> {
     c.extend_from_slice(&[0x48, 0x8d, 0x15, 0, 0, 0, 0]); // lea rdx,[rip+underscore]
     call(&mut c, append);
     c.extend_from_slice(&[0x48, 0x89, 0xf9]); // mov rcx,rdi
-    c.extend_from_slice(&[0x48, 0x8b, 0x93, 0x70, 0x01, 0x00, 0x00]); // mov rdx,[rbx+170h]
+    c.extend_from_slice(&[0x48, 0x8b, 0x93]); // mov rdx,[rbx+kind_ptr]
+    c.extend_from_slice(&kind_ptr.to_le_bytes());
     call(&mut c, append);
     let done = c.len();
     c[je_at + 1] = (done - (je_at + 2)) as u8;
@@ -109,17 +126,24 @@ fn stub(ctor: usize, append: usize) -> Vec<u8> {
 }
 
 /// Applies the group. Ok((patches written, log text)).
-pub unsafe fn apply(base: usize) -> Result<(usize, String), String> {
+pub unsafe fn apply(base: usize, build: u32) -> Result<(usize, String), String> {
+    // The 27236198 row parser uses [rbx-0x220] for the first string length and [rbx-0xd0] for kind length.
+    // The former used [rbx-0x240] for the first length, shifting the kind string by 0x20 in the row.
+    let (kind_check, string_ctor, string_append, kind_ptr, loaders) = match build {
+        crate::BUILD_STAGING2 => (RVA_KIND_CHECK, RVA_STRING_CTOR, RVA_STRING_APPEND, 0x170, &LOADERS_STAGING2),
+        crate::BUILD_STAGING3 => (0x579684, 0xe0d750, 0x1afe1b0, 0x150, &LOADERS_STAGING3),
+        _ => return Err(format!("variants are unavailable on build {build}")),
+    };
     let pe = base + *((base + 0x3c) as *const u32) as usize;
     let image = *((pe + 0x18 + 56) as *const u32) as usize;
-    if rd(base, RVA_KIND_CHECK, 8) != [0x48, 0x83, 0xbb, 0x30, 0xff, 0xff, 0xff, 0x00] || rd(base, RVA_KIND_CHECK + 8, 2) != [0x0f, 0x85] {
-        return Err("the row parser's kind check at 0x564bb2 is not the expected code".into());
+    if rd(base, kind_check, 8) != [0x48, 0x83, 0xbb, 0x30, 0xff, 0xff, 0xff, 0x00] || rd(base, kind_check + 8, 2) != [0x0f, 0x85] {
+        return Err(format!("the row parser's kind check at {kind_check:#x} is not the expected code"));
     }
-    if rd(base, RVA_STRING_CTOR, 8) != CTOR_HEAD || rd(base, RVA_STRING_APPEND, 9) != APPEND_HEAD {
-        return Err("std::string constructor or append (0xdec550, 0x1ad04f0) is not the expected code".into());
+    if rd(base, string_ctor, 8) != CTOR_HEAD || rd(base, string_append, 9) != APPEND_HEAD {
+        return Err(format!("std::string constructor or append ({string_ctor:#x}, {string_append:#x}) is not the expected code"));
     }
     let mut already = 0;
-    for (k, (je, call, row)) in LOADERS.iter().enumerate() {
+    for (k, (je, call, row)) in loaders.iter().enumerate() {
         let s = rd(base, je - 4, 6 + 4);
         if s[..4] != [0x48, 0x83, 0x3e, 0x00] {
             return Err(format!("loader {k}: the slot test at {:#x} is not `cmp qword [rsi],0`", je - 4));
@@ -138,17 +162,17 @@ pub unsafe fn apply(base: usize) -> Result<(usize, String), String> {
         }
         let c = rd(base, *call, 5);
         let target = (*call as i64 + 5 + i32::from_le_bytes(c[1..5].try_into().unwrap()) as i64) as usize;
-        if c[0] != 0xe8 || target != RVA_STRING_CTOR {
-            return Err(format!("loader {k}: the call at {call:#x} is not `call 0xdec550`"));
+        if c[0] != 0xe8 || target != string_ctor {
+            return Err(format!("loader {k}: the call at {call:#x} is not `call {string_ctor:#x}`"));
         }
     }
     let page = alloc_near(base, image).ok_or("no memory near the exe for the stub")?;
-    let code = stub(base + RVA_STRING_CTOR, base + RVA_STRING_APPEND);
+    let code = stub(base + string_ctor, base + string_append, kind_ptr);
     std::ptr::copy_nonoverlapping(code.as_ptr(), page as *mut u8, code.len());
     let mut n = 0;
-    write(base + RVA_KIND_CHECK + 8, &[0x90; 6])?;
+    write(base + kind_check + 8, &[0x90; 6])?;
     n += 1;
-    for (je, call, row) in LOADERS.iter() {
+    for (je, call, row) in loaders.iter() {
         let b = rd(base, *je, 6);
         if b[..2] == [0x0f, 0x84] {
             let mut new = [0x90, 0xe9, 0, 0, 0, 0];
@@ -168,5 +192,5 @@ pub unsafe fn apply(base: usize) -> Result<(usize, String), String> {
         write(base + row, &[0x48, 0x89, 0xda])?; // mov rdx,rbx
         n += 2;
     }
-    Ok((n, format!("row parser's kind refusal removed, {} loaders reload each spawn ({} already by always_load), explicit files are resolved per row, class names get _<kind> from a stub at {:#x}", LOADERS.len(), already, page)))
+    Ok((n, format!("row parser's kind refusal removed, {} loaders reload each spawn ({} already by always_load), explicit files are resolved per row, class names get _<kind> from a stub at {:#x}", loaders.len(), already, page)))
 }

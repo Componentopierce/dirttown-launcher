@@ -73,7 +73,7 @@ pub struct Build {
     /// the owner colour site: add r,3 ; and r,3 ; lea ..,[r+r*2] ; lea ..,[rip+table] (register differs per build)
     pub colour_use: &'static [u8; 13],
 }
-pub const BUILDS: [Build; 3] = [
+pub const BUILDS: [Build; 4] = [
     // public 27140130: lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg (RVA 0xb53d8b)
     Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID, colour_use: &COLOUR_USE },
     // staging 27184849: lea r15,[rsp+250h] ; cmp r8d,3 ; jg (RVA 0xb9487a, function 0xb91780 = public 0xb50db0);
@@ -82,7 +82,10 @@ pub const BUILDS: [Build; 3] = [
     // staging2 27212622 (2026-12-07): mov [rsp+88h],rax ; cmp r8d,3 ; jg (RVA 0xaddd4e, hello handler 0xadb6c0);
     // turned away at 0xae11aa: mov edx,4 ; lea rcx ; call ; mov dword [rbx+8],-1 ; lea rax,[rsp+270h] ; mov edx,4
     Build { id: 27212622, stamp: 0x6b17_0c28, image_size: 0x020e_8000, cap: &CAP_PATTERN_STAGING2, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING2, colour_use: &COLOUR_USE_STAGING2 },
+    Build { id: 27236198, stamp: 0x6b18_2d9d, image_size: 0x0211_6000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
 ];
+const CAP_PATTERN_STAGING3: [u8; 14] = [0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x02, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
+const AWAY_MID_STAGING3: [u8; 17] = [0x48, 0x8b, 0xbc, 0x24, 0xd0, 0x00, 0x00, 0x00, 0x41, 0xc7, 0x46, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
 const CAP_PATTERN_STAGING2: [u8; 14] = [0x48, 0x89, 0x84, 0x24, 0x88, 0x00, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
 const AWAY_MID_STAGING2: [u8; 16] = [0xc7, 0x43, 0x08, 0xff, 0xff, 0xff, 0xff, 0x48, 0x8d, 0x84, 0x24, 0x70, 0x02, 0x00, 0x00, 0xba];
 /// add eax,3 ; and eax,3 ; lea rdx,[rax+rax*2] ; lea rax,[rip+table] (0xd61362 in staging2)
@@ -99,6 +102,20 @@ const CAP_JG_REL_AT: usize = 19; // rel32 of the jg
 
 /// The turned-away block: mov edx,4 ; lea rcx,[rip+..] ; call .. ; mov rsi,[rsp+78h] ;
 /// mov dword [rbx+8],-1 ; mov edx,4
+// 27236198 welcome: load the assigned ID; subtract one; compare the unsigned result with 2.
+// The unchanged unsigned branch rejects zero by wraparound and every ID above the configured maximum.
+const GUEST_WELCOME_STAGING3: [u8; 15] = [
+    0x8b, 0xb4, 0x24, 0x90, 0x01, 0x00, 0x00, 0x8d, 0x46, 0xff, 0x83, 0xf8, 0x02, 0x0f, 0x87,
+];
+const GUEST_WELCOME_LIMIT_AT: usize = 12;
+// The roster parser already retains IDs up to seven and drops IDs beyond its walker array.
+// This later comparison only chooses whether to log the old four-seat warning.
+const GUEST_ROSTER_DIAGNOSTIC_STAGING3: [u8; 21] = [
+    0x45, 0x31, 0xc9, 0x41, 0x83, 0xfc, 0x03, 0x76, 0x15, 0x41, 0xb8,
+    0x04, 0x00, 0x00, 0x00, 0x44, 0x89, 0xe2, 0x48, 0x8d, 0x0d,
+];
+const GUEST_REFUSAL_STAGING3: [u8; 11] = [0x41, 0xb8, 0x04, 0x00, 0x00, 0x00, 0x89, 0xf2, 0x48, 0x8d, 0x0d];
+
 const AWAY_HEAD: [u8; 8] = [0xba, 0x04, 0x00, 0x00, 0x00, 0x48, 0x8d, 0x0d];
 const AWAY_MID: [u8; 13] = [0x48, 0x8b, 0x74, 0x24, 0x78, 0xc7, 0x43, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
 const AWAY_MID_AT: usize = 17;
@@ -133,6 +150,10 @@ pub struct Found {
     pub cap_cmp_rva: u32,
     /// RVA of the turned-away block, when its bytes are as expected
     pub away_rva: Option<u32>,
+    /// Immediate operands for the guest welcome range and its refusal message.
+    pub guest_welcome: Option<(u32, u32)>,
+    /// Immediate operands for the diagnostic that follows native roster validation.
+    pub guest_roster_diagnostic: Option<(u32, u32)>,
     /// RVA of the divisor operand's rel32 and of the instruction's end, when the ring code is as expected
     pub ring_rel_rva: Option<u32>,
     /// RVAs of the colour function, of the owner colour site and of the 4-colour table, when all agree
@@ -151,12 +172,13 @@ pub struct Report {
 impl Report {
     pub fn summary(&self) -> String {
         format!(
-            "players8: the host takes {} players (join check at RVA 0x{:x}); full-game messages {}; start ring {}; player colours {}",
+            "players8: the host takes {} players (join check at RVA 0x{:x}); full-game messages {}; start ring {}; player colours {}; guest welcome range {}",
             self.players,
             self.found.cap_cmp_rva,
             if self.messages { "patched" } else { "left" },
             if self.ring { "widened" } else { "left" },
-            if self.colours { "8" } else { "left at 4" }
+            if self.colours { "8" } else { "left at 4" },
+            self.found.guest_welcome.map_or_else(|| "stock".to_owned(), |_| format!("1..={}", self.players - 1))
         )
     }
 }
@@ -227,7 +249,38 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
             None
         }
     };
+    let guest_welcome = if b.id == 27236198 {
+        let hits = find_all(text, &GUEST_WELCOME_STAGING3);
+        let [at] = hits.as_slice() else {
+            return Err(format!("the guest welcome capacity matched {} times, wanted 1", hits.len()));
+        };
+        let rel_at = *at + GUEST_WELCOME_STAGING3.len();
+        let target = text.get(rel_at..rel_at + 4)
+            .map(|disp| (rel_at as i64 + 4 + i32::from_le_bytes(disp.try_into().unwrap()) as i64) as usize)
+            .ok_or("the guest welcome capacity branch is incomplete")?;
+        let refusal = text.get(target..target.saturating_add(GUEST_REFUSAL_STAGING3.len()));
+        if text_rva + *at as u32 != 0xad1ec4 || refusal != Some(GUEST_REFUSAL_STAGING3.as_slice()) {
+            return Err("the guest welcome capacity or rejection path is different from stock".into());
+        }
+        Some((text_rva + (*at + GUEST_WELCOME_LIMIT_AT) as u32, text_rva + (target + 2) as u32))
+    } else {
+        None
+    };
+    let guest_roster_diagnostic = if b.id == 27236198 {
+        let hits = find_all(text, &GUEST_ROSTER_DIAGNOSTIC_STAGING3);
+        let [at] = hits.as_slice() else {
+            return Err(format!("the roster diagnostic matched {} times, wanted 1", hits.len()));
+        };
+        if text_rva + *at as u32 != 0xaf4ac4 {
+            return Err("the roster diagnostic is at an unexpected address".into());
+        }
+        Some((text_rva + (*at + 6) as u32, text_rva + (*at + 11) as u32))
+    } else {
+        None
+    };
     Ok(Found {
+        guest_welcome,
+        guest_roster_diagnostic,
         cap_cmp_rva: text_rva + (at + b.cap_cmp_at) as u32,
         away_rva: if away_ok { Some(text_rva + away as u32) } else { None },
         ring_rel_rva: ring,
@@ -331,7 +384,16 @@ pub unsafe fn apply(exe: *mut u8, players: u8, looks: bool) -> Result<Report, St
     let found = find(text, text_rva, build)?;
     // 1. the join check
     win::write(exe.add(found.cap_cmp_rva as usize + 3), &[players - 1])?;
-    // 2. the messages
+    // 2. the exact-build welcome range. The host's data-stamp check remains on its normal path.
+    if let Some((limit, message)) = found.guest_welcome {
+        win::write(exe.add(limit as usize), &[players - 2])?;
+        win::write(exe.add(message as usize), &[players])?;
+    }
+    if let Some((limit, message)) = found.guest_roster_diagnostic {
+        win::write(exe.add(limit as usize), &[players - 1])?;
+        win::write(exe.add(message as usize), &[players])?;
+    }
+    // 3. the messages
     let mut messages = false;
     if let Some(a) = found.away_rva {
         win::write(exe.add(a as usize + AWAY_IMM1_AT), &[players])?;

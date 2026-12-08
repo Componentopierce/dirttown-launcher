@@ -8,10 +8,9 @@ A small launcher that puts mods into **Dirt Town** (Steam) for you. You need the
 
 ## For players: set up in three clicks
 
-1. From the [latest release](https://github.com/Componentopierce/dirttown-launcher/releases/latest), download only
-   `DirtTown-Mods-X.Y.Z.zip`. It holds the launcher and the mod pack; the other two files there are for the
-   launcher's auto-updater. Extract All anywhere (your Desktop is fine) and keep the `.dtpack` file next to
-   `DirtTownLauncher.exe`.
+1. Download the ZIP for your Steam branch from the [latest release](https://github.com/Componentopierce/dirttown-launcher/releases/latest).
+   Use `DirtTown-Mods-1.5.0.zip` on public, or `DirtTown-Mods-Staging-27236198-1.5.0.zip` on staging build 27236198.
+   Extract it and keep the included `.dtpack` beside `DirtTownLauncher.exe`.
 2. Start `DirtTownLauncher.exe`.
    - **Step 1:** click your game, **Dirt Town** or **Dirt Town Demo**. The launcher finds them through Steam.
      If yours isn't listed, use **Somewhere else ...** and pick the folder that holds `dirttown.exe`.
@@ -29,9 +28,10 @@ Installed Files > Verify integrity of game files**.
 
 After a Steam update, the mods switch themselves off and the game runs without them until a new release comes out.
 
-**The mods don't load?** They only work on Steam's normal branch. If you joined the staging or a beta branch, go back:
-in Steam, right-click Dirt Town, **Properties > Betas**, choose **None**, let it update, then open the launcher again.
-The launcher's Start page says so when it finds another build.
+**Which build do I have?** The Problems page shows your Steam build. The full collection works on
+27140130, 27184849 and 27212622. Build 27236198 uses its own smaller pack. If you switched to staging
+with mods already installed, turn off any mods the launcher lists as incompatible, then press **Set Up Mods**.
+For multiplayer, everyone should use the same Steam build and enabled mod order.
 
 ## What's in the launcher
 

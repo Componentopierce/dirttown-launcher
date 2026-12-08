@@ -59,9 +59,11 @@ pub const BUILD_STAGING: u32 = 27184849;
 /// Steam's staging branch of 2026-12-07 (exe 8c925a20d58b, app 5275590): "staging2". The file layer, start screen, shaders and the
 /// exe patch groups are ported; the code features are not (the world tick moved), so they stand down with one log line.
 pub const BUILD_STAGING2: u32 = 27212622;
+/// Steam staging build 27236198. The file overlay is the first native layer ported here.
+pub const BUILD_STAGING3: u32 = 27236198;
 /// The full game on any Steam branch: what the demo-or-full choices below go by.
 pub fn is_full(id: u32) -> bool {
-    id == BUILD_FULL || id == BUILD_STAGING || id == BUILD_STAGING2
+    matches!(id, BUILD_FULL | BUILD_STAGING | BUILD_STAGING2 | BUILD_STAGING3)
 }
 /// A build-specific value of a code feature (2026-12-06): the public build's, or the staging build's when that runs.
 /// The code features are not ported to staging2 (STAGING2_FEATURES is empty), so none of them reaches this call there.
@@ -86,7 +88,7 @@ pub struct KnownBuild {
     pub pack: &'static str,
     pub what: &'static str,
 }
-pub const KNOWN_BUILDS: [KnownBuild; 4] = [
+pub const KNOWN_BUILDS: [KnownBuild; 5] = [
     KnownBuild {
         id: BUILD_DEMO,
         exe: "d8fddd701778b9c4e19ffeedc68243d49bac983c87e6900cc6d14f6997c0e898",
@@ -110,6 +112,12 @@ pub const KNOWN_BUILDS: [KnownBuild; 4] = [
         exe: "8c925a20d58b20dcbc3f771c275141bb1bd112b61261dfa49f98cb25d0f28d42",
         pack: "2a305a1b52d3c6da179f7385dc9b305799092a623e41bba3d51c8dc5736c21c0",
         what: "Dirt Town, Steam staging build 27212622",
+    },
+    KnownBuild {
+        id: BUILD_STAGING3,
+        exe: "180d7ec06ff178c2ae2adbf7dee3d6d5cfc2d6e60701e0561c5132ae6148423e",
+        pack: "051e4451709bab3503d8f5ec7aab6e67b959356e4a8f094b1e88c71ec9154325",
+        what: "Dirt Town, Steam staging build 27236198",
     },
 ];
 /// The build that passed the check at this start (0 before the check, and when none did).
@@ -204,6 +212,18 @@ const STAGING2_FILE_SIGS: [sig::Sig; 9] = [
     sig::Sig { name: "operator new", rva: 0x1b16e40, delta: 0, pat: STAGING_FILE_SIGS[6].pat },
     sig::Sig { name: "operator delete", rva: 0x1b16de0, delta: 0, pat: STAGING_FILE_SIGS[7].pat },
     sig::Sig { name: "get_pack", rva: 0x1237090, delta: 0, pat: STAGING_FILE_SIGS[8].pat },
+];
+// Windows depot 5275592, manifest 5080224332439594478. Each signature resolves once.
+const STAGING3_FILE_SIGS: [sig::Sig; 9] = [
+    sig::Sig { name: "in_pack", rva: 0x1268ec0, delta: 0, pat: STAGING2_FILE_SIGS[0].pat },
+    sig::Sig { name: "read_file", rva: 0x126cd80, delta: 0, pat: STAGING2_FILE_SIGS[1].pat },
+    sig::Sig { name: "is_file", rva: 0x126a0a0, delta: 0, pat: STAGING2_FILE_SIGS[2].pat },
+    sig::Sig { name: "is_dir", rva: 0x1269f00, delta: 0, pat: STAGING2_FILE_SIGS[3].pat },
+    sig::Sig { name: "exists", rva: 0x126a250, delta: 0, pat: STAGING2_FILE_SIGS[4].pat },
+    sig::Sig { name: "list_dir", rva: 0x126bdf0, delta: 0, pat: STAGING2_FILE_SIGS[5].pat },
+    sig::Sig { name: "operator new", rva: 0x1b44540, delta: 0, pat: STAGING2_FILE_SIGS[6].pat },
+    sig::Sig { name: "operator delete", rva: 0x1b444e0, delta: 0, pat: STAGING2_FILE_SIGS[7].pat },
+    sig::Sig { name: "get_pack", rva: 0x125c850, delta: 0, pat: STAGING2_FILE_SIGS[8].pat },
 ];
 static mut FILES: FileRvas = DEMO_FILES;
 
@@ -633,7 +653,7 @@ unsafe fn init() {
     let Some(kb) = KNOWN_BUILDS.iter().find(|b| exe_hash.as_deref() == Some(b.exe)) else {
         log(&format!("build check: dirttown.exe is NOT the stock exe of a build this loader knows (SHA-256 {}). The loader does nothing; the game runs as it is.",
                      exe_hash.unwrap_or_else(|| "unreadable".into())));
-        log("  Known: Steam build 26690600 (the demo), 27140130 (the full game, 0.1.0-32f1c090b71d), 27184849 and 27212622 (the full game's staging branch).");
+        log("  Known: Steam build 26690600 (the demo), 27140130 (the full game), 27184849, 27212622 and 27236198 (staging).");
         log("  If the mod pack installer was used on this game, run its Restore first: the loader and the installer are two separate ways and cannot be mixed.");
         log("  If the game has updated, the loader needs a new version.");
         issue("", "dirttown.exe is not the stock exe of a build this loader knows (the game updated, or it was patched on disk): no mod was loaded".to_string());
@@ -653,7 +673,13 @@ unsafe fn init() {
     log(&format!("build check: passed, exe and pack are the stock files of {} ({} ms)", kb.what, t0.elapsed().as_millis()));
     let base = GetModuleHandleW(std::ptr::null());
     if is_full(kb.id) {
-        match sig::resolve(base, match kb.id { BUILD_STAGING => &STAGING_FILE_SIGS, BUILD_STAGING2 => &STAGING2_FILE_SIGS, _ => &FULL_FILE_SIGS }) {
+        let file_sigs = match kb.id {
+            BUILD_STAGING => &STAGING_FILE_SIGS,
+            BUILD_STAGING2 => &STAGING2_FILE_SIGS,
+            BUILD_STAGING3 => &STAGING3_FILE_SIGS,
+            _ => &FULL_FILE_SIGS,
+        };
+        match sig::resolve(base, file_sigs) {
             Ok(r) => {
                 FILES = FileRvas { in_pack: r[0], read: r[1], is_file: r[2], is_dir: r[3], exists: r[4], list: r[5], new: r[6], delete: r[7], get_pack: r[8] };
             }
@@ -794,6 +820,7 @@ unsafe fn init() {
         BUILD_FULL => include_str!("../patches_27140130.toml"),
         BUILD_STAGING => include_str!("../patches_27184849.toml"),
         BUILD_STAGING2 => include_str!("../patches_27212622.toml"),
+        BUILD_STAGING3 => include_str!("../patches_27236198.toml"),
         _ => include_str!("../patches.toml"),
     };
     match toml::from_str::<Patches>(table) {
@@ -816,7 +843,7 @@ unsafe fn init() {
             }
             // 2026-12-07: staging2's "variants" is code (variants.rs), applied after the table patches (it leaves an
             // always_load patch alone); it needs the groups' places checked, so it is one write-or-nothing step
-            let variants_code = kb.id == BUILD_STAGING2 && groups.contains("variants");
+            let variants_code = matches!(kb.id, BUILD_STAGING2 | BUILD_STAGING3) && groups.contains("variants");
             if variants_code {
                 known.insert("variants");
             }
@@ -838,7 +865,8 @@ unsafe fn init() {
             groups.insert("live_other".to_string());
             let (mut done, mut skipped, mut unwanted) = (0, 0, 0);
             for p in &pt.patch {
-                if !groups.contains(&p.group) {
+                if !groups.contains(&p.group)
+                    || (p.group == "keep_mesh_dozer_site" && groups.contains("keep_mesh")) {
                     unwanted += 1;
                     continue;
                 }
@@ -877,7 +905,7 @@ unsafe fn init() {
             }
             if variants_code {
                 let who: Vec<&str> = cards.iter().filter(|(_, c)| c.needs_patches.iter().any(|x| x == "variants")).map(|(id, _)| id.as_str()).collect();
-                match variants::apply(base) {
+                match variants::apply(base, kb.id) {
                     Ok((n, line)) => {
                         done += n;
                         log(&format!("patches: variants ({} mods): {n} places written; {line}", who.len()));
@@ -981,7 +1009,13 @@ unsafe fn init() {
     let fits = |p: &PathBuf| std::fs::read(p).map(|b| b.windows(marker.len()).any(|w| w == marker.as_bytes())).unwrap_or(false);
     //     A mod whose card says plugin_checks_build (2.2.0; every Dirt Town Mod Loader 2.0 mod) is loaded on any build:
     //     its DLL reads the build and stands down on one it does not know.
-    let fitting: Vec<bool> = plugins.iter().map(|(_, p, any)| *any || build() == BUILD_DEMO || fits(p)).collect();
+    let fitting: Vec<bool> = plugins.iter().map(|(_, p, any)| {
+        if build() == BUILD_STAGING3 {
+            fits(p)
+        } else {
+            *any || build() == BUILD_DEMO || fits(p)
+        }
+    }).collect();
     for (k, (id, p, _)) in plugins.iter().enumerate() {
         if !fitting[k] {
             if plugins.iter().zip(&fitting).any(|((other, _, _), f)| other == id && *f) {

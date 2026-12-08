@@ -621,15 +621,169 @@ pub fn is_game_folder(game: &Path) -> bool {
     game.join(EXE).is_file() && game.join(PACK).is_file()
 }
 
-/// A running game holds its exe: opening it for writing fails.
+/// Checks the selected game's executable path rather than treating a file lock as a running game.
+#[cfg(windows)]
+pub fn game_running(game: &Path) -> bool {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+
+    let Ok(expected) = std::path::absolute(game.join(EXE)) else {
+        return false;
+    };
+    let expected_path: Vec<u16> = expected.as_os_str().encode_wide().collect();
+    let expected_name: Vec<u16> = EXE.encode_utf16().collect();
+    let canonical_path = expected.canonicalize().ok().map(|path| {
+        path.as_os_str().encode_wide().collect::<Vec<_>>()
+    });
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return false;
+    }
+    // The snapshot and the process handles are closed on every return path.
+    let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot) };
+    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+    let mut found = unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) };
+    let mut image = vec![0; 32_768];
+    while found != 0 {
+        let name = entry.szExeFile.split(|unit| *unit == 0).next().unwrap_or_default();
+        if same_windows_path(name, &expected_name) {
+            if let Some(path) = process_image_path(entry.th32ProcessID, &mut image) {
+                if same_windows_path(path, &expected_path) {
+                    return true;
+                }
+                // A game may have been started through a junction or by its short Windows path.
+                if let Some(expected) = &canonical_path {
+                    let actual = PathBuf::from(OsString::from_wide(path));
+                    if let Ok(actual) = actual.canonicalize() {
+                        let actual: Vec<u16> = actual.as_os_str().encode_wide().collect();
+                        if same_windows_path(&actual, expected) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        found = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
+    }
+    false
+}
+
+#[cfg(windows)]
+fn process_image_path(pid: u32, buffer: &mut [u16]) -> Option<&[u16]> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return None;
+    }
+    let process = unsafe { OwnedHandle::from_raw_handle(process) };
+    let mut len = buffer.len() as u32;
+    let ok = unsafe { QueryFullProcessImageNameW(process.as_raw_handle(), 0, buffer.as_mut_ptr(), &mut len) };
+    (ok != 0).then(|| &buffer[..len as usize])
+}
+
+#[cfg(windows)]
+fn same_windows_path(left: &[u16], right: &[u16]) -> bool {
+    use windows_sys::Win32::Globalization::{CompareStringOrdinal, CSTR_EQUAL};
+
+    unsafe {
+        CompareStringOrdinal(left.as_ptr(), left.len() as i32, right.as_ptr(), right.len() as i32, 1)
+            == CSTR_EQUAL
+    }
+}
+
+#[cfg(not(windows))]
 pub fn game_running(game: &Path) -> bool {
     game.join(EXE).is_file() && fs::OpenOptions::new().write(true).open(game.join(EXE)).is_err()
 }
 pub(crate) fn need_closed(game: &Path) -> Res<()> {
     if game_running(game) {
-        return Err("Dirt Town is running (or its exe is locked). Close the game and try again.".into());
+        return Err("Dirt Town is running. Close the game and try again.".into());
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod game_running_tests {
+    use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Child, Command, Stdio};
+    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+    struct RunningChild(Child);
+
+    impl Drop for RunningChild {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn start_dummy(game: &Path) -> RunningChild {
+        RunningChild(
+            Command::new(game.join(EXE))
+                .args(["/d", "/q", "/k"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    }
+
+    #[test]
+    fn only_the_selected_games_process_blocks_launcher_actions() {
+        let root = std::env::temp_dir().join(format!("dtl_running_test_{}", std::process::id()));
+        let selected = root.join("Selected Dirt Town");
+        let other = root.join("Other Dirt Town");
+        fs::create_dir_all(&selected).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        let dummy = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/cmd.exe");
+        let exe = selected.join(EXE);
+        fs::copy(&dummy, &exe).unwrap();
+        fs::copy(&dummy, other.join(EXE)).unwrap();
+
+        let mut permissions = fs::metadata(&exe).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&exe, permissions.clone()).unwrap();
+        assert!(fs::OpenOptions::new().write(true).open(&exe).is_err());
+        assert!(need_closed(&selected).is_ok());
+        permissions.set_readonly(false);
+        fs::set_permissions(&exe, permissions).unwrap();
+
+        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&exe).unwrap();
+        assert!(fs::OpenOptions::new().write(true).open(&exe).is_err());
+        assert!(need_closed(&selected).is_ok());
+        drop(lock);
+
+        let other_process = start_dummy(&other);
+        assert!(need_closed(&other).is_err());
+        assert!(need_closed(&selected).is_ok());
+        let selected_process = start_dummy(&selected);
+        assert!(need_closed(&selected).is_err());
+        assert!(need_closed(&selected.canonicalize().unwrap()).is_err());
+        drop(selected_process);
+        assert!(need_closed(&selected).is_ok());
+        assert!(need_closed(&other).is_err());
+        drop(other_process);
+
+        fs::remove_file(exe).unwrap();
+        fs::remove_file(other.join(EXE)).unwrap();
+        fs::remove_dir(selected).unwrap();
+        fs::remove_dir(other).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
 }
 
 // ------------------------------------------------------------------ the sideloader

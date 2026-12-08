@@ -144,6 +144,7 @@ struct App {
     update: Option<crate::updater::Release>,
     update_rx: Option<Receiver<Res<crate::updater::Release>>>,
     update_later: bool,
+    report_comparison: Option<(PathBuf, String)>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     restart: Arc<std::sync::atomic::AtomicBool>,
     /// show this version's notes once on the Start page (an update happened since the last start)
@@ -215,6 +216,7 @@ pub fn run(o: Opts) -> Res<()> {
         update: None,
         update_rx: None,
         update_later: false,
+        report_comparison: None,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         whats_new: false,
@@ -1471,6 +1473,9 @@ impl App {
             let head = if u.newer_launcher() { format!("Update {} ready", u.version_text()) } else { "New mods ready".to_string() };
             step_head(ui, "", &head, false);
             let mut what = Vec::new();
+            if let Some(p) = &u.base {
+                what.push(format!("the models and maps pack ({})", mb(p.size)));
+            }
             if let Some(p) = &u.pack {
                 what.push(format!("the mods pack ({})", mb(p.size)));
             }
@@ -2321,7 +2326,19 @@ no game folder picked
                 ui.output_mut(|o| o.copied_text = r);
                 self.toast = ("Report copied. Paste it in Discord (Ctrl+V).".to_string(), false);
             }
-            ui.label(type_("paste it in Discord when you ask for help", 12.5).color(MUTED));
+            if ui.button("COMPARE HOST REPORT").on_hover_text("Compare a saved host report with this game's build and enabled mods.").clicked() {
+                if let Some(path) = rfd::FileDialog::new().set_title("Open the host's report").add_filter("Text report", &["txt"]).pick_file() {
+                    let result = crate::report_compare::read(&path)
+                        .and_then(|host| crate::report_compare::compare(&host, &self.report()));
+                    match result {
+                        Ok(result) => self.report_comparison = Some((game.clone(), result)),
+                        Err(error) => {
+                            self.report_comparison = None;
+                            self.toast = (error, true);
+                        }
+                    }
+                }
+            }
         });
         let reset = ui.add_enabled(self.job.is_none(), egui::Button::new("RESET DUPLICATE MOD FOLDERS"))
             .on_hover_text("Moves extra nested copies into a backup outside the mods folder. Your load order and saves stay as they are.");
@@ -2336,6 +2353,18 @@ no game folder picked
         ui.label(RichText::new("What the launcher sees in the game folder, and what the sideloader found the last time the game started.").size(12.5).color(MUTED));
         ui.add_space(6.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            if let Some((_, result)) = self.report_comparison.as_ref().filter(|(folder, _)| folder == &game) {
+                let mut dismiss = false;
+                card(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new("HOST REPORT COMPARISON").size(12.0).color(MUTED));
+                    ui.add(egui::Label::new(result).wrap());
+                    dismiss = ui.button("DISMISS").clicked();
+                });
+                if dismiss {
+                    self.report_comparison = None;
+                }
+            }
             if probs.is_empty() {
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());

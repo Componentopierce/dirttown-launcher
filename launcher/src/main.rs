@@ -28,6 +28,7 @@
 //! For tests: DT_LAUNCHER_STEAM_ROOT=<folder> stands in for Steam's own folder, DT_LAUNCHER_CONFIG=<file> for the
 //! launcher's settings file.
 //!       report                      the Problems page's COPY REPORT text (no user name or Steam id)
+//!       compare-report HOST GUEST    compare two saved Problems reports
 //!       deps                        what each mod needs from other mods; what is unmet now
 //!       tidy                        what a start does: mods the release beside the launcher dropped go
 //!       saves | restore-save N      the saves the game set aside in its backup folder; put the Nth back
@@ -42,6 +43,7 @@ mod deps;
 mod core;
 mod gui;
 mod locked;
+mod report_compare;
 mod servers;
 mod spawns;
 mod updater;
@@ -159,6 +161,13 @@ fn cli(args: &[String]) -> Res<()> {
                 Err(x) => println!("{f}: {x}"),
             }
         }
+        return Ok(());
+    }
+    if cmd == "compare-report" {
+        let [host, guest] = pos.as_slice() else { return Err("compare-report HOST GUEST".into()) };
+        let host = report_compare::read(Path::new(host))?;
+        let guest = report_compare::read(Path::new(guest))?;
+        println!("{}", report_compare::compare(&host, &guest)?);
         return Ok(());
     }
     if cmd == "report" {

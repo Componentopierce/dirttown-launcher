@@ -174,7 +174,7 @@ pub fn in_release_order(rows: Vec<(String, bool)>, order: &[String]) -> Vec<(Str
 pub fn set_order(set: &[(PathBuf, PackManifest)]) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for (_, m) in set {
-        for id in &m.order {
+        for id in m.setup_order() {
             if !v.contains(id) {
                 v.push(id.clone());
             }
@@ -932,6 +932,60 @@ fn mod_folders(mods: &Path) -> Vec<String> {
     v
 }
 
+fn plain_dir(path: &Path) -> bool {
+    let Ok(info) = fs::symlink_metadata(path) else { return false };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT includes Windows junctions.
+        if info.file_attributes() & 0x400 != 0 {
+            return false;
+        }
+    }
+    info.is_dir()
+}
+
+/// Back up copies nested under the same mod's active folder. A shared marker confirms that
+/// the outer directory also has mod data before we move the copy away.
+pub fn reset_duplicate_mod_folders(game: &Path) -> Res<String> {
+    need_closed(game)?;
+    let mods = game.join("mods");
+    if !plain_dir(&mods) {
+        return Ok("No duplicate mod folders found.".into());
+    }
+    let markers = ["mod.toml", "sites", "override", "machines"];
+    let duplicates: Vec<_> = mod_folders(&mods).into_iter().filter(|id| {
+        let outer = mods.join(id);
+        let inner = outer.join(id);
+        plain_dir(&outer) && plain_dir(&inner)
+            && markers.iter().any(|name| outer.join(name).exists() && inner.join(name).exists())
+    }).collect();
+    if duplicates.is_empty() {
+        return Ok("No duplicate mod folders found.".into());
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let backup = game.join(format!("mods-duplicate-backup-{stamp}"));
+    fs::create_dir(&backup).map_err(e("creating the duplicate mods backup"))?;
+    let mut moved = Vec::new();
+    let mut failed = Vec::new();
+    for id in duplicates {
+        match fs::rename(mods.join(&id).join(&id), backup.join(&id)) {
+            Ok(()) => moved.push(id),
+            Err(err) => failed.push(format!("{id} ({err})")),
+        }
+    }
+    if moved.is_empty() {
+        let _ = fs::remove_dir(&backup);
+        return Err(format!("Could not back up {}.", failed.join(", ")));
+    }
+    let result = format!("Backed up duplicate folders for {} in {}.", moved.join(", "), backup.display());
+    if failed.is_empty() {
+        Ok(format!("{result} Restart Dirt Town before trying to join again."))
+    } else {
+        Err(format!("{result} Could not move {}.", failed.join(", ")))
+    }
+}
+
 /// The installed mods: those in the load order first, in that order, then the rest (off) by name.
 pub fn list_mods(game: &Path) -> Vec<ModEntry> {
     list_mods_in(&game.join("mods"))
@@ -1171,10 +1225,19 @@ pub struct PackManifest {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub salt: String,
     pub game: PackGame,
-    /// the mods in load order (later wins)
+    /// Load order for legacy launchers. A newer release can limit this to newly introduced mods.
     pub order: Vec<String>,
+    /// Default load order for a fresh setup, when different from the legacy order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_order: Option<Vec<String>>,
     #[serde(default, rename = "mod")]
     pub mods: Vec<PackMod>,
+}
+
+impl PackManifest {
+    fn setup_order(&self) -> &[String] {
+        self.setup_order.as_deref().unwrap_or(&self.order)
+    }
 }
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct PackGame {
@@ -1359,12 +1422,12 @@ pub fn import_pack(game: &Path, path: &Path, only: Option<&[String]>, allow_plug
 /// The same into any mods folder: a server profile's `profiles\<server>\mods` (2026-11-29), so a server's pack never
 /// touches the player's own mods.
 pub fn import_pack_into(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
-    import_inner(game, mods, path, only, allow_plugins, st, pr, false, false)
+    import_inner(game, mods, path, only, allow_plugins, st, pr, PackImport::Manual)
 }
 /// A whole pack into a mods folder the way SET UP MODS does it: when the pack is a release, the mods an earlier
 /// release put there that it no longer carries go (a server's profile, so online play has the same mod set).
 pub fn import_release_into(game: &Path, mods: &Path, path: &Path, allow_plugins: bool, st: &GameState, pr: &Progress) -> Res<ImportReport> {
-    import_inner(game, mods, path, None, allow_plugins, st, pr, true, true)
+    import_inner(game, mods, path, None, allow_plugins, st, pr, PackImport::Server)
 }
 /// The pack named in a mod's file list (mods\.installed\<id>.toml), if any.
 fn installed_from(mods: &Path, id: &str) -> Option<String> {
@@ -1379,17 +1442,23 @@ fn split_release_order(mods: &Path, path: &Path, m: &PackManifest, rows: &[(Stri
     if kind == PackKind::Full || !m.name.starts_with(RELEASE_NAME) {
         return None;
     }
-    let partner: Vec<String> = rows.iter().map(|r| &r.0).filter(|id| !m.order.contains(id)).filter(|id| {
+    let order = m.setup_order();
+    let partner: Vec<String> = rows.iter().map(|r| &r.0).filter(|id| !order.contains(id)).filter(|id| {
         installed_from(mods, id).map_or(false, |n| n.starts_with(RELEASE_NAME) && n.to_ascii_lowercase().contains("tools") == (kind == PackKind::Base))
     }).cloned().collect();
-    Some(if kind == PackKind::Base { m.order.iter().cloned().chain(partner).collect() } else { partner.into_iter().chain(m.order.iter().cloned()).collect() })
+    Some(if kind == PackKind::Base { order.iter().cloned().chain(partner).collect() } else { partner.into_iter().chain(order.iter().cloned()).collect() })
 }
-/// `release`: the pack is the official mods (SET UP MODS, UPDATE): it also takes away the mods the last release put
-/// in that it no longer has (1.3.8, the user removing `mixer`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PackImport {
+    Manual,
+    Setup,
+    Server,
+}
+
 #[allow(clippy::too_many_arguments)]
-fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress, release: bool, remove: bool) -> Res<ImportReport> {
+fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress, mode: PackImport) -> Res<ImportReport> {
     let m = read_pack(path)?;
-    let release = release && is_release(&m);
+    let release = mode != PackImport::Manual && is_release(&m);
     pack_fits(&m, st)?;
     need_closed(game)?;
     let chosen: Vec<&PackMod> = m.mods.iter().filter(|md| only.map_or(true, |o| o.contains(&md.id))).collect();
@@ -1488,9 +1557,11 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
     }
     fs::remove_dir_all(&incoming).ok();
     let mut rows = before;
-    for id in m.order.iter().filter(|i| chosen.iter().any(|md| &md.id == *i)) {
+    for id in m.setup_order().iter().filter(|i| chosen.iter().any(|md| &md.id == *i)) {
         match rows.iter_mut().find(|r| &r.0 == id) {
-            Some(r) => r.1 = true,
+            Some(r) if mode != PackImport::Setup => r.1 = true,
+            // Setup and Update keep the player's existing choice for this mod.
+            Some(_) => {}
             None => rows.push((id.clone(), true)),
         }
     }
@@ -1501,10 +1572,10 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
     if let Some(order) = split_release_order(&mods, path, &m, &rows) {
         rows = in_release_order(rows, &order);
     } else if only.is_none() {
-        rows = in_release_order(rows, &m.order);
+        rows = in_release_order(rows, m.setup_order());
     }
     // 1.3.8: a whole release pack takes away the mods the last one had and this one dropped
-    if release && remove && only.is_none() {
+    if release && mode == PackImport::Server && only.is_none() {
         for id in dropped_by(&mods, &m) {
             pr.say(&format!("removing {id} (the new pack no longer has it)"));
             fs::remove_dir_all(mods.join(&id)).map_err(e("removing a mod the new pack dropped"))?;
@@ -1656,6 +1727,7 @@ pub fn export_pack(game: &Path, ids: &[String], off: &[String], with_game_files:
             sideloader_min: SIDELOADER_VERSION.to_string(),
             game: PackGame { name: kg.name.to_string(), app_id: kg.app_id, build: kg.build, exe_sha256: kg.exe_sha256.to_string(), pack_sha256: kg.pack_sha256.to_string() },
             order: order.iter().filter(|id| !off.contains(id)).cloned().collect(),
+            setup_order: None,
             mods: Vec::new(),
         };
         for m in &chosen {
@@ -1990,7 +2062,7 @@ pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress)
     let mut n = 0;
     let mut ms = Vec::new();
     for p in packs {
-        let r = import_inner(game, &game.join("mods"), p, None, true, st, pr, true, false)?;
+        let r = import_inner(game, &game.join("mods"), p, None, true, st, pr, PackImport::Setup)?;
         n += r.added.len() + r.replaced.len();
         ms.push(read_pack(p)?);
     }
@@ -1998,7 +2070,7 @@ pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress)
         said.push(format!("{n} mods installed"));
         let mods = game.join("mods");
         // the whole set's order (base, then tools), so a split release loads like one full pack
-        let order: Vec<String> = { let mut v: Vec<String> = Vec::new(); for m in &ms { for id in &m.order { if !v.contains(id) { v.push(id.clone()); } } } v };
+        let order: Vec<String> = { let mut v: Vec<String> = Vec::new(); for m in &ms { for id in m.setup_order() { if !v.contains(id) { v.push(id.clone()); } } } v };
         let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
         save_order_in(&mods, &in_release_order(rows, &order))?;
         let refs: Vec<&PackManifest> = ms.iter().collect();
@@ -2323,6 +2395,49 @@ mod order_tests {
         set_enabled(&fresh, &["trainer".to_string()], false).unwrap();
         easy_setup(&fresh, &set, &st(), &pr).unwrap();
         assert_eq!(is_on(&fresh), Some(false), "unticked, then update: off");
+
+        // Default-on mods in either pack also stay off when the player disabled them.
+        set_enabled(&fresh, &["a".to_string(), "t1".to_string()], false).unwrap();
+        easy_setup(&fresh, &set, &st(), &pr).unwrap();
+        assert_eq!(order(&fresh), ["b", "t2", "my_spawns"].map(String::from));
+
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn duplicate_mod_reset_backs_up_only_inner_copies() {
+        let root = std::env::temp_dir().join(format!("dtl_duplicate_test_{}", std::process::id()));
+        let game = game(&root, "game", &["cedar_creek", "my_spawns", "ordinary"]);
+        set_enabled(&game, &["my_spawns".into()], false).unwrap();
+        let before = loadorder(&game);
+        let mods = game.join("mods");
+        for id in ["cedar_creek", "my_spawns"] {
+            let outer = mods.join(id);
+            let duplicate = outer.join(id);
+            fs::create_dir_all(duplicate.join("sites")).unwrap();
+            fs::create_dir_all(outer.join("sites")).unwrap();
+            fs::write(outer.join("sites/current.toml"), "current").unwrap();
+            fs::write(duplicate.join("sites/current.toml"), "copy").unwrap();
+        }
+        let ordinary = mods.join("ordinary/ordinary");
+        fs::create_dir_all(ordinary.join("textures")).unwrap();
+        let save = game.join("unchanged-save.dat");
+        fs::write(&save, "unchanged").unwrap();
+
+        let message = reset_duplicate_mod_folders(&game).unwrap();
+        assert!(message.contains("cedar_creek, my_spawns"));
+        let backup = fs::read_dir(&game).unwrap().flatten()
+            .find(|d| d.file_name().to_string_lossy().starts_with("mods-duplicate-backup-")).unwrap().path();
+        for id in ["cedar_creek", "my_spawns"] {
+            let outer = mods.join(id);
+            assert!(!outer.join(id).exists());
+            assert_eq!(fs::read_to_string(outer.join("sites/current.toml")).unwrap(), "current");
+            assert_eq!(fs::read_to_string(backup.join(id).join("sites/current.toml")).unwrap(), "copy");
+        }
+        assert!(ordinary.join("textures").is_dir());
+        assert_eq!(fs::read_to_string(save).unwrap(), "unchanged");
+        assert_eq!(loadorder(&game), before);
+        assert_eq!(reset_duplicate_mod_folders(&game).unwrap(), "No duplicate mod folders found.");
 
         fs::remove_dir_all(&root).ok();
     }

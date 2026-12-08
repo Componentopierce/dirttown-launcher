@@ -2323,6 +2323,12 @@ no game folder picked
             }
             ui.label(type_("paste it in Discord when you ask for help", 12.5).color(MUTED));
         });
+        let reset = ui.add_enabled(self.job.is_none(), egui::Button::new("RESET DUPLICATE MOD FOLDERS"))
+            .on_hover_text("Moves extra nested copies into a backup outside the mods folder. Your load order and saves stay as they are.");
+        if reset.clicked() {
+            self.say(reset_duplicate_mod_folders(&game));
+            self.reload_mods();
+        }
         ui.add_space(4.0);
         let probs = self.problems();
         let Some(d) = &self.data else { return };

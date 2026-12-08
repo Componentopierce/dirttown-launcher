@@ -1,5 +1,13 @@
 # What's new
 
+## 1.4.5
+- Added the Cherrier Vivace WRC and the timed Rally Forest stage.
+- Ford Focus RS and Subaru Impreza cockpits have moving gauges, bobbleheads and shift sounds.
+- The Mason Mule GX12 has working grader controls. Fixed the Honda CRF450R crash when a map already has one.
+- The spawner reports when the map is at its bucket and bed limit.
+- Soil Rest starts disabled on a fresh setup. Updates keep your enabled and disabled mod choices.
+- Problems has a reset button that backs up extra nested mod folders which can cause multiplayer mismatches.
+
 ## 1.4.4
 - Supports Steam build 27212622 alongside 27140130 and 27184849. Each build loads its matching mod data.
 - On 27212622, the D7 ripper works the ground, the Cat 637K scraper card displays, and F7 switches between bucket and hammer.

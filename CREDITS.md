@@ -50,6 +50,7 @@ share their credits.
 | Outfit fabrics | ReSkate cosmetics |
 | Real engine sounds | A recording of a Cat 140M cold start |
 | Fonts and logo in the launcher | Read from the player's own copy of Dirt Town at start (Roboto, Apache 2.0; Courier Prime, OFL). Not included here. |
+| Ko-fi, Discord and Steam icons | [Simple Icons](https://simpleicons.org/) |
 
 Everything else except the trainer (the launcher, the sideloader, the plug-in, the bobbleheads, the screening bucket, the water, snow
 and paint shaders, the sites) was made for this project.

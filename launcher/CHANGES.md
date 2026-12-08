@@ -1,6 +1,7 @@
 # What's new
 
 ## 1.4.8
+- The sidebar links to Ko-fi, the Dirt Town Discord, and the game's Steam store page.
 - The update card lists the models and maps pack and its download size when it is needed.
 - Problems can compare a host's report with your build, launcher version and enabled mod order.
 - The stock compactor, Monodrum, Padfoot and Terror level shallow ruts as they roll.

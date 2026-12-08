@@ -44,6 +44,38 @@ const GREEN: Color32 = Color32::from_rgb(0x3d, 0x76, 0x2c);
 const INK: Color32 = Color32::from_rgb(0x2a, 0x23, 0x18);
 const BOLD: &str = "bold"; // Roboto Bold: headings, buttons, the site-register look
 
+struct SidebarLink {
+    label: &'static str,
+    tooltip: &'static str,
+    url: &'static str,
+    icon: &'static [u8],
+    width: f32,
+}
+
+const SIDEBAR_LINKS: [SidebarLink; 3] = [
+    SidebarLink {
+        label: "Ko-fi",
+        tooltip: "Support the launcher on Ko-fi",
+        url: "https://ko-fi.com/mrniceguy412",
+        icon: include_bytes!("icons/kofi.png"),
+        width: 56.0,
+    },
+    SidebarLink {
+        label: "Discord",
+        tooltip: "Join the Dirt Town Discord",
+        url: "https://discord.gg/dirttown",
+        icon: include_bytes!("icons/discord.png"),
+        width: 64.0,
+    },
+    SidebarLink {
+        label: "Steam",
+        tooltip: "Buy Dirt Town on Steam",
+        url: "https://store.steampowered.com/app/5275590/Dirt_Town/",
+        icon: include_bytes!("icons/steam.png"),
+        width: 56.0,
+    },
+];
+
 #[derive(PartialEq, Clone, Copy)]
 enum Page {
     Start,
@@ -118,6 +150,7 @@ struct App {
     bundled: Vec<(PathBuf, Res<PackManifest>)>,
     // the game's logo, read from its data.pack at start (None: a drawn banner stands in)
     logo: Option<egui::TextureHandle>,
+    sidebar_icons: [Option<egui::TextureHandle>; SIDEBAR_LINKS.len()],
     // each mod's preview.png, read once when its row is first shown (None: it has none)
     previews: std::collections::HashMap<String, Option<egui::TextureHandle>>,
     // the live 3D view (2026-12-06): one model at a time, read on a worker thread
@@ -192,6 +225,7 @@ pub fn run(o: Opts) -> Res<()> {
         srv_addr: String::new(), srv_list: Vec::new(), srv_note: String::new(), found: find_games(),
         bundled: bundled_packs().into_iter().map(|p| { let m = read_pack(&p); (p, m) }).collect(),
         logo: None,
+        sidebar_icons: Default::default(),
         previews: std::collections::HashMap::new(),
         renderer: Default::default(),
         orbit: match &view {
@@ -261,6 +295,9 @@ pub fn run(o: Opts) -> Res<()> {
     eframe::run_native("Dirt Town Launcher", native, Box::new(move |cc| {
         let mut app = app;
         app.logo = style(&cc.egui_ctx, font_game.as_deref());
+        app.sidebar_icons = SIDEBAR_LINKS.map(|link| {
+            png_image(link.icon).map(|image| cc.egui_ctx.load_texture(link.label, image, egui::TextureOptions::LINEAR))
+        });
         Ok(Box::new(app))
     })).map_err(|x| format!("the window could not be opened: {x}"))
 }
@@ -373,6 +410,32 @@ fn png_image(bytes: &[u8]) -> Option<egui::ColorImage> {
         _ => return None,
     };
     Some(egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba))
+}
+
+fn sidebar_links(ui: &mut egui::Ui, icons: &[Option<egui::TextureHandle>; SIDEBAR_LINKS.len()]) {
+    let spacing = ui.spacing_mut();
+    spacing.item_spacing.x = 5.0;
+    spacing.icon_spacing = 4.0;
+    spacing.button_padding = Vec2::new(3.0, 0.0);
+    for (link, icon) in SIDEBAR_LINKS.iter().zip(icons) {
+        let label = bold(link.label, 10.0).color(SIDE_TEXT);
+        let button = match icon {
+            Some(icon) => egui::Button::image_and_text((icon.id(), Vec2::splat(12.0)), label),
+            None => egui::Button::new(label),
+        };
+        let response = ui.add_sized(
+            Vec2::new(link.width, 20.0),
+            button.small().fill(Color32::from_rgb(0x2d, 0x26, 0x1a))
+                .stroke(Stroke::new(1.0, Color32::from_rgb(0x66, 0x59, 0x47)))
+                .rounding(Rounding::same(2.0)),
+        ).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(link.tooltip);
+        if response.hovered() || response.has_focus() {
+            ui.painter().rect_stroke(response.rect, Rounding::same(2.0), Stroke::new(1.0, YELLOW));
+        }
+        if response.clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(link.url));
+        }
+    }
 }
 
 /// The report COPY REPORT puts on the clipboard (1.3.6; also `DirtTownLauncher report`): versions, build and branch,
@@ -864,7 +927,11 @@ impl App {
                 p.text(rect.center(), egui::Align2::CENTER_CENTER, "DIRT TOWN", egui::FontId::new(30.0, egui::FontFamily::Name(BOLD.into())), CARD);
             }
             ui.add_space(4.0);
-            ui.label(type_("MOD LAUNCHER", 14.0).color(YELLOW));
+            let heading = ui.label(type_("MOD LAUNCHER", 14.0).color(YELLOW));
+            // Use the gap below the heading without moving the tab buttons.
+            let links = egui::Rect::from_min_size(heading.rect.left_bottom() + Vec2::new(0.0, 4.0), Vec2::new(186.0, 20.0));
+            let mut row = ui.child_ui(links, egui::Layout::left_to_right(egui::Align::Center), None);
+            sidebar_links(&mut row, &self.sidebar_icons);
             ui.add_space(18.0);
             let n_on = self.data.as_ref().map(|d| d.mods.iter().filter(|m| m.on).count()).unwrap_or(0);
             let items = [

@@ -40,7 +40,7 @@ The launcher's Start page says so when it finds another build.
 - **Controls:** the keyboard and controller keys for every kind of machine, the mods' own keys included.
 - **In the game:** a **MODS** button on the start screen opens the same mod manager, in the same look.
 - **Optional trainer:** [Dirt Town Trainer](https://github.com/veilednet/DirtTownTrainer) by veilednet (MIT), a cheat
-  menu that Insert opens, comes with the mods but is unticked. Tick **Dirt Town Trainer** in the Library to use it. It's
+  menu that Home opens, comes with the mods but is unticked. Tick **Dirt Town Trainer** in the Library to use it. It's
   for single player: it changes game data, so friends who join you need it ticked too.
 
 ![The library with the 3D viewer](docs/library.png)

@@ -1,5 +1,11 @@
 # What's new
 
+## 1.4.6
+- The Bobcat S590 screening-bucket and HD variants keep their rear wheels aligned in turns. All four wheels roll correctly in both directions.
+- The standard Grader's rear ripper lowers into the ground and rips with all three shanks. Hold O to lower it and I to raise it with the default controls.
+- The optional Trainer now opens with Home. Use Insert to restore normal game speed. The Machine Shop still opens with the backtick key below Esc.
+- The updater reuses the 1.4.5 models and maps pack. The update carries the launcher and tools pack.
+
 ## 1.4.5
 - Added the Cherrier Vivace WRC and the timed Rally Forest stage.
 - Ford Focus RS and Subaru Impreza cockpits have moving gauges, bobbleheads and shift sounds.

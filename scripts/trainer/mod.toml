@@ -6,7 +6,7 @@ id = "trainer"
 name = "Dirt Town Trainer"
 version = "1.4.1"
 author = "veilednet"
-description = "Cheat menu by veilednet: money, flying, teleports, machine power, weather, time of day, blasting, and the shop's cut machines. Insert opens it. Single player only. It changes game data, so friends who join you need it ticked too (or nobody has it). Unticked by default: tick it here to use it. Its keys (Delete, End, F2 to F6, Page Up, Page Down, Home, Backspace, Left Alt) are also used by some of our mods; change them in its Game tab, Keys."
+description = "Cheat menu by veilednet: money, flying, teleports, machine power, weather, time of day, blasting, and the shop's cut machines. Home opens it. Single player only. It changes game data, so friends who join you need it ticked too (or nobody has it). Unticked by default: tick it here to use it. Its keys (Delete, End, F2 to F6, Page Up, Page Down, Insert, Backspace, Left Alt) are also used by some of our mods; change them in its Game tab, Keys."
 source = "Dirt Town Trainer 1.4.1 by veilednet, https://github.com/veilednet/DirtTownTrainer, MIT licence (LICENSE.txt); Dear ImGui and fonts: LICENSES.txt"
 plugins = ["dt_trainer.dll"]
 # the DLL reads the game's build itself (public 32f1c090b71d, staging 9b728dc85f75) and stays off on any other

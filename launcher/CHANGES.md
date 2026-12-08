@@ -1,5 +1,11 @@
 # What's new
 
+## 1.4.4
+- Supports Steam build 27212622 alongside 27140130 and 27184849. Each build loads its matching mod data.
+- On 27212622, the D7 ripper works the ground, the Cat 637K scraper card displays, and F7 switches between bucket and hammer.
+- The spawner restores mod machine models on Continue. Guests can see the host's spawned machines, including when joining later.
+- Use 27212622 to continue saves made on 27212622.
+
 ## 1.4.3
 - Spawner: every machine and attachment card has a picture.
 - Spawner: the rollers that compact the ground are listed once (the old tractor-roller copies are gone).

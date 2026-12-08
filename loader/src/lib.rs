@@ -367,6 +367,9 @@ pub struct ModToml {
     /// veilednet's Dirt Town Mod Loader 2.0, which keeps its code, fonts and notes beside it.
     #[serde(default)]
     pub files_root: String,
+    /// Steam builds on which this mod has no applicable content.
+    #[serde(default)]
+    pub excluded_builds: Vec<u32>,
     /// set by a mod made for the Dirt Town Mod Loader 2.0 (`loader = "2.0"`)
     #[serde(default)]
     pub loader: String,
@@ -481,6 +484,35 @@ struct Patch {
 pub enum Src {
     Disk(PathBuf),
     Enc { c: usize, i: usize },
+}
+
+/// Apply the selected build's replacements and removals within one mod before applying load order.
+/// Each file under `builds/<id>/remove/` omits the corresponding common file from this mod.
+fn select_mod_files(root: &str, build: u32, entries: impl IntoIterator<Item = (String, Src)>) -> HashMap<String, Src> {
+    let selected = format!("builds/{build}/");
+    let mut common = HashMap::new();
+    let mut replacements = HashMap::new();
+    let mut removals = BTreeSet::new();
+    for (path, source) in entries {
+        if let Some(path) = path.strip_prefix(&selected) {
+            if let Some(removed) = path.strip_prefix("remove/") {
+                if let Some(rel) = game_rel(root, removed) {
+                    removals.insert(rel);
+                }
+            } else if let Some(rel) = game_rel(root, path) {
+                replacements.insert(rel, source);
+            }
+        } else if !path.starts_with("builds/") {
+            if let Some(rel) = game_rel(root, &path) {
+                common.insert(rel, source);
+            }
+        }
+    }
+    for rel in removals {
+        common.remove(&rel);
+    }
+    common.extend(replacements);
+    common
 }
 
 pub struct State {
@@ -665,6 +697,10 @@ unsafe fn init() {
             continue;
         }
         let (mt, card_ok) = mod_card(&mods_dir, id);
+        if mt.excluded_builds.contains(&kb.id) {
+            log(&format!("mods: {id} has no content for build {}, skipped", kb.id));
+            continue;
+        }
         if !card_ok {
             issue(id, format!("mods\\{id}\\mod.toml could not be read as TOML; the mod's files load, its patches and needs are unknown"));
         }
@@ -705,32 +741,22 @@ unsafe fn init() {
             plugins.push((id.clone(), dir.join(p), mt.plugin_checks_build));
         }
         list.retain(|(_, p)| !plugins.iter().any(|(_, q, _)| q == p)); // a plug-in DLL is code, not a game file
-        if !mt.files_root.is_empty() {
-            list = list.into_iter().filter_map(|(r, p)| game_rel(&mt.files_root, &r).map(|g| (g, p))).collect();
-        }
         cards.push((id.clone(), mt.clone()));
         let n_locked = locked.as_ref().map_or(0, |c| c.entries.len());
         log(&format!("mods: {id} {} ({} files{}{})", mt.version, list.len() + n_locked,
                      if locked.is_some() { format!(", {n_locked} of them locked in mod.dtenc") } else { String::new() },
                      if mt.needs_patches.is_empty() { String::new() } else { format!(", needs {}", mt.needs_patches.join(" ")) }));
         groups.extend(mt.needs_patches);
-        for (rel, p) in list {
+        let ci = containers.len();
+        let loose = list.into_iter().map(|(rel, p)| (rel, Src::Disk(p)));
+        let encrypted = locked.iter().flat_map(|c| c.entries.iter().enumerate())
+            .filter(|(_, e)| e.path != "mod.toml" && !mt.plugins.contains(&e.path))
+            .map(|(i, e)| (e.path.clone(), Src::Enc { c: ci, i }));
+        for (rel, source) in select_mod_files(&mt.files_root, kb.id, loose.chain(encrypted)) {
             owners.entry(rel.clone()).or_default().push(id.clone());
-            files.insert(rel, Src::Disk(p));
+            files.insert(rel, source);
         }
         if let Some(c) = locked {
-            let ci = containers.len();
-            for (i, e) in c.entries.iter().enumerate() {
-                if e.path == "mod.toml" || mt.plugins.contains(&e.path) {
-                    continue;
-                }
-                let Some(rel) = game_rel(&mt.files_root, &e.path) else { continue };
-                let o = owners.entry(rel.clone()).or_default();
-                if o.last() != Some(id) {
-                    o.push(id.clone());
-                }
-                files.insert(rel, Src::Enc { c: ci, i });
-            }
             containers.push((id.clone(), c));
         }
         loaded += 1;
@@ -1307,6 +1333,32 @@ mod code_mod_tests {
         let (m, _) = mod_card(&root, "trainer");
         assert!(m.files_root.is_empty() && m.plugins.is_empty() && !m.plugin_checks_build);
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn per_build_files() {
+        let entries = [
+            "override/machines/keep.toml",
+            "override/machines/change.toml",
+            "override/machines/old.toml",
+            "builds/27212622/override/machines/change.toml",
+            "builds/27212622/override/machines/new.toml",
+            "builds/27212622/remove/override/machines/old.toml",
+            "builds/27212622/assets/excluded.txt",
+        ];
+        let build_files = |build| select_mod_files("override", build, entries.into_iter().enumerate()
+            .map(|(i, path)| (path.into(), Src::Enc { c: 0, i })));
+        for build in [27140130, 27184849] {
+            let files = build_files(build);
+            assert_eq!(files.len(), 3);
+            assert!(matches!(files["machines/change.toml"], Src::Enc { i: 1, .. }));
+            assert!(files.contains_key("machines/old.toml"));
+        }
+        let files = build_files(27212622);
+        assert_eq!(files.len(), 3);
+        assert!(matches!(files["machines/change.toml"], Src::Enc { i: 3, .. }));
+        assert!(files.contains_key("machines/new.toml"));
+        assert!(!files.contains_key("machines/old.toml"));
     }
 
     #[test]

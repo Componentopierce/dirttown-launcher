@@ -2,6 +2,8 @@
 
 A small launcher that puts mods into **Dirt Town** (Steam) for you. You need the game and this launcher. Nothing else.
 
+[Support Dirt Town Launcher on Ko-fi](https://ko-fi.com/mrniceguy412)
+
 ![The launcher, then the game starting with the mods](docs/launcher.gif)
 
 ## For players: set up in three clicks

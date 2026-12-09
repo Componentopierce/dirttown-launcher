@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.1
+- Softens the MD 500E and Skycrane audio, smooths rotor loops, and fades the sound on shutdown and when leaving the map.
+
 ## 1.5.0
 - Adds Alder Run Valley and Wilson Creek Gorge. Wilson Creek charges $10,000 for each marked tree you cut.
 - The Cat D4 cab displays live grading against placed grade sticks. Rollers fill shallow ruts, and working dozer rippers cut the ground.

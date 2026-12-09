@@ -179,6 +179,8 @@ struct App {
     update_later: bool,
     auto_update_checked: bool,
     auto_update_retry_at: Option<std::time::Instant>,
+    auto_setup_attempted: bool,
+    auto_setup_retry_at: Option<std::time::Instant>,
     launcher_path: Option<PathBuf>,
     report_comparison: Option<(PathBuf, String)>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
@@ -255,6 +257,8 @@ pub fn run(o: Opts) -> Res<()> {
         update_later: false,
         auto_update_checked: false,
         auto_update_retry_at: None,
+        auto_setup_attempted: false,
+        auto_setup_retry_at: None,
         launcher_path: std::env::current_exe().ok(),
         report_comparison: None,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -881,6 +885,7 @@ impl App {
     }
     fn start_update(&mut self, release: crate::updater::Release, launcher_only: bool) {
         self.auto_update_checked = true;
+        self.auto_setup_attempted |= !launcher_only;
         self.cancel.store(false, Ordering::Relaxed);
         self.restart.store(false, Ordering::Relaxed);
         let (cancel, restart, game) = (self.cancel.clone(), self.restart.clone(), self.game.clone());
@@ -889,6 +894,63 @@ impl App {
             let (said, again) = update(&release, game.as_deref(), pr, &cancel)?;
             restart.store(again, Ordering::Relaxed);
             Ok(said)
+        });
+    }
+    fn maybe_auto_setup(&mut self, ctx: &egui::Context) {
+        if self.auto_setup_attempted || self.cfg.auto_setup_mods == Some(false)
+            || self.cfg.update_check == Some(false) || self.shot.is_some() || self.update_later
+            || self.loading.is_some() || self.update_rx.is_some() || self.job.is_some()
+            || self.pack_path.is_some() || self.page != Page::Start
+        {
+            return;
+        }
+        let (Some(game), Some(d)) = (&self.game, &self.data) else { return };
+        let Some(build) = d.state.stock_game() else { return };
+        let tools_only = same_family(build.build, FULL.build)
+            && d.mods.iter().any(|m| m.id == "dt_tools")
+            && d.mods.iter().all(|m| matches!(m.id.as_str(), "dt_tools" | "responsive_ground"));
+        if !d.mods.is_empty() && !tools_only {
+            return;
+        }
+        let set = release_set_from(&self.bundled_ok(), &d.state);
+        if !set.iter().all(|(_, m)| is_release(m) || public_tools_update(m)) {
+            return;
+        }
+        let missing = base_needed_in(&set) || set.iter().any(|(_, m)| {
+            m.mods.iter().any(|wanted| !d.mods.iter().any(|installed| installed.id == wanted.id))
+        });
+        let release = self.update.clone().filter(|r| r.pack.is_some());
+        if !missing && release.is_none() {
+            return;
+        }
+        let now = std::time::Instant::now();
+        if let Some(next) = self.auto_setup_retry_at.filter(|next| *next > now) {
+            ctx.request_repaint_after(next - now);
+            return;
+        }
+        if game_running(game) {
+            let delay = std::time::Duration::from_secs(2);
+            self.auto_setup_retry_at = Some(now + delay);
+            ctx.request_repaint_after(delay);
+            return;
+        }
+        self.start_setup(release);
+    }
+
+    fn start_setup(&mut self, release: Option<crate::updater::Release>) {
+        let (Some(game), Some(d)) = (self.game.clone(), &self.data) else { return };
+        let state = d.state.clone();
+        self.auto_setup_attempted = true;
+        self.cancel.store(false, Ordering::Relaxed);
+        self.restart.store(false, Ordering::Relaxed);
+        let cancel = self.cancel.clone();
+        self.run_job("Setting up", move |pr| {
+            if let Some(mut release) = release {
+                release.launcher = None;
+                crate::updater::run(&release, Some(&game), pr, &cancel).map(|(said, _)| said)
+            } else {
+                crate::updater::setup(&game, &state, pr, &cancel)
+            }
         });
     }
     fn refresh(&mut self) {
@@ -1058,13 +1120,14 @@ impl App {
         let ready = self.data.as_ref().map_or(false, |d| {
             let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
             let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
-            let missing = release_set_from(&self.bundled_ok(), &d.state).iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            let set = release_set_from(&self.bundled_ok(), &d.state);
+            let missing = base_needed_in(&set) || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
             d.state.stock() && sl_ok && !missing && d.mods.iter().any(|m| m.on)
         });
         // 2026-12-06, a player's v1.3.0 screenshot: no pack beside the exe (the .exe downloaded alone) and no mods in
         // the game said "YOU'RE ALL SET ... 0 MODS READY". Now it asks for the mods first.
-        let no_mods = self.data.as_ref().map_or(false, |d| d.state.stock() && !d.mods.iter().any(|m| m.on))
-            && !self.bundled.iter().any(|(_, m)| m.is_ok());
+        let no_mods = self.data.as_ref().is_some_and(|d| d.state.stock() && !d.mods.iter().any(|m| m.on)
+            && release_set_from(&self.bundled_ok(), &d.state).is_empty());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
             banner_title(ui, if ready { "YOU'RE ALL SET" } else if no_mods { "GET THE MODS FIRST" } else { "LET'S GET YOU DIGGING" });
@@ -1120,7 +1183,8 @@ impl App {
             // (1.4.1: the release set, a base pack and a tools pack, or one full pack)
             let set = release_set_from(&self.bundled_ok(), &st);
             let fitting = set.last().cloned();
-            let pack_missing = set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id))) || base_needed_in(&set);
+            let base_missing = base_needed_in(&set);
+            let pack_missing = base_missing || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
             // ---------------- 2. set up, then play: the yellow job ticket
             paper(ui, TICKET, |ui| {
                 ui.set_width(ui.available_width());
@@ -1137,28 +1201,19 @@ impl App {
                     return;
                 }
                 if no_mods {
-                    ui.add(egui::Label::new(RichText::new("The mods aren't here yet. Download the zip from the release (not just the .exe), right-click it, Extract All, and open DirtTownLauncher.exe from that folder. Or download the mods pack from here:").size(15.0).color(RED)).wrap());
+                    ui.add(egui::Label::new(RichText::new("Set up downloads and installs the mod packs for your Steam build.").size(15.0).color(INK)).wrap());
                     ui.add_space(6.0);
                     let pack = self.update.as_ref().filter(|u| u.pack.is_some() || u.base.is_some())
                         .map(|u| (u.clone(), u.pack.as_ref().map_or(0, |p| p.size) + u.base.as_ref().map_or(0, |p| p.size)));
                     match pack {
                         Some((rel, size)) => {
-                            if big_button(ui, &format!("DOWNLOAD THE MODS ({})", mb(size)), AMBER, INK, !busy) {
-                                // the updater's own pack step only: the launcher stays as it is
-                                let mut rel = rel;
-                                rel.launcher = None;
-                                self.cancel.store(false, Ordering::Relaxed);
-                                self.restart.store(false, Ordering::Relaxed);
-                                let (cancel, g2) = (self.cancel.clone(), game.clone());
-                                self.run_job("Updating", move |pr| {
-                                    let (said, _) = crate::updater::run(&rel, Some(&g2), pr, &cancel)?;
-                                    Ok(said)
-                                });
+                            if big_button(ui, &format!("SET UP MODS ({})", mb(size)), AMBER, INK, !busy) {
+                                self.start_setup(Some(rel));
                             }
                             ui.label(type_("Close the game first. It downloads beside the launcher, is checked, then set up.", 12.5).color(MUTED));
                         }
                         None => {
-                            ui.label(type_(if self.update_rx.is_some() { "Looking for the mods pack on GitHub ..." } else { "The mods pack could not be found online (or the update check is off under Settings). Download the zip from the release page." }, 13.0).color(MUTED));
+                            ui.label(type_(if self.update_rx.is_some() { "Looking for the packs for your Steam build ..." } else { "The matching packs could not be found online. Check that update checks are enabled in Settings." }, 13.0).color(MUTED));
                         }
                     }
                     return;
@@ -1176,12 +1231,7 @@ impl App {
                 ui.horizontal(|ui| {
                     if need_setup {
                         if big_button(ui, "SET UP MODS", AMBER, INK, !busy) {
-                            let g2 = game.clone();
-                            let st2 = st.clone();
-                            self.cancel.store(false, Ordering::Relaxed);
-                            let cancel = self.cancel.clone();
-                            // the base pack is fetched first when only the tools pack came with the launcher
-                            self.run_job("Setting up", move |pr| crate::updater::setup(&g2, &st2, pr, &cancel));
+                            self.start_setup(self.update.clone().filter(|r| r.pack.is_some()));
                         }
                         // the game's red pen "START HERE", pointing up at the button from below
                         let b = ui.min_rect();
@@ -1191,8 +1241,8 @@ impl App {
                         ui.add_space(10.0);
                         ui.vertical(|ui| {
                             ui.add_space(4.0);
-                            ui.label(bold("Close the game first. Takes a few minutes the first time.", 16.0).color(INK));
-                            ui.label(type_("Adds one small file (version.dll) and a mods folder.", 13.5).color(MUTED));
+                            ui.label(bold("Close Dirt Town first.", 16.0).color(INK));
+                            ui.label(type_(if base_missing { "Downloads the models and maps and installs the matching packs." } else { "Installs the matching packs and sideloader." }, 13.5).color(MUTED));
                             ui.label(type_("Your game files aren't changed. Windows may ask about it:", 13.5).color(MUTED));
                             ui.label(type_("it isn't signed.", 13.5).color(MUTED));
                         });
@@ -1230,8 +1280,8 @@ impl App {
                             self.add_own(p);
                         }
                     }
-                    if ui.add_enabled(ok, egui::Button::new("ADD A PACK (.DTPACK) ...")).clicked() {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack", &[PACK_EXT]).pick_file() {
+                    if ui.add_enabled(ok, egui::Button::new("ADD A PACK ...")).clicked() {
+                        if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack", &PACK_EXTENSIONS).pick_file() {
                             self.open_pack(p);
                         }
                     }
@@ -2203,11 +2253,11 @@ no game folder picked
                 ui.label(RichText::new("IMPORT A PACK").size(12.0).color(MUTED));
                 ui.horizontal(|ui| {
                     if ui.button("Choose a pack file ...").clicked() {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town share pack", &[PACK_EXT]).pick_file() {
+                        if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack", &PACK_EXTENSIONS).pick_file() {
                             self.open_pack(p);
                         }
                     }
-                    ui.label(RichText::new("or drop a .dtpack file on this window").size(12.5).color(MUTED));
+                    ui.label(RichText::new("or drop a pack file on this window").size(12.5).color(MUTED));
                 });
                 let (Some(path), Some(pack)) = (self.pack_path.clone(), self.pack.clone()) else { return };
                 ui.label(RichText::new(path.display().to_string()).size(12.0).color(MUTED));
@@ -2539,7 +2589,11 @@ no game folder picked
                 self.cfg.auto_update_launcher = Some(auto);
                 save_config(&self.cfg);
             }
-            ui.label(type_("Mod packs download when you press UPDATE on the Start page.", 12.5).color(MUTED));
+            let mut setup = self.cfg.auto_setup_mods != Some(false);
+            if ui.add_enabled(on, egui::Checkbox::new(&mut setup, "Set up missing official mods automatically")).changed() {
+                self.cfg.auto_setup_mods = Some(setup);
+                save_config(&self.cfg);
+            }
         });
         ui.add_space(8.0);
         self.saves_card(ui);
@@ -2799,9 +2853,10 @@ impl eframe::App for App {
             }
         }
         self.maybe_auto_update_launcher(ctx);
+        self.maybe_auto_setup(ctx);
         // a pack dropped on the window
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
-        if let Some(p) = dropped.iter().find(|p| p.extension().map_or(false, |x| x.eq_ignore_ascii_case(PACK_EXT))) {
+        if let Some(p) = dropped.iter().find(|p| p.extension().is_some_and(|ext| PACK_EXTENSIONS.iter().any(|kind| ext.eq_ignore_ascii_case(kind)))) {
             self.open_pack(p.clone());
         } else if let Some(p) = dropped.iter().find(|p| p.is_dir() || p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip"))) {
             // a mod someone downloaded, dropped on the window (2026-12-06)
@@ -2818,8 +2873,9 @@ impl eframe::App for App {
                 ui.horizontal(|ui| {
                     ui.label(type_(format!("{}: {what}", j.title), 14.0).color(AMBER));
                     ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(260.0).text(format!("{} of {}", mb(done), mb(total))));
-                    if matches!(j.title.as_str(), "Updating" | "Updating launcher")
-                        && ui.button(RichText::new("CANCEL").color(RED)).clicked()
+                    let cancel_available = matches!(j.title.as_str(), "Updating" | "Updating launcher")
+                        || j.title == "Setting up" && (what.starts_with("downloading") || what.starts_with("looking"));
+                    if cancel_available && ui.button(RichText::new("CANCEL").color(RED)).clicked()
                     {
                         self.cancel.store(true, Ordering::Relaxed);
                     }

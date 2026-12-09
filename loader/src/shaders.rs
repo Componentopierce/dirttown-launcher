@@ -193,6 +193,12 @@ const SLURP_SIG_STAGING3: [crate::sig::Sig; 1] = [crate::sig::Sig {
     delta: 0,
     pat: SLURP_SIG_STAGING2[0].pat,
 }];
+const SLURP_SIG_STAGING4: [crate::sig::Sig; 1] = [crate::sig::Sig {
+    name: "shader read_whole",
+    rva: 0x1296c90,
+    delta: 0,
+    pat: SLURP_SIG_STAGING3[0].pat,
+}];
 static mut T_SLURP: usize = 0;
 
 /// "shaders/<name>" for a path the game reads, when it lies in <game>\shaders\ (or is given relative to the game).
@@ -245,7 +251,13 @@ pub unsafe fn init(base: usize) -> String {
             crate::issue("", format!("{n_locked} locked shader(s) are not served on this build (only the full game's shader reader is known)"));
             format!("; {n_locked} locked shader(s) NOT served on this build")
         } else {
-            match crate::sig::resolve(base, match crate::build() { crate::BUILD_STAGING => &SLURP_SIG_STAGING, crate::BUILD_STAGING2 => &SLURP_SIG_STAGING2, crate::BUILD_STAGING3 => &SLURP_SIG_STAGING3, _ => &SLURP_SIG }) {
+            match crate::sig::resolve(base, match crate::build() {
+                crate::BUILD_STAGING => &SLURP_SIG_STAGING,
+                crate::BUILD_STAGING2 => &SLURP_SIG_STAGING2,
+                crate::BUILD_STAGING3 => &SLURP_SIG_STAGING3,
+                crate::BUILD_STAGING4 => &SLURP_SIG_STAGING4,
+                _ => &SLURP_SIG,
+            }) {
                 Ok(r) => match crate::detour(base + r[0], h_slurp as *const () as usize) {
                     Ok(t) => {
                         T_SLURP = t;

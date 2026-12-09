@@ -1,4 +1,4 @@
-//! The patch group "variants" on Steam builds 27212622 and 27236198 loads machines/<class>_<kind>.toml.
+//! The patch group "variants" on Steam builds 27212622, 27236198 and 27267753 loads machines/<class>_<kind>.toml.
 //!
 //! The older builds had a variant lookup (class + kind -> a stem) and a config slot per variant; their groups are byte patches in
 //! patches_27140130.toml / patches_27184849.toml. Staging2 dropped the lookup: the row parser (0x564980) refuses any row with a
@@ -57,6 +57,20 @@ const LOADERS_STAGING3: [(usize, usize, usize); 11] = [
     (0x19a266c, 0x19a27c8, 0x19a2828), // snowmobile
     (0x19a2dac, 0x19a2f08, 0x19a2f68), // dozer
     (0x19a3581, 0x19a36e8, 0x19a3748), // truck
+];
+
+const LOADERS_STAGING4: [(usize, usize, usize); 11] = [
+    (0x19ae6bc, 0x19ae81b, 0x19ae87e), // feeder
+    (0x19af0d1, 0x19af238, 0x19af298), // hauler
+    (0x19afa82, 0x19afbeb, 0x19afc4e), // wheel loaders
+    (0x19b0651, 0x19b07b8, 0x19b0818), // bandvagn
+    (0x19b0f9c, 0x19b10f8, 0x19b1158), // dirtbike
+    (0x19b1801, 0x19b1968, 0x19b19c8), // hooklift
+    (0x19b2281, 0x19b23e8, 0x19b2448), // compactor
+    (0x19b2a67, 0x19b2bcb, 0x19b2c2e), // excavator
+    (0x19b37cc, 0x19b3928, 0x19b3988), // snowmobile
+    (0x19b3ecc, 0x19b4028, 0x19b4088), // dozer
+    (0x19b46a1, 0x19b4808, 0x19b4868), // truck
 ];
 
 unsafe fn rd(base: usize, rva: usize, n: usize) -> &'static [u8] {
@@ -127,16 +141,17 @@ fn stub(ctor: usize, append: usize, kind_ptr: u32) -> Vec<u8> {
 
 /// Applies the group. Ok((patches written, log text)).
 pub unsafe fn apply(base: usize, build: u32) -> Result<(usize, String), String> {
-    // The 27236198 row parser uses [rbx-0x220] for the first string length and [rbx-0xd0] for kind length.
-    // The former used [rbx-0x240] for the first length, shifting the kind string by 0x20 in the row.
-    let (kind_check, string_ctor, string_append, kind_ptr, loaders) = match build {
-        crate::BUILD_STAGING2 => (RVA_KIND_CHECK, RVA_STRING_CTOR, RVA_STRING_APPEND, 0x170, &LOADERS_STAGING2),
-        crate::BUILD_STAGING3 => (0x579684, 0xe0d750, 0x1afe1b0, 0x150, &LOADERS_STAGING3),
+    // 27236198 and 27267753 keep the kind string 0x150 bytes after the first string.
+    // In 27267753 the parser anchors both reads 0x20 further from rbx.
+    let (kind_check, kind_disp, string_ctor, string_append, kind_ptr, loaders) = match build {
+        crate::BUILD_STAGING2 => (RVA_KIND_CHECK, 0x30, RVA_STRING_CTOR, RVA_STRING_APPEND, 0x170, &LOADERS_STAGING2),
+        crate::BUILD_STAGING3 => (0x579684, 0x30, 0xe0d750, 0x1afe1b0, 0x150, &LOADERS_STAGING3),
+        crate::BUILD_STAGING4 => (0x5aa9e4, 0x10, 0xe2de40, 0x1b0e710, 0x150, &LOADERS_STAGING4),
         _ => return Err(format!("variants are unavailable on build {build}")),
     };
     let pe = base + *((base + 0x3c) as *const u32) as usize;
     let image = *((pe + 0x18 + 56) as *const u32) as usize;
-    if rd(base, kind_check, 8) != [0x48, 0x83, 0xbb, 0x30, 0xff, 0xff, 0xff, 0x00] || rd(base, kind_check + 8, 2) != [0x0f, 0x85] {
+    if rd(base, kind_check, 8) != [0x48, 0x83, 0xbb, kind_disp, 0xff, 0xff, 0xff, 0x00] || rd(base, kind_check + 8, 2) != [0x0f, 0x85] {
         return Err(format!("the row parser's kind check at {kind_check:#x} is not the expected code"));
     }
     if rd(base, string_ctor, 8) != CTOR_HEAD || rd(base, string_append, 9) != APPEND_HEAD {

@@ -13,7 +13,7 @@
 //! For tests: DT_LAUNCHER_UPDATE_URL=<url of a releases/latest-shaped JSON> stands in for GitHub (http works too),
 //! DT_LAUNCHER_RELEASES_URL=<url of a releases list> for the pack of an earlier release (a release with no pack).
 
-use crate::core::{Progress, Res, BASE_EXT, PACK_EXT};
+use crate::core::{Progress, Res, BASE_EXT, PACK_EXT, PUBLIC_PACK_EXT};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
@@ -86,6 +86,9 @@ fn releases_url() -> String {
         .unwrap_or_else(|| LATEST.replace("/releases/latest", "/releases?per_page=20"))
 }
 
+// Older launchers use .dtstage for 27236198.
+const STAGING4_PACK_SUFFIX: &str = ".dtstage-27267753";
+
 /// A release's launcher and mods pack assets.
 fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Option<Asset>, Option<Asset>) {
     let mut launcher = None;
@@ -101,11 +104,13 @@ fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Optio
         let asset = Asset { name: name.clone(), url, size, sha256 };
         let public_pack = name.strip_suffix(".dtpublic");
         let staging_pack = name.strip_suffix(".dtstage");
-        if public_pack.is_some() || staging_pack.is_some() {
+        let staging4_pack = name.strip_suffix(STAGING4_PACK_SUFFIX);
+        if public_pack.is_some() || staging_pack.is_some() || staging4_pack.is_some() {
             scoped = true;
             let stem = match build {
                 Some(b) if crate::core::same_family(b, crate::core::FULL.build) => public_pack,
                 Some(b) if b == crate::core::STAGING3.build => staging_pack,
+                Some(b) if b == crate::core::STAGING4.build => staging4_pack,
                 _ => None,
             };
             if let Some(stem) = stem {
@@ -124,13 +129,45 @@ fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Optio
     (launcher, if scoped { selected } else { pack }, base)
 }
 
+fn has_scoped_pack(release: &serde_json::Value) -> bool {
+    release["assets"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str())
+        .any(|name| name.ends_with(".dtpublic") || name.ends_with(".dtstage") || name.ends_with(STAGING4_PACK_SUFFIX))
+}
+
+#[cfg(test)]
+mod asset_tests {
+    use super::*;
+
+    #[test]
+    fn routes_public_and_staging_packs() {
+        let release = serde_json::json!({"assets": [
+            {"name": "DirtTownLauncher.exe"},
+            {"name": "staging_27236198.dtstage"},
+            {"name": "staging_27267753.dtstage-27267753"},
+            {"name": "public.dtpublic"},
+        ]});
+        for (build, expected) in [
+            (27184849, "public.dtpack"),
+            (27236198, "staging_27236198.dtpack"),
+            (27267753, "staging_27267753.dtpack"),
+        ] {
+            let (launcher, tools, _) = assets_of(&release, Some(build));
+            assert_eq!(launcher.unwrap().name, "DirtTownLauncher.exe");
+            assert_eq!(tools.unwrap().name, expected);
+        }
+        assert!(assets_of(&release, None).1.is_none());
+    }
+}
+
 /// The published releases (no draft, no pre-release), newest first; empty when the list does not answer.
 fn published() -> Vec<serde_json::Value> {
     let Ok(r) = agent().get(&releases_url()).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call() else { return Vec::new() };
     let Ok(v) = serde_json::from_reader::<_, serde_json::Value>(r.into_reader()) else { return Vec::new() };
-    v.as_array().cloned().unwrap_or_default().into_iter()
+    let mut releases: Vec<_> = v.as_array().cloned().unwrap_or_default().into_iter()
         .filter(|rel| !rel.get("draft").and_then(|x| x.as_bool()).unwrap_or(false) && !rel.get("prerelease").and_then(|x| x.as_bool()).unwrap_or(false))
-        .collect()
+        .collect();
+    releases.sort_by_key(|rel| std::cmp::Reverse(rel["tag_name"].as_str().and_then(parse_version)));
+    releases
 }
 /// The newest of `list` with a pack of the kind `pick` takes: (its tag, the pack).
 fn newest_of(list: &[serde_json::Value], build: Option<u64>, pick: impl Fn((Option<Asset>, Option<Asset>, Option<Asset>)) -> Option<Asset>) -> Option<(String, Asset)> {
@@ -151,16 +188,19 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let version = parse_version(&tag).ok_or_else(|| format!("the latest release's tag \"{tag}\" is not a version"))?;
     let (launcher, own_pack, own_base) = assets_of(&v, build);
-    let scoped = v["assets"].as_array().into_iter().flatten()
-        .filter_map(|a| a["name"].as_str()).any(|n| n.ends_with(".dtpublic") || n.ends_with(".dtstage"));
-    let legacy_base = !scoped || build.is_some_and(|b| crate::core::same_family(b, crate::core::FULL.build));
     // a release without a pack of a kind (1.4.0 on: no 1.6 GB pack each time; 1.4.1: the base pack only when models
     // or maps change) points at the newest release that has one of that kind
     let list = if own_pack.is_none() || own_base.is_none() { published() } else { Vec::new() };
+    let own_scoped = has_scoped_pack(&v);
+    let scoped = own_scoped || list.iter().any(has_scoped_pack);
+    let legacy_base = !scoped || build.is_some_and(|b| crate::core::same_family(b, crate::core::FULL.build));
     let (pack_tag, pack) = match own_pack {
         Some(p) => (tag.clone(), Some(p)),
-        None if scoped => (String::new(), None),
-        None => newest_of(&list, build, |a| a.1).map_or((String::new(), None), |(t, p)| (t, Some(p))),
+        None if own_scoped => (String::new(), None),
+        None => list.iter().filter(|release| !scoped || has_scoped_pack(release))
+            .find_map(|release| assets_of(release, build).1.map(|asset| {
+                (release["tag_name"].as_str().unwrap_or("").to_string(), asset)
+            })).map_or((String::new(), None), |(tag, pack)| (tag, Some(pack))),
     };
     let (base_tag, base) = match own_base {
         Some(p) => (tag.clone(), Some(p)),
@@ -253,12 +293,18 @@ pub fn tidy_old() {
 /// SET UP MODS over the packs beside the launcher (the release set: base then tools, or one full pack), then the
 /// release packs beside it that the set no longer needs are removed (a player's own packs stay).
 fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String> {
+    crate::core::need_closed(game)?;
     let set = crate::core::release_set(st);
     let bundled = crate::core::bundled_packs();
     if set.is_empty() && !bundled.is_empty() {
         return Err("No bundled mod pack matches this game build. The existing packs and installed mods have been kept.".into());
     }
-    if st.stock_game().is_some_and(|g| g.build == crate::core::STAGING3.build) && !set.is_empty() {
+    if st.stock_game().is_some_and(|g| crate::core::same_family(g.build, crate::core::FULL.build))
+        && crate::core::base_needed_in(&set)
+    {
+        return Err("The models and maps pack is missing. Use Set Up Mods on the Start page to download it.".into());
+    }
+    if st.stock_game().is_some_and(|g| g.build == crate::core::STAGING3.build || g.build == crate::core::STAGING4.build) && !set.is_empty() {
         let installed = crate::core::list_mods(game);
         let mods = game.join("mods");
         let outside: Vec<_> = installed.iter().filter(|m| m.on
@@ -288,16 +334,19 @@ fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String
     Ok(r)
 }
 
-/// The Start page's SET UP MODS (also `DirtTownLauncher setup`): when a tools pack is here without its base pack (a
-/// zip from 1.4.2 on), the base pack is downloaded first (the newest release that has one, its SHA-256 checked),
-/// then everything is set up.
+/// SET UP MODS downloads the missing models and maps pack and any newer matching Tools before installing the set.
 pub fn setup(game: &Path, st: &crate::core::GameState, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     if crate::core::base_needed_in(&crate::core::release_set(st)) {
         crate::core::need_closed(game)?;
-        pr.say("looking for the base mods pack");
+        pr.say("looking for the models and maps pack");
         let rel = check(&packs_here(), st.stock_game().map(|g| g.build))?;
-        let b = rel.base.ok_or("The base mods pack (models and maps) is not beside the launcher and could not be found online. Download the full zip from the release page.")?;
-        download(&b, &exe_dir()?.join(&b.name), pr, cancel)?;
+        let base = rel.base.ok_or("The models and maps pack could not be found online. Get the .dtbase file from the release page and put it beside DirtTownLauncher.exe.")?;
+        let dir = exe_dir()?;
+        for asset in [Some(base), rel.pack].into_iter().flatten() {
+            let path = dir.join(&asset.name);
+            download(&asset, &path, pr, cancel)?;
+            crate::core::pack_fits(&crate::core::read_pack(&path)?, st)?;
+        }
     }
     set_up(game, &crate::core::game_state(game), pr)
 }
@@ -332,7 +381,15 @@ pub fn after_update(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<Stri
 /// The packs beside the launcher, as (file name, size).
 pub fn packs_here() -> Vec<(String, u64)> {
     crate::core::bundled_packs().into_iter()
-        .filter_map(|p| Some((p.file_name()?.to_string_lossy().to_string(), fs::metadata(&p).ok()?.len())))
+        .filter_map(|p| {
+            let size = fs::metadata(&p).ok()?.len();
+            let name = if p.extension()?.eq_ignore_ascii_case(PUBLIC_PACK_EXT) {
+                p.with_extension(PACK_EXT).file_name()?.to_string_lossy().into_owned()
+            } else {
+                p.file_name()?.to_string_lossy().into_owned()
+            };
+            Some((name, size))
+        })
         .collect()
 }
 

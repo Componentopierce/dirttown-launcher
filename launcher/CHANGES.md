@@ -1,5 +1,12 @@
 # What's new
 
+## 1.5.4
+- The launcher sets up a fresh install automatically and restores missing models and maps on a public Tools-only install. You can turn off automatic setup in Settings or retry from Start.
+- Set Up Mods reads downloaded .dtpublic files directly.
+- Update adds the Komatsu D375A dozer and Komatsu 830E AC haul truck on public build 27184849 and staging build 27267753. Both appear in Maps and Machine Shop.
+- The 830E is a preview. Gravel can spill while it is parked with a full load, and some gravel may stay in the bed after a dump.
+- The 27267753 staging pack includes Tools and the two Komatsus. Rippers, roller grading, and the grade display still need porting for this build.
+
 ## 1.5.3
 - The launcher now installs future launcher updates automatically when Dirt Town is closed. You can turn this off in Settings.
 - Automatic updates download only the launcher. Use Update on the Start page to install mod pack updates.

@@ -73,7 +73,7 @@ pub struct Build {
     /// the owner colour site: add r,3 ; and r,3 ; lea ..,[r+r*2] ; lea ..,[rip+table] (register differs per build)
     pub colour_use: &'static [u8; 13],
 }
-pub const BUILDS: [Build; 4] = [
+pub const BUILDS: [Build; 5] = [
     // public 27140130: lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg (RVA 0xb53d8b)
     Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID, colour_use: &COLOUR_USE },
     // staging 27184849: lea r15,[rsp+250h] ; cmp r8d,3 ; jg (RVA 0xb9487a, function 0xb91780 = public 0xb50db0);
@@ -83,6 +83,8 @@ pub const BUILDS: [Build; 4] = [
     // turned away at 0xae11aa: mov edx,4 ; lea rcx ; call ; mov dword [rbx+8],-1 ; lea rax,[rsp+270h] ; mov edx,4
     Build { id: 27212622, stamp: 0x6b17_0c28, image_size: 0x020e_8000, cap: &CAP_PATTERN_STAGING2, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING2, colour_use: &COLOUR_USE_STAGING2 },
     Build { id: 27236198, stamp: 0x6b18_2d9d, image_size: 0x0211_6000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
+    // The staging 27267753 executable retains these instruction sequences at new RVAs.
+    Build { id: 27267753, stamp: 0x6b19_a344, image_size: 0x0212_c000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
 ];
 const CAP_PATTERN_STAGING3: [u8; 14] = [0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x02, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
 const AWAY_MID_STAGING3: [u8; 17] = [0x48, 0x8b, 0xbc, 0x24, 0xd0, 0x00, 0x00, 0x00, 0x41, 0xc7, 0x46, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
@@ -249,7 +251,12 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
             None
         }
     };
-    let guest_welcome = if b.id == 27236198 {
+    let guest_checks = match b.id {
+        27236198 => Some((0xad1ec4, 0xaf4ac4)),
+        27267753 => Some((0xaf4ec4, 0xb17ac4)),
+        _ => None,
+    };
+    let guest_welcome = if let Some((welcome_rva, _)) = guest_checks {
         let hits = find_all(text, &GUEST_WELCOME_STAGING3);
         let [at] = hits.as_slice() else {
             return Err(format!("the guest welcome capacity matched {} times, wanted 1", hits.len()));
@@ -259,19 +266,19 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
             .map(|disp| (rel_at as i64 + 4 + i32::from_le_bytes(disp.try_into().unwrap()) as i64) as usize)
             .ok_or("the guest welcome capacity branch is incomplete")?;
         let refusal = text.get(target..target.saturating_add(GUEST_REFUSAL_STAGING3.len()));
-        if text_rva + *at as u32 != 0xad1ec4 || refusal != Some(GUEST_REFUSAL_STAGING3.as_slice()) {
+        if text_rva + *at as u32 != welcome_rva || refusal != Some(GUEST_REFUSAL_STAGING3.as_slice()) {
             return Err("the guest welcome capacity or rejection path is different from stock".into());
         }
         Some((text_rva + (*at + GUEST_WELCOME_LIMIT_AT) as u32, text_rva + (target + 2) as u32))
     } else {
         None
     };
-    let guest_roster_diagnostic = if b.id == 27236198 {
+    let guest_roster_diagnostic = if let Some((_, roster_rva)) = guest_checks {
         let hits = find_all(text, &GUEST_ROSTER_DIAGNOSTIC_STAGING3);
         let [at] = hits.as_slice() else {
             return Err(format!("the roster diagnostic matched {} times, wanted 1", hits.len()));
         };
-        if text_rva + *at as u32 != 0xaf4ac4 {
+        if text_rva + *at as u32 != roster_rva {
             return Err("the roster diagnostic is at an unexpected address".into());
         }
         Some((text_rva + (*at + 6) as u32, text_rva + (*at + 11) as u32))
@@ -354,7 +361,7 @@ unsafe fn sections(exe: *const u8) -> Result<(Vec<([u8; 8], u32, u32)>, &'static
     let image_size = rd32(opt + 56);
     let Some(build) = BUILDS.iter().find(|b| b.stamp == stamp && b.image_size == image_size) else {
         return Err(format!(
-            "unknown build (time stamp {stamp:08x}, image size {image_size:x}); this is for builds 27140130, 27184849 and 27212622"
+            "unknown build (time stamp {stamp:08x}, image size {image_size:x}); no eight-player patch applied"
         ));
     };
     let mut out = Vec::new();
@@ -464,6 +471,39 @@ pub unsafe fn apply(exe: *mut u8, players: u8, looks: bool) -> Result<Report, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verifies_native_seats_and_guest_slots_in_build_27267753() {
+        let exe = std::env::var_os("DT_STAGING4_EXE")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| r"F:\DirtTown-QA\stock-27267753\dirttown.exe".into());
+        let bytes = std::fs::read(&exe).unwrap_or_else(|err| panic!("{}: {err}", exe.display()));
+        let u16_at = |at: usize| u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap()) as usize;
+        let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let pe = u32_at(0x3c) as usize;
+        let opt = pe + 24;
+        let build = BUILDS.iter().find(|build| build.id == 27267753).unwrap();
+        assert_eq!(u32_at(pe + 8), build.stamp);
+        assert_eq!(u32_at(opt + 56), build.image_size);
+        let headers = opt + u16_at(pe + 20);
+        let text_header = (0..u16_at(pe + 6))
+            .map(|i| headers + 40 * i)
+            .find(|at| &bytes[*at..*at + 8] == b".text\0\0\0")
+            .expect(".text section");
+        let text_rva = u32_at(text_header + 12);
+        let text_raw = u32_at(text_header + 20) as usize;
+        let text = &bytes[text_raw..text_raw + u32_at(text_header + 16) as usize];
+        let verified = find(text, text_rva, build).unwrap();
+        assert_eq!(verified.cap_cmp_rva, 0xb17148);
+        assert_eq!(verified.away_rva, Some(0xb1c88c));
+        assert_eq!(verified.guest_welcome, Some((0xaf4ed0, 0xaf525a)));
+        assert_eq!(verified.guest_roster_diagnostic, Some((0xb17aca, 0xb17acf)));
+        assert_eq!(verified.ring_rel_rva, Some(0x54a725));
+        assert_eq!(verified.colours, Some((0xd74d60, 0xda25c8, 0x1c6be00)));
+
+        let prior = BUILDS.iter().find(|build| build.id == 27236198).unwrap();
+        assert!(find(text, text_rva, prior).is_err());
+    }
 
     /// Reads the clean exe from disk (never the Steam folder) and checks every address.
     #[test]

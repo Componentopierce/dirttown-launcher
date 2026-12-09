@@ -93,6 +93,18 @@ pub static STAGING3: KnownGame = KnownGame {
     installer_route: false,
     dtserver_join: false,
 };
+/// Steam Windows staging 27267753 (48a77946f76f).
+pub static STAGING4: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27267753,
+    exe_sha256: "bde071012dc9fd1dff41ebf5cc85c10862aa9f9600db3478d3d045487915f16f",
+    pack_sha256: "624607ffe89a395dcea25eacc10a2a762266a470a9aa474123cdaf98152a0fbf",
+    exe_size: 32_450_048,
+    pack_size: 308_903_675,
+    installer_route: false,
+    dtserver_join: false,
+};
 pub static DEMO: KnownGame = KnownGame {
     name: "Dirt Town Demo",
     app_id: 5471710,
@@ -106,7 +118,7 @@ pub static DEMO: KnownGame = KnownGame {
 };
 /// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
 /// --game or the saved setting names the other.
-pub static GAMES: [&KnownGame; 5] = [&FULL, &STAGING, &STAGING2, &STAGING3, &DEMO];
+pub static GAMES: [&KnownGame; 6] = [&FULL, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
 /// Builds of one game whose mods are the same files: a pack made on one of them imports on the other (2026-12-06,
 /// the full game's public and staging branches; the sideloader ports the exe side per build).
 pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622]];
@@ -142,6 +154,13 @@ pub const PACK_EXT: &str = "dtpack";
 /// The base pack's extension (1.4.1 split packs: models, maps and sounds, about 1.5 GB, uploaded only when they
 /// change). Launchers up to 1.4.0 look for .dtpack alone, so they never pick it up.
 pub const BASE_EXT: &str = "dtbase";
+pub const PUBLIC_PACK_EXT: &str = "dtpublic";
+pub const PACK_EXTENSIONS: [&str; 3] = [PACK_EXT, BASE_EXT, PUBLIC_PACK_EXT];
+pub(crate) fn public_tools_update(m: &PackManifest) -> bool {
+    m.game.app_id == FULL.app_id && same_family(m.game.build, FULL.build)
+        && m.name.strip_prefix("Dirt Town ").and_then(|name| name.strip_suffix(" public game update"))
+            .is_some_and(|version| version.split('.').count() == 3 && version.split('.').all(|part| part.parse::<u32>().is_ok()))
+}
 
 /// A release pack's kind (1.4.1): the base pack (.dtbase), the tools pack (a .dtpack whose name says "tools":
 /// dt_tools, settings, small config mods) or a classic full pack (any other .dtpack: everything in one).
@@ -154,7 +173,7 @@ pub enum PackKind {
 pub fn pack_kind(path: &Path, m: &PackManifest) -> PackKind {
     if path.extension().map_or(false, |x| x.eq_ignore_ascii_case(BASE_EXT)) {
         PackKind::Base
-    } else if m.name.to_ascii_lowercase().contains("tools") {
+    } else if public_tools_update(m) || m.name.to_ascii_lowercase().contains("tools") {
         PackKind::Tools
     } else {
         PackKind::Full
@@ -215,7 +234,7 @@ pub fn release_set_from(packs: &[(PathBuf, PackManifest)], st: &GameState) -> Ve
     let fits: Vec<&(PathBuf, PackManifest)> = packs.iter().filter(|(_, m)| pack_fits(m, st).is_ok()).collect();
     let base = fits.iter().filter(|(p, m)| pack_kind(p, m) == PackKind::Base).max_by_key(|(_, m)| m.made_unix).copied();
     let dt = fits.iter().filter(|(p, m)| pack_kind(p, m) != PackKind::Base)
-        .max_by_key(|(_, m)| (is_release(m), m.made_unix)).copied();
+        .max_by_key(|(_, m)| (is_release(m) || public_tools_update(m), m.made_unix)).copied();
     match (base, dt) {
         (None, None) => Vec::new(),
         (Some(b), None) => vec![b.clone()],
@@ -2068,6 +2087,9 @@ pub struct Config {
     /// install newer launchers when the game is closed (None: yes, the default)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update_launcher: Option<bool>,
+    /// Automatically set up a new or Tools-only installation when Dirt Town is closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_setup_mods: Option<bool>,
     /// the first-run tip was closed (1.3.6)
     #[serde(default)]
     pub tip_seen: bool,
@@ -2216,14 +2238,14 @@ pub fn read_game_file(game: &Path, name: &str) -> Res<Vec<u8>> {
 // For friends who only have the game and this launcher: the packs that came with the launcher are found by
 // themselves, and a mod someone downloaded (a folder or a .zip) goes in with one button.
 
-/// .dtpack files beside the launcher's exe and in a `packs` folder beside it: the packs that came with the launcher.
+/// Packs beside the launcher executable or in its `packs` folder.
 pub fn bundled_packs() -> Vec<PathBuf> {
     let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return Vec::new() };
     let mut out = Vec::new();
     for d in [dir.clone(), dir.join("packs")] {
         let Ok(rd) = fs::read_dir(&d) else { continue };
         let mut v: Vec<PathBuf> = rd.flatten().map(|x| x.path())
-            .filter(|p| p.is_file() && p.extension().map_or(false, |x| x.eq_ignore_ascii_case(PACK_EXT) || x.eq_ignore_ascii_case(BASE_EXT))).collect();
+            .filter(|p| p.is_file() && p.extension().is_some_and(|ext| PACK_EXTENSIONS.iter().any(|kind| ext.eq_ignore_ascii_case(kind)))).collect();
         v.sort();
         out.extend(v);
     }
@@ -2430,6 +2452,25 @@ mod order_tests {
     }
     fn loadorder(g: &Path) -> String {
         fs::read_to_string(g.join("mods").join("loadorder.toml")).unwrap()
+    }
+
+    #[test]
+    fn public_tools_update_uses_the_base_and_wins_over_older_tools() {
+        let mut public = st();
+        public.game = Some(&STAGING);
+        let manifest = |name: &str, made_unix, salt: &str| PackManifest {
+            name: name.into(), made_unix, salt: salt.into(),
+            game: PackGame { name: FULL.name.into(), app_id: FULL.app_id, build: FULL.build,
+                exe_sha256: FULL.exe_sha256.into(), pack_sha256: FULL.pack_sha256.into() },
+            ..Default::default()
+        };
+        let base = (PathBuf::from("dirttown_base_1.4.5.dtbase"), manifest("Dirt Town mods base", 1, "signed"));
+        let old = (PathBuf::from("dirttown_tools_1.5.1.dtpack"), manifest("Dirt Town mods tools", 2, "signed"));
+        let tools = (PathBuf::from("dirttown_public_1.5.2.dtpublic"), manifest("Dirt Town 1.5.2 public game update", 3, ""));
+        assert!(base_needed_in(&release_set_from(&[old.clone(), tools.clone()], &public)));
+        let set = release_set_from(&[base.clone(), old, tools.clone()], &public);
+        assert_eq!(set.iter().map(|(file, _)| file).collect::<Vec<_>>(), [&base.0, &tools.0]);
+        assert!(!base_needed_in(&set));
     }
 
     #[test]

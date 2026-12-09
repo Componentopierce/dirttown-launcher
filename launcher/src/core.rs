@@ -260,9 +260,22 @@ fn holds(hay: &[u8], needle: &[u8]) -> bool {
 /// Whether the carried sideloader knows a build: it checks the exe and the pack against SHA-256 text it holds, so a
 /// DLL that knows a build has both of that build's hashes in its bytes (the demo-only 2.0.0 has the demo's two, the
 /// ported one has all four; checked on both files 2026-12-04). On a build it does not know it does nothing.
+fn sideloader_supports(bytes: &[u8], game: &KnownGame) -> bool {
+    holds(bytes, game.exe_sha256.as_bytes()) && holds(bytes, game.pack_sha256.as_bytes())
+}
+
+// A plain launcher can use an installed sideloader that recognizes the stock
+// game. Keep it so installing a plain update cannot disable protected mods.
+fn keep_installed_sideloader(bytes: &[u8], game: Option<&KnownGame>) -> bool {
+    !dtcrypt::HAVE_KEY
+        && bytes.starts_with(b"MZ")
+        && holds(bytes, MARK)
+        && game.is_some_and(|g| sideloader_supports(bytes, g))
+}
+
 pub fn sideloader_knows(g: &KnownGame) -> bool {
     static KNOWS: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
-    let v = KNOWS.get_or_init(|| GAMES.iter().map(|k| holds(SIDELOADER, k.exe_sha256.as_bytes()) && holds(SIDELOADER, k.pack_sha256.as_bytes())).collect());
+    let v = KNOWS.get_or_init(|| GAMES.iter().map(|k| sideloader_supports(SIDELOADER, k)).collect());
     GAMES.iter().position(|k| k.build == g.build).map_or(false, |i| v[i])
 }
 /// "sideloader 2.0.0, knows build 26690600 and 27140130"
@@ -596,13 +609,13 @@ fn file_state(p: &Path, want: &str, want_size: u64) -> FileState {
 /// Works out which game the folder holds, hashes the exe and the pack (the pack takes a second or more) and looks at
 /// what else is in the folder. Reads only.
 pub fn game_state(game: &Path) -> GameState {
+    let (by_hash, exe) = game_by_exe(game);
     let dll = game.join(DLL);
     let sideloader = match fs::read(&dll) {
         Err(_) => Sideloader::Missing,
-        Ok(b) if b == SIDELOADER => Sideloader::Current,
+        Ok(b) if b == SIDELOADER || keep_installed_sideloader(&b, by_hash) => Sideloader::Current,
         Ok(b) => Sideloader::Other(sha_bytes(&b)),
     };
-    let (by_hash, exe) = game_by_exe(game);
     let guess = guess_game(game);
     let (g, told_by) = match (by_hash, guess) {
         (Some(g), _) => (Some(g), "the exe's SHA-256"),
@@ -818,6 +831,10 @@ pub fn install_sideloader(game: &Path) -> Res<String> {
             fs::create_dir_all(game.join("mods")).map_err(e("making the mods folder"))?;
             return Ok(format!("sideloader {SIDELOADER_VERSION} is already installed"));
         }
+        if keep_installed_sideloader(&b, known) {
+            fs::create_dir_all(game.join("mods")).map_err(e("making the mods folder"))?;
+            return Ok("keeping the installed sideloader for this Steam build".to_string());
+        }
         // another build of this sideloader is simply replaced; anything else is kept: beside the exe on the demo (as
         // always), inside the mods folder everywhere else, so that nothing but version.dll is written beside the exe
         let ours = b.windows(MARK.len()).any(|w| w == MARK);
@@ -859,7 +876,7 @@ pub fn refresh_sideloader(game: &Path) -> Option<String> {
     }
     let installed = sideloader_version_of(&have)?;
     let ours = sideloader_version_of(SIDELOADER).or_else(|| crate::updater::parse_version(SIDELOADER_VERSION))?;
-    if installed >= ours {
+    if installed >= ours || keep_installed_sideloader(&have, game_by_exe(game).0) {
         return None;
     }
     match install_sideloader(game) {

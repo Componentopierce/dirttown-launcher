@@ -1,6 +1,6 @@
 [package]
 name = "dirttown-loader"
-version = "2.2.2"
+version = "2.2.3"
 edition = "2021"
 description = "Dirt Town sideloader (version.dll proxy) for the demo build 26690600 and the full game build 27140130: in-memory exe patches, mod folder overlay, loose shaders, code features, in-game mod manager."
 

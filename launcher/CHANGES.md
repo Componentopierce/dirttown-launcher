@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.5
+- Restores protected models and maps that the 1.5.4 sideloader skipped. Your installed packs and saves carry over.
+
 ## 1.5.4
 - The launcher sets up a fresh install automatically and restores missing models and maps on a public Tools-only install. You can turn off automatic setup in Settings or retry from Start.
 - Set Up Mods reads downloaded .dtpublic files directly.

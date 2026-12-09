@@ -49,6 +49,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+/// The launcher build checks this capability before embedding an official sideloader.
+#[no_mangle]
+pub static DT_PROTECTED_PACKS: [u8; 20] = if dtcrypt::HAVE_KEY {
+    *b"DT_PROTECTED_PACKS=1"
+} else {
+    *b"DT_PROTECTED_PACKS=0"
+};
+
 /// The builds this loader knows: Steam build id, stock exe and pack SHA-256, what to call it.
 pub const BUILD_DEMO: u32 = 26690600;
 pub const BUILD_FULL: u32 = 27140130;

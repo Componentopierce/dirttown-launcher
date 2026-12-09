@@ -14,6 +14,8 @@ fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     println!("cargo:rerun-if-env-changed=DT_SIDELOADER_DLL");
     println!("cargo:rerun-if-env-changed=DT_SIDELOADER_VERSION");
+    println!("cargo:rerun-if-env-changed=DT_PACK_KEY");
+    println!("cargo:rerun-if-env-changed=DT_PACK_KEY_FILE");
     println!("cargo:rerun-if-changed=build.rs");
     let dll = match std::env::var_os("DT_SIDELOADER_DLL") {
         Some(p) if !p.is_empty() => PathBuf::from(p),
@@ -23,6 +25,13 @@ fn main() {
     let bytes = std::fs::read(&dll).unwrap_or_else(|e| panic!("the sideloader DLL {} could not be read ({e}); build loader/ first or set DT_SIDELOADER_DLL", dll.display()));
     let mark = b"Dirt Town mod loader";
     assert!(bytes.windows(mark.len()).any(|w| w == mark), "{} is not the Dirt Town sideloader (its log line is not in it)", dll.display());
+    let default_key = root.parent().unwrap().join("keys").join("pack_master.key");
+    println!("cargo:rerun-if-changed={}", default_key.display());
+    if std::env::var_os("DT_PACK_KEY").is_some() || std::env::var_os("DT_PACK_KEY_FILE").is_some() || default_key.is_file() {
+        let capability = b"DT_PROTECTED_PACKS=1";
+        assert!(bytes.windows(capability.len()).any(|w| w == capability),
+            "the official launcher needs a sideloader built with protected-pack support");
+    }
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("version.dll");
     std::fs::write(&out, &bytes).unwrap();
 

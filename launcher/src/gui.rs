@@ -521,6 +521,14 @@ fn changes_for(v: &str) -> String {
     rest[..rest.find("\n## ").unwrap_or(rest.len())].to_string()
 }
 
+#[cfg(test)]
+#[test]
+fn bundled_notes_cover_the_current_version() {
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(changes_for(version).lines().any(|line| line.starts_with("- ")));
+    assert!(all_changes().iter().any(|(tag, notes)| tag == version && !notes.is_empty()));
+}
+
 /// Personal bits out of a report: the Windows user's folder becomes %USERPROFILE%, the user name <user>, a 17-digit
 /// Steam id <steamid>.
 fn scrub(t: &str) -> String {

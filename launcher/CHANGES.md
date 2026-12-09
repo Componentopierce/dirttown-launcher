@@ -1,5 +1,13 @@
 # What's new
 
+## 1.5.2
+- The launcher imports unencrypted Tools packs and keeps an existing compatible sideloader.
+- On Valley, putting away the stock dozer leaves the Komatsu and Impreza in place. The Komatsu can respawn after Continue.
+- Guests can see the MD 500E rotors turn and hear it fly. The rotor mix respects the game's master volume. The MD 500E and Skycrane can lift, carry and drop loads with the winch.
+- The Bobcat 863 turns more responsively under power. Use Z and X to curl and dump the Cat 259D3 bucket, or D-pad down and up.
+- The wheeled crusher has a card in Machine Shop.
+- Known issue. Some dirt can still cling to the SK480 bucket after dumping.
+
 ## 1.5.1
 - Softens the MD 500E and Skycrane audio, smooths rotor loops, and fades the sound on shutdown and when leaving the map.
 

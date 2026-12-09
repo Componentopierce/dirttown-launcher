@@ -2,7 +2,8 @@
 //! when I update players don't have to redownload the loader").
 //!
 //! On start (unless switched off under Settings) it reads GitHub's "latest release" of this repo: one HTTPS GET, no
-//! account, nothing sent but the request. Nothing downloads until the player presses UPDATE. Then:
+//! account, nothing sent but the request. A newer launcher can install automatically with the game closed.
+//! The mods download when the player presses UPDATE:
 //!   - the mods: the release's `.dtpack` asset, when it is not the pack already beside the launcher, is downloaded
 //!     beside the launcher, checked against the SHA-256 GitHub gives for it (the asset's `digest`), and set up with
 //!     the Start page's own SET UP MODS step. Older packs beside the launcher are removed only after that worked.
@@ -220,27 +221,31 @@ pub fn download(a: &Asset, to: &Path, pr: &Progress, cancel: &AtomicBool) -> Res
 
 /// Puts a downloaded launcher in place of the running one: the running exe becomes `<name>.old` (Windows lets a
 /// running exe be renamed, not overwritten), the new one takes its name. If the second step fails the first is undone.
-pub fn swap_exe(new_exe: &Path) -> Res<PathBuf> {
+const LAUNCHER_ONLY_BACKUP: &str = "exe.previous";
+
+fn swap_exe(new_exe: &Path, backup_extension: &str) -> Res<()> {
     let me = std::env::current_exe().map_err(|x| format!("the launcher's own path is not known ({x})"))?;
-    let old = me.with_extension("exe.old");
+    let old = me.with_extension(backup_extension);
     let _ = fs::remove_file(&old);
     fs::rename(&me, &old).map_err(|x| format!("the running launcher could not be set aside ({x}); nothing was changed"))?;
     if let Err(x) = fs::rename(new_exe, &me) {
         let _ = fs::rename(&old, &me);
         return Err(format!("the new launcher could not be put in place ({x}); the old one is back"));
     }
-    Ok(me)
+    Ok(())
 }
 
 /// At start: removes the `.old` launcher a finished update left (it may still be held for a moment by the old one).
 pub fn tidy_old() {
     if let Ok(me) = std::env::current_exe() {
-        let old = me.with_extension("exe.old");
-        for _ in 0..20 {
-            if !old.exists() || fs::remove_file(&old).is_ok() {
-                break;
+        for extension in ["exe.old", LAUNCHER_ONLY_BACKUP] {
+            let old = me.with_extension(extension);
+            for _ in 0..20 {
+                if !old.exists() || fs::remove_file(&old).is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
             }
-            std::thread::sleep(std::time::Duration::from_millis(250));
         }
     }
 }
@@ -331,6 +336,42 @@ pub fn packs_here() -> Vec<(String, u64)> {
         .collect()
 }
 
+/// Use the separate backup name for launcher-only updates so startup does not run legacy pack setup.
+pub fn run_launcher(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBool) -> Res<(String, bool)> {
+    if let Some(game) = game {
+        crate::core::need_closed(game)?;
+    }
+    install_launcher(rel, game, pr, cancel, LAUNCHER_ONLY_BACKUP)
+}
+
+fn install_launcher(
+    rel: &Release,
+    game: Option<&Path>,
+    pr: &Progress,
+    cancel: &AtomicBool,
+    backup_extension: &str,
+) -> Res<(String, bool)> {
+    let Some(asset) = rel.launcher.as_ref().filter(|_| rel.newer_launcher()) else {
+        return Ok(("The launcher is up to date.".into(), false));
+    };
+    let tmp = exe_dir()?.join(format!("{EXE_ASSET}.{}.new", std::process::id()));
+    download(asset, &tmp, pr, cancel)?;
+    let result = (|| -> Res<()> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Update cancelled: nothing was changed.".into());
+        }
+        if let Some(game) = game {
+            crate::core::need_closed(game)?;
+        }
+        swap_exe(&tmp, backup_extension)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result?;
+    Ok((format!("launcher {} is in place", rel.version_text()), true))
+}
+
 /// The whole update the UPDATE button runs (also `DirtTownLauncher update` for tests): the pack first (downloaded,
 /// checked, set up with SET UP MODS' own step; older packs beside the launcher removed after), then the launcher
 /// (downloaded, checked, swapped in). Returns what was done and whether the launcher must restart.
@@ -360,18 +401,9 @@ pub fn run(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBoo
             Err(x) => return Err(format!("The new mods downloaded but could not be set up: {x}")),
         }
     }
-    let mut restart = false;
-    if rel.newer_launcher() {
-        let a = rel.launcher.as_ref().unwrap();
-        let tmp = dir.join(format!("{EXE_ASSET}.new"));
-        download(a, &tmp, pr, cancel)?;
-        if cancel.load(Ordering::Relaxed) {
-            let _ = fs::remove_file(&tmp);
-            return Err("Update cancelled: nothing was changed.".into());
-        }
-        swap_exe(&tmp)?;
-        said.push(format!("launcher {} is in place", rel.version_text()));
-        restart = true;
+    let (launcher_status, restart) = install_launcher(rel, None, pr, cancel, "exe.old")?;
+    if restart {
+        said.push(launcher_status);
     }
     if said.is_empty() {
         return Ok(("Nothing to update.".into(), false));

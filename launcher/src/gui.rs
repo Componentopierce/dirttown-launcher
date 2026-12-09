@@ -177,6 +177,9 @@ struct App {
     update: Option<crate::updater::Release>,
     update_rx: Option<Receiver<Res<crate::updater::Release>>>,
     update_later: bool,
+    auto_update_checked: bool,
+    auto_update_retry_at: Option<std::time::Instant>,
+    launcher_path: Option<PathBuf>,
     report_comparison: Option<(PathBuf, String)>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     restart: Arc<std::sync::atomic::AtomicBool>,
@@ -250,6 +253,9 @@ pub fn run(o: Opts) -> Res<()> {
         update: None,
         update_rx: None,
         update_later: false,
+        auto_update_checked: false,
+        auto_update_retry_at: None,
+        launcher_path: std::env::current_exe().ok(),
         report_comparison: None,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -849,6 +855,41 @@ impl App {
             let _ = tx.send(crate::updater::check(&crate::updater::packs_here(), build));
         });
         self.update_rx = Some(rx);
+    }
+    fn maybe_auto_update_launcher(&mut self, ctx: &egui::Context) {
+        if self.auto_update_checked || self.cfg.update_check == Some(false)
+            || self.cfg.auto_update_launcher == Some(false) || self.shot.is_some()
+            || self.update_later || self.loading.is_some() || self.job.is_some()
+        {
+            return;
+        }
+        let Some(release) = self.update.as_ref().filter(|r| r.newer_launcher()) else { return };
+        let now = std::time::Instant::now();
+        if let Some(next) = self.auto_update_retry_at.filter(|next| *next > now) {
+            ctx.request_repaint_after(next - now);
+            return;
+        }
+        if self.game.as_deref().is_some_and(game_running) {
+            let delay = std::time::Duration::from_secs(2);
+            self.auto_update_retry_at = Some(now + delay);
+            ctx.request_repaint_after(delay);
+            return;
+        }
+        let release = release.clone();
+        self.auto_update_checked = true;
+        self.start_update(release, true);
+    }
+    fn start_update(&mut self, release: crate::updater::Release, launcher_only: bool) {
+        self.auto_update_checked = true;
+        self.cancel.store(false, Ordering::Relaxed);
+        self.restart.store(false, Ordering::Relaxed);
+        let (cancel, restart, game) = (self.cancel.clone(), self.restart.clone(), self.game.clone());
+        self.run_job(if launcher_only { "Updating launcher" } else { "Updating" }, move |pr| {
+            let update = if launcher_only { crate::updater::run_launcher } else { crate::updater::run };
+            let (said, again) = update(&release, game.as_deref(), pr, &cancel)?;
+            restart.store(again, Ordering::Relaxed);
+            Ok(said)
+        });
     }
     fn refresh(&mut self) {
         let Some(game) = self.game.clone() else { return };
@@ -1569,14 +1610,7 @@ impl App {
             let test_press = !busy && std::env::var_os("DT_LAUNCHER_PRESS_UPDATE").map(PathBuf::from).map_or(false, |f| f.is_file() && std::fs::remove_file(&f).is_ok());
             ui.horizontal(|ui| {
                 if big_button(ui, "UPDATE", AMBER, INK, !busy) || test_press {
-                    self.cancel.store(false, Ordering::Relaxed);
-                    self.restart.store(false, Ordering::Relaxed);
-                    let (cancel, restart, game) = (self.cancel.clone(), self.restart.clone(), self.game.clone());
-                    self.run_job("Updating", move |pr| {
-                        let (said, again) = crate::updater::run(&u, game.as_deref(), pr, &cancel)?;
-                        restart.store(again, Ordering::Relaxed);
-                        Ok(said)
-                    });
+                    self.start_update(u.clone(), false);
                 }
                 ui.add_space(10.0);
                 if ui.add_enabled(!busy, egui::Button::new("LATER")).clicked() {
@@ -2500,7 +2534,12 @@ no game folder picked
                 self.cfg.update_check = Some(on);
                 save_config(&self.cfg);
             }
-            ui.label(type_("One request to GitHub at start. Nothing downloads until you press UPDATE on the Start page.", 12.5).color(MUTED));
+            let mut auto = self.cfg.auto_update_launcher != Some(false);
+            if ui.add_enabled(on, egui::Checkbox::new(&mut auto, "Install launcher updates automatically when the game is closed")).changed() {
+                self.cfg.auto_update_launcher = Some(auto);
+                save_config(&self.cfg);
+            }
+            ui.label(type_("Mod packs download when you press UPDATE on the Start page.", 12.5).color(MUTED));
         });
         ui.add_space(8.0);
         self.saves_card(ui);
@@ -2735,15 +2774,19 @@ impl eframe::App for App {
             }
         }
         if let Some(j) = &self.job {
-            if let Ok(r) = j.rx.try_recv() {
+            if let Ok(mut r) = j.rx.try_recv() {
                 self.job = None;
                 if r.is_ok() && self.restart.load(Ordering::Relaxed) {
                     // the new launcher is in place: start it and close this one
                     // with the arguments it was started with (a .dtpack to open, or a test's --shot)
-                    if let Ok(me) = std::env::current_exe() {
-                        let _ = std::process::Command::new(me).args(std::env::args().skip(1)).spawn();
+                    if self.launcher_path.as_ref().is_some_and(|path| {
+                        std::process::Command::new(path).args(std::env::args_os().skip(1)).spawn().is_ok()
+                    }) {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        return;
                     }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    r = Err("The update installed. Close and reopen the launcher to use it.".into());
+                    self.update = None;
                 }
                 if r.is_ok() {
                     self.update = None;
@@ -2755,6 +2798,7 @@ impl eframe::App for App {
                 self.refresh();
             }
         }
+        self.maybe_auto_update_launcher(ctx);
         // a pack dropped on the window
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         if let Some(p) = dropped.iter().find(|p| p.extension().map_or(false, |x| x.eq_ignore_ascii_case(PACK_EXT))) {
@@ -2774,7 +2818,9 @@ impl eframe::App for App {
                 ui.horizontal(|ui| {
                     ui.label(type_(format!("{}: {what}", j.title), 14.0).color(AMBER));
                     ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(260.0).text(format!("{} of {}", mb(done), mb(total))));
-                    if j.title == "Updating" && ui.button(RichText::new("CANCEL").color(RED)).clicked() {
+                    if matches!(j.title.as_str(), "Updating" | "Updating launcher")
+                        && ui.button(RichText::new("CANCEL").color(RED)).clicked()
+                    {
                         self.cancel.store(true, Ordering::Relaxed);
                     }
                 });
@@ -2800,7 +2846,7 @@ impl eframe::App for App {
             Page::Notes => self.notes_page(ui),
         } });
         self.dialogs(ctx);
-        if self.job.is_some() || self.loading.is_some() {
+        if self.job.is_some() || self.loading.is_some() || self.update_rx.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         // a picture of the window, for the README: once the data is in and a few frames have been drawn

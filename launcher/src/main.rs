@@ -32,10 +32,9 @@
 //!       deps                        what each mod needs from other mods; what is unmet now
 //!       tidy                        what a start does: mods the release beside the launcher dropped go
 //!       saves | restore-save N      the saves the game set aside in its backup folder; put the Nth back
-//!       update [--check]            the self-updater (updater.rs): what the latest GitHub release offers, or fetch it
-//!                                   (the mods pack set up into --game, then the launcher swapped in)
+//!       update [--check] [--launcher-only]   check or install the latest release, optionally updating just the launcher
 //! Network: `servers` and `join` (servers.rs, plain HTTP to a dtserver), and the update check (updater.rs, one HTTPS
-//! GET to GitHub at start unless switched off under Settings; downloads only when UPDATE is pressed). 2026-12-06.
+//! GET to GitHub at start unless switched off under Settings; mod packs download when UPDATE is pressed).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod controls;
@@ -189,13 +188,16 @@ fn cli(args: &[String]) -> Res<()> {
         if let Some(a) = &rel.pack {
             println!("  mods pack {} ({} bytes, from {}), sha256 {}  NOT BESIDE THE LAUNCHER", a.name, a.size, rel.pack_tag, a.sha256.as_deref().unwrap_or("NONE"));
         }
-        if has("--check") || !rel.anything() {
-            println!("{}", if rel.anything() { "an update is there" } else { "up to date" });
+        let launcher_only = has("--launcher-only");
+        let available = if launcher_only { rel.newer_launcher() } else { rel.anything() };
+        if has("--check") || !available {
+            println!("{}", if available { "an update is there" } else { "up to date" });
             return Ok(());
         }
         let pr = Progress::default();
         let cancel = std::sync::atomic::AtomicBool::new(false);
-        let (said, restart) = updater::run(&rel, game.as_deref(), &pr, &cancel)?;
+        let update = if launcher_only { updater::run_launcher } else { updater::run };
+        let (said, restart) = update(&rel, game.as_deref(), &pr, &cancel)?;
         println!("{said}{}", if restart { " Start the launcher again to use the new one." } else { "" });
         return Ok(());
     }

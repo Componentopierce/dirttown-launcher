@@ -1,5 +1,11 @@
 # What's new
 
+## 1.5.3
+- The launcher now installs future launcher updates automatically when Dirt Town is closed. You can turn this off in Settings.
+- Automatic updates download only the launcher. Use Update on the Start page to install mod pack updates.
+- The Start page shows the new version's notes after updating. Open Release Notes any time to read earlier changes, including 1.5.2.
+- This release uses the same unencrypted 1.5.2 Tools packs.
+
 ## 1.5.2
 - The launcher imports unencrypted Tools packs and keeps an existing compatible sideloader.
 - On Valley, putting away the stock dozer leaves the Komatsu and Impreza in place. The Komatsu can respawn after Continue.

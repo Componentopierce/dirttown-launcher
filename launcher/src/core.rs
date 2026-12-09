@@ -2065,6 +2065,9 @@ pub struct Config {
     /// look for a new release on GitHub when the launcher starts (None: yes, the default)
     #[serde(default)]
     pub update_check: Option<bool>,
+    /// install newer launchers when the game is closed (None: yes, the default)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_update_launcher: Option<bool>,
     /// the first-run tip was closed (1.3.6)
     #[serde(default)]
     pub tip_seen: bool,

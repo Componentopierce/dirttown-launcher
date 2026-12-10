@@ -96,7 +96,7 @@ D4, D6N, D7, D8T, D355A, compact, Leitwolf, both graders, the track loader.
 
 Leitwolf wings: [ fold, ] open, \ picks both, left or right. One wing: ; / ' left fold / open, - / = right. Tiller: Page Up raise, Delete (or Page Down) lower, Home follow or static, 0 all the way. Pad: hold Y, then LB / RB fold / open, left stick click picks the wing, d-pad up / down / left the tiller.
 
-Ripper: hold O to lower it, I to raise it; down and driving forward, it loosens the ground behind the shanks. The box above the dozer's window says UP, DOWN and how far. Other players online see it raised. The keys are in dt_tools/dt_ripper.toml (raise_key, lower_key, pad).
+Ripper: hold O to lower it, I to raise it; down and driving forward, it loosens the ground behind the shanks. The box above the dozer's window says UP, DOWN and how far. Other players online see it raised.
 
 ## Wheel loaders and skid steers
 
@@ -149,6 +149,9 @@ F-350, E-Series, K10, BRM, Mule, mixer truck, hooklift, Bandvagn.
 | Handbrake | Space | D-pad left |
 | Attachment lever | E / Q | D-pad up / down |
 | Horn / lift axle | M / H | Wheel |
+| Lowe boat: launch it off its trailer in the water / winch it back on (near the trailer) | K | - |
+
+The Lowe boat: tow its trailer with a pickup, back it into the water and press K; drive the boat from its seat; press K by the trailer to winch it back on.
 
 The mixer truck's drum: not tested which control turns it.
 
@@ -229,15 +232,23 @@ The portable radio (mods/dt_tools): on foot anywhere on any map, online too.
 | Radio on / off | ; | Hold Y, press LB |
 | Volume up / down | = / - | Hold Y, press d-pad up / down |
 | Tune to the next / previous station | ] / [ | Hold Y, press d-pad right / left |
+| Jump to the next / previous genre | Shift + ] / [ |  |
+| Flip stations with the wheel (at the radio or carrying it) | Mouse wheel |  |
+| Flip through your starred stations only (on / off) | Home |  |
+| Star / unstar the station on the dial | End |  |
 | Next / previous track (TAPE) | . / , | Hold Y, press A / X |
 | Tune to a stream url you copied | / |  |
 | Hearing range: 10, 20, 30, 50, 90 m, whole map | ' | Hold Y, press B |
+| Station browser (near the radio): open / close | `\` | Hold Y, press the right stick |
+| In the browser: play / favourite / back | Enter / F / Backspace | A / X / B |
 
-The dial: Country 94.5, Rock 98.7, Yacht Rock 101.1, 70s Classic Rock 104.3, Golden Classic Country 106.1, Grateful Dead 107.1, Metal 107.9, then TAPE, your own music (mp3, ogg, wav or flac files in mods/dt_tools/radio_music). Static plays while the dial turns.
+The dial holds 39 stations by genre (country, rock, pop, hip hop and R&B, oldies, blues and jazz, electronic and world, classical), then TAPE, your own music (mp3, ogg, wav or flac files in mods/dt_tools/radio_music). Flip fast: a station connects once the dial rests for a moment, and static plays while it turns.
 
 Add stations in mods/dt_tools/radio_stations.toml, or copy a stream url and press /: the radio tunes to it and keeps it.
 
-The radio is also in the spawner (MACHINES tab). It gets quieter the further you walk from it and is silent past its hearing range (starts at 70 m; the range key changes it). Volume goes up to 300%.
+The station browser lists the internet radio directory (Radio Browser): pick a station to play it for everybody online, and F keeps it in your favourites.
+
+The radio is also in the spawner (MACHINES tab). It gets quieter the further you walk from it and is silent past its hearing range (starts at 70 m; the range key changes it). Volume goes up to 300%. It sounds muffled behind walls and far away, and echoes in big spaces.
 
 Online, the host's radio is everyone's: everybody hears the same station, or the same track at the same place, at the same volume, and anyone can carry it, tune it or turn it up. Each player streams the station for themselves.
 

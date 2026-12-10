@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.15
+- Radio: 39 stations by genre. Flip through them quickly (a station connects once the dial rests), jump a genre with Shift + ] / [, use the mouse wheel at the radio, star a station with End and flip through only your stars with Home.
+- Radio: changing stations is fixed.
+
 ## 1.5.14
 - Fixed a crash when spawning a second machine of a kind the map already has (e.g. an L90 high-tip on Emberfall).
 - Radio stations swapped to ad-free streams (no more repeating commercial); ad-playing stations are listed last in the browser.

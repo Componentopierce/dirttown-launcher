@@ -156,8 +156,9 @@ pub const SHEETS: &[Sheet] = &[
             ("Handbrake", "Space", "D-pad left"),
             ("Attachment lever", "E / Q", "D-pad up / down"),
             ("Horn / lift axle", "M / H", "Wheel"),
+            ("Lowe boat: launch it off its trailer in the water / winch it back on (near the trailer)", "K", "-"),
         ],
-        notes: &["The mixer truck's drum: not tested which control turns it."],
+        notes: &["The Lowe boat: tow its trailer with a pickup, back it into the water and press K; drive the boat from its seat; press K by the trailer to winch it back on.", "The mixer truck's drum: not tested which control turns it."],
     },
     Sheet {
         id: "hauler",

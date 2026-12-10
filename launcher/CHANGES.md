@@ -3,7 +3,8 @@
 ## 1.5.11
 - Radio: a station browser (press \ at the radio; pad: hold Y, press the right stick) lists internet radio stations to play for everybody online, with favourites (F). The radio now sounds muffled behind walls and far away, and echoes in big spaces.
 - Rigging: chain any machine to any other (Insert at the machine that pulls; numpad + / - for slack).
-- Road pieces in the spawner: concrete pipes, a box culvert, a manhole ring, Jersey and water barriers, guard rail and curb, to lift on a chain.
+- Killdozer: armoured Komatsu D355A, own spawner card.
+- Road pieces in the spawner: concrete pipes, a box culvert, a manhole ring, Jersey and water barriers, guard rail and curb, to lift on a chain. On a busy map they count toward the game's limit for buckets and beds, so many of them can block other spawns.
 - FPV drone: press B on foot to fly it, B again to come back.
 - Lowe FM-1775 boat and trailer (model by Hashy): back the trailer into the water and press K to launch; K by the trailer winches it back on.
 - Kenworth T800: the front rear axle is a lift axle (H).

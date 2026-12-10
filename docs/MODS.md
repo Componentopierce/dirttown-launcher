@@ -8,7 +8,7 @@ Everything in the pack, as it looks in the game.
 <tr><td align="center"><img src="previews/flower_quarries.jpg" width="240"><br><b>Flower Quarries</b></td><td align="center"><img src="previews/feature_yard.jpg" width="240"><br><b>Feature Yard</b></td><td align="center"><img src="previews/amber_creek.jpg" width="240"><br><b>Amber Creek</b></td></tr>
 <tr><td align="center"><img src="previews/ski_town.jpg" width="240"><br><b>Ski Town</b></td><td align="center"><img src="previews/flower_works.jpg" width="240"><br><b>Flower Works</b></td><td align="center"><img src="previews/ironwood_valley.jpg" width="240"><br><b>Ironwood Valley</b></td></tr>
 <tr><td align="center"><img src="previews/snow_plow.jpg" width="240"><br><b>Snow Plow</b></td><td align="center"><img src="previews/dirtbike_track.jpg" width="240"><br><b>Dirt Bike Track</b></td><td align="center"><img src="previews/unlock_excavator.jpg" width="240"><br><b>Flower Hill (demo)</b></td></tr>
-<tr><td align="center"><img src="previews/granite_bend.jpg" width="240"><br><b>Granite Bend</b></td></tr>
+<tr><td align="center"><img src="previews/granite_bend.jpg" width="240"><br><b>Granite Bend</b></td><td align="center"><img src="previews/emberfall_valley.jpg" width="240"><br><b>Emberfall Valley</b></td></tr>
 </table>
 
 ## Features

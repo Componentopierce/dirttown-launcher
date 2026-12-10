@@ -69,9 +69,76 @@ pub fn compare(host: &str, guest: &str) -> Res<String> {
     Ok(lines.join("\n"))
 }
 
+/// A "DT-STAMP" line (core::mod_stamp, FIX MY INSTALL, COPY MY STAMP): the stamp, the build, and each enabled mod
+/// with a short hash of its files, in load order.
+struct Stamp<'a> {
+    stamp: &'a str,
+    build: &'a str,
+    mods: Vec<(&'a str, &'a str)>,
+}
+
+fn stamp(text: &str) -> Res<Stamp<'_>> {
+    let line = text.lines().map(|l| l.trim_start_matches('\u{feff}').trim()).find(|l| l.starts_with("DT-STAMP "))
+        .ok_or("That is not a stamp. Ask your friend for COPY MY STAMP (a line starting with DT-STAMP).")?;
+    let mut w = line.split_whitespace();
+    let (Some("DT-STAMP"), Some(stamp), Some("build"), Some(build), Some("mods")) = (w.next(), w.next(), w.next(), w.next(), w.next()) else {
+        return Err("The stamp is cut short. Copy it again.".into());
+    };
+    let list = w.next().unwrap_or("");
+    let mods = list.split(',').filter(|m| !m.is_empty()).map(|m| m.split_once('=').ok_or("The stamp is cut short. Copy it again.")).collect::<Result<Vec<_>, _>>()?;
+    Ok(Stamp { stamp, build, mods })
+}
+
+/// Host's stamp against yours: the same stamp, or which mods differ (on for one of you only, other files, order).
+pub fn compare_stamps(host: &str, mine: &str) -> Res<String> {
+    let h = stamp(host).map_err(|e| format!("Host's stamp: {e}"))?;
+    let m = stamp(mine).map_err(|e| format!("Your stamp: {e}"))?;
+    if h.stamp == m.stamp {
+        return Ok(format!("Same stamp ({}): the same {} mods, files and load order. You are ready to play together.", m.stamp, m.mods.len()));
+    }
+    let mut lines = vec![format!("Stamps differ. Host {}. Yours {}.", h.stamp, m.stamp)];
+    if h.build != m.build {
+        lines.push(format!("Steam build differs. Host {}. Yours {}. Both of you need the same Steam branch.", h.build, m.build));
+    }
+    let find = |v: &[(&str, &str)], id: &str| v.iter().find(|x| x.0 == id).map(|x| x.1.to_string());
+    let host_only: Vec<&str> = h.mods.iter().map(|x| x.0).filter(|id| find(&m.mods, id).is_none()).collect();
+    let mine_only: Vec<&str> = m.mods.iter().map(|x| x.0).filter(|id| find(&h.mods, id).is_none()).collect();
+    let other: Vec<&str> = m.mods.iter().filter(|x| find(&h.mods, x.0).is_some_and(|hh| hh != x.1)).map(|x| x.0).collect();
+    if !host_only.is_empty() {
+        lines.push(format!("On only for the host: {}.", host_only.join(", ")));
+    }
+    if !mine_only.is_empty() {
+        lines.push(format!("On only for you: {}.", mine_only.join(", ")));
+    }
+    if !other.is_empty() {
+        lines.push(format!("Different files: {}. One of you has another version; FIX MY INSTALL on both puts the release's back.", other.join(", ")));
+    }
+    let hs: Vec<&str> = h.mods.iter().map(|x| x.0).filter(|id| find(&m.mods, id).is_some()).collect();
+    let ms: Vec<&str> = m.mods.iter().map(|x| x.0).filter(|id| find(&h.mods, id).is_some()).collect();
+    if hs != ms {
+        lines.push("The mods you share are in a different load order.".into());
+    }
+    Ok(lines.join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::compare;
+    use super::{compare, compare_stamps};
+
+    #[test]
+    fn stamps_name_the_mods_that_differ() {
+        let host = "DT-STAMP aaaaaaaaaaaa build 27184849 mods dt_tools=11111111,roller=22222222,d11=33333333";
+        let same = compare_stamps(host, host).unwrap();
+        assert!(same.starts_with("Same stamp (aaaaaaaaaaaa)"), "{same}");
+        let mine = "DT-STAMP bbbbbbbbbbbb build 27184849 mods roller=22222222,dt_tools=11111112,r9400=44444444";
+        let r = compare_stamps(host, mine).unwrap();
+        assert!(r.contains("On only for the host: d11.") && r.contains("On only for you: r9400."), "{r}");
+        assert!(r.contains("Different files: dt_tools.") && r.contains("different load order") && !r.contains("Steam build"), "{r}");
+        assert!(compare_stamps(host, "mods on (2): a, b").unwrap_err().contains("not a stamp"));
+        assert!(compare_stamps("DT-STAMP x build 1", host).unwrap_err().contains("cut short"));
+        let other_build = mine.replace("27184849", "27267753");
+        assert!(compare_stamps(host, &other_build).unwrap().contains("Host 27184849. Yours 27267753."));
+    }
 
     #[test]
     fn finds_one_extra_mod_without_misreporting_order() {

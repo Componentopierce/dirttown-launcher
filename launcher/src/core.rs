@@ -1615,40 +1615,121 @@ pub struct ImportReport {
 /// written before 1.3.8 with this name came from a release.
 pub const RELEASE_NAME: &str = "Dirt Town mods";
 
-/// The mods a release pack (SET UP MODS, UPDATE) takes away: those an earlier release put in (their file list in
-/// mods\.installed says `release = true`, or, written before 1.3.8, names a release pack) that this one no longer
-/// carries. The player's own mods and mods from packs opened on the Packs page are never in it.
+/// Every mod id a GitHub release pack has carried (shipped_ids.txt, written by shipped_ids.py from the packs'
+/// pack.toml files). A folder with one of these ids came from us, whether or not a file list in mods\.installed
+/// says so: launchers before 1.3.8 wrote none, and from 1.5.2 the public update packs were not taken for releases.
+const SHIPPED_IDS: &str = include_str!("../shipped_ids.txt");
+pub(crate) fn shipped_ids() -> std::collections::BTreeSet<&'static str> {
+    SHIPPED_IDS.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+
+/// One of our release packs: a "Dirt Town mods" release, or (1.5.2 on) a "Dirt Town 1.5.x public game update".
+pub(crate) fn official(m: &PackManifest) -> bool {
+    is_release(m) || public_tools_update(m)
+}
+
+/// The mods a release pack (SET UP MODS, UPDATE) takes away: those an earlier release put in (their id is one we
+/// shipped, or their file list in mods\.installed says `release = true` or names a release pack) that this one no
+/// longer carries. The player's own mods and mods from packs opened on the Packs page are never in it.
 fn dropped_by(mods: &Path, m: &PackManifest) -> Vec<String> {
     dropped_by_set(mods, &[m])
 }
 /// The same over a release's whole set of packs (1.4.1: the base pack and the tools pack): a mod is dropped only when
 /// none of them carries it, so moving a mod from one pack to the other takes nothing away.
 fn dropped_by_set(mods: &Path, set: &[&PackManifest]) -> Vec<String> {
-    let mut out = Vec::new();
-    if set.is_empty() || !set.iter().all(|m| is_release(m)) {
-        return out;
-    }
-    let carried: std::collections::BTreeSet<&str> = set.iter().flat_map(|m| m.mods.iter().map(|md| md.id.as_str())).collect();
-    for e in fs::read_dir(mods.join(".installed")).into_iter().flatten().flatten() {
-        let p = e.path();
-        let Some(id) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
-        if p.extension().map_or(true, |x| x != "toml") || !valid_id(&id) || carried.contains(id.as_str()) {
-            continue;
-        }
-        let text = fs::read_to_string(&p).unwrap_or_default();
-        let release = text.lines().any(|l| l.trim() == "release = true")
-            || text.lines().find_map(|l| l.trim().strip_prefix("pack = \"")).map_or(false, |n| n.starts_with(RELEASE_NAME));
-        if release && mods.join(&id).is_dir() {
-            out.push(id);
-        }
-    }
-    out.sort();
+    let out = leftovers_in(mods, set, &shipped_ids());
     // a release drops a mod or two; one that would take away more than a quarter of what it carries is not the
     // next release of these mods, so nothing goes
+    let carried: std::collections::BTreeSet<&str> = set.iter().flat_map(|m| m.mods.iter().map(|md| md.id.as_str())).collect();
     if out.len() * 4 > carried.len() {
         return Vec::new();
     }
     out
+}
+/// The leftovers in a mods folder against a release set, with no limit on how many: every folder with a mod.toml
+/// whose id we shipped (or whose file list marks it a release mod) that no pack of the set carries. Nothing when
+/// the set is not ours, or is a tools pack without the base it goes with (its carried list would be a tenth of the
+/// release).
+fn leftovers_in(mods: &Path, set: &[&PackManifest], shipped: &std::collections::BTreeSet<&str>) -> Vec<String> {
+    let mut out = Vec::new();
+    if set.is_empty() || !set.iter().all(|m| official(m)) {
+        return out;
+    }
+    let has_tools = set.iter().any(|m| public_tools_update(m) || m.name.to_ascii_lowercase().contains("tools"));
+    if has_tools && set.len() < 2 {
+        return out;
+    }
+    let carried: std::collections::BTreeSet<&str> = set.iter().flat_map(|m| m.mods.iter().map(|md| md.id.as_str())).collect();
+    for e in fs::read_dir(mods).into_iter().flatten().flatten() {
+        let p = e.path();
+        let id = e.file_name().to_string_lossy().to_string();
+        if !valid_id(&id) || id == crate::spawns::SPAWN_MOD || carried.contains(id.as_str()) || !p.is_dir() {
+            continue;
+        }
+        let text = fs::read_to_string(mods.join(".installed").join(format!("{id}.toml"))).unwrap_or_default();
+        let release = text.lines().any(|l| l.trim() == "release = true")
+            || text.lines().find_map(|l| l.trim().strip_prefix("pack = \"")).map_or(false, |n| n.starts_with(RELEASE_NAME));
+        // a player's own mod can reuse an id we shipped: only a card shaped like ours is taken away
+        let card = fs::read_to_string(p.join("mod.toml")).ok().and_then(|t| toml::from_str::<toml::Table>(&t).ok());
+        if card.as_ref().is_some_and(|c| !ours_card(c, &id)) {
+            continue;
+        }
+        if release || (shipped.contains(id.as_str()) && card.is_some()) {
+            out.push(id);
+        }
+    }
+    out.sort();
+    out
+}
+/// A mod.toml as our packs ship it: no game-native `format` / `[[item]]` manifest, and its own id (every shipped
+/// card has one) is the folder's.
+fn ours_card(card: &toml::Table, id: &str) -> bool {
+    !card.contains_key("format") && !card.contains_key("item") && card.get("id").and_then(|v| v.as_str()) == Some(id)
+}
+/// Mods from older releases that the release set beside the launcher no longer has (Problems, REMOVE LEFTOVER MODS):
+/// listed first, removed only when the player says so.
+pub fn leftover_mods(game: &Path, st: &GameState) -> Res<Vec<String>> {
+    let set = release_set(st);
+    let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
+    if ms.is_empty() || !ms.iter().all(|m| official(m)) {
+        return Err("No release pack of these mods is beside the launcher, so there is nothing to compare the mods folder with.".into());
+    }
+    if base_needed_in(&set) {
+        return Err("The release's base pack is not beside the launcher yet (SET UP MODS fetches it), so the check waits for it.".into());
+    }
+    Ok(leftovers_in(&game.join("mods"), &ms, &shipped_ids()))
+}
+/// Takes these mods out of the mods folder: their folders, file lists, load order rows, and the machines the Maps
+/// page put on maps from them. Returns what it did.
+pub fn remove_leftovers(game: &Path, ids: &[String]) -> Res<String> {
+    need_closed(game)?;
+    let mods = game.join("mods");
+    crate::locked::forget_all();
+    let mut rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    let mut done = Vec::new();
+    let mut failed = Vec::new();
+    for id in ids.iter().filter(|id| valid_id(id) && id.as_str() != crate::spawns::SPAWN_MOD) {
+        if mods.join(id).is_dir() && fs::remove_dir_all(mods.join(id)).is_err() {
+            failed.push(id.clone());
+            continue;
+        }
+        fs::remove_file(mods.join(".installed").join(format!("{id}.toml"))).ok();
+        rows.retain(|r| &r.0 != id);
+        done.push(id.clone());
+    }
+    save_order_in(&mods, &rows)?;
+    let mut said = if done.is_empty() { "Nothing was removed.".to_string() } else { format!("Removed {} (older releases had {}; this one does not).", done.join(", "), if done.len() == 1 { "it" } else { "them" }) };
+    if !failed.is_empty() {
+        said.push_str(&format!(" Could not remove {} (a file in use?).", failed.join(", ")));
+    }
+    if !done.is_empty() && !crate::spawns::read_spawns(game).is_empty() {
+        match crate::spawns::drop_missing(game) {
+            Ok(d) if !d.is_empty() => said.push_str(&format!(" Taken off your maps: {}.", d.join(", "))),
+            Ok(_) => {}
+            Err(x) => said.push_str(&format!(" The machines you added to maps could not be written again ({x}).")),
+        }
+    }
+    Ok(said)
 }
 
 /// The pack is a release of the official mods: protected and named as one. SET UP MODS takes any pack beside the
@@ -1864,7 +1945,7 @@ pub fn tidy_dropped(game: &Path, st: &GameState) -> Option<String> {
     let mods = game.join("mods");
     let set = release_set(st);
     let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
-    if ms.is_empty() || !ms.iter().all(|m| is_release(m)) || !ms.iter().all(|m| m.mods.iter().all(|x| mods.join(&x.id).join("mod.toml").is_file())) {
+    if ms.is_empty() || !ms.iter().all(|m| official(m)) || !ms.iter().all(|m| m.mods.iter().all(|x| mods.join(&x.id).join("mod.toml").is_file())) {
         return None;
     }
     let gone = dropped_by_set(&mods, &ms);
@@ -2408,61 +2489,412 @@ pub fn add_own_folder(game: &Path, src: &Path) -> Res<String> {
     Ok(id)
 }
 
-/// Adds a mod that came as a .zip: unpacked into mods\.incoming_zip (paths checked), its root found (the folder that
-/// holds mod.toml, or the zip's one top folder, or the zip itself), then added as a folder. A .zip that is really a
-/// share pack (pack.toml inside) is refused here: packs go through the Packs page, which checks every file.
-pub fn add_own_zip(game: &Path, zip_path: &Path) -> Res<String> {
-    need_closed(game)?;
+/// One mod found in a .zip a player shared (1.5.12): read from the zip's file list, nothing unpacked yet.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct ZipMod {
+    /// where the mod sits in the zip: "" (mod.toml at the top), "D11/" or "Wrapper/D11/"
+    pub prefix: String,
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// the card's `source` line (a third-party mod names where it came from)
+    pub source: String,
+    pub files: usize,
+    pub bytes: u64,
+    /// a folder with this id is already in mods: its version and size
+    pub existing: Option<(String, u64)>,
+}
+
+/// The most a mod .zip may unpack to, all mods in it together.
+pub const ZIP_MAX_BYTES: u64 = 4 << 30;
+/// Files a mod never needs, refused inside a mod .zip: programs and scripts.
+const ZIP_REFUSED: [&str; 10] = ["exe", "dll", "bat", "ps1", "cmd", "scr", "com", "vbs", "msi", "lnk"];
+
+fn zip_entry_safe(name: &str) -> bool {
+    let n = name.replace('\\', "/");
+    !n.starts_with('/') && !n.contains(':') && !n.split('/').any(|c| c == "..")
+}
+
+fn card_of(text: &str) -> toml::Table {
+    toml::from_str::<toml::Table>(text).unwrap_or_default()
+}
+
+/// Reads a mod .zip's file list (nothing is unpacked) and finds the mods in it: a folder holding mod.toml (ours, or
+/// the game's own format = 2) at the top, one folder down, or inside one wrapper folder. Refuses a zip with unsafe
+/// paths, program files, more than ZIP_MAX_BYTES, or no mod at all.
+pub fn scan_mod_zip(game: &Path, zip_path: &Path) -> Res<Vec<ZipMod>> {
     let mut z = zip::ZipArchive::new(File::open(zip_path).map_err(e(&zip_path.display().to_string()))?)
-        .map_err(|_| format!("{} is not a zip file", zip_path.display()))?;
-    if z.by_name("pack.toml").is_ok() {
-        return Err("this zip is a Dirt Town share pack: open it under Packs instead".into());
+        .map_err(|_| format!("{} is not a zip file (or it is damaged)", zip_path.display()))?;
+    let mut names = Vec::new();
+    let mut unsafe_paths = Vec::new();
+    let mut programs = Vec::new();
+    let mut total = 0u64;
+    for i in 0..z.len() {
+        let f = z.by_index_raw(i).map_err(|x| format!("the zip is damaged ({x})"))?;
+        let name = f.name().replace('\\', "/");
+        if !zip_entry_safe(&name) || f.enclosed_name().is_none() {
+            unsafe_paths.push(name);
+            continue;
+        }
+        if !f.is_dir() {
+            let ext = name.rsplit('/').next().and_then(|b| b.rsplit_once('.')).map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
+            if ZIP_REFUSED.contains(&ext.as_str()) {
+                programs.push(name.clone());
+            }
+            total += f.size();
+            names.push((name, f.size()));
+        }
     }
+    if !unsafe_paths.is_empty() {
+        return Err(format!("This zip holds paths that would land outside the mods folder ({}). Nothing was added.", unsafe_paths.join(", ")));
+    }
+    if !programs.is_empty() {
+        return Err(format!("This zip holds program files: {}. A Dirt Town mod never needs a program or a DLL, so the launcher does not add it. Nothing was added.", programs.join(", ")));
+    }
+    if total > ZIP_MAX_BYTES {
+        return Err(format!("This zip unpacks to {}, more than the {} a mod .zip may hold. Nothing was added.", mb(total), mb(ZIP_MAX_BYTES)));
+    }
+    if names.iter().any(|(n, _)| n == "pack.toml") {
+        return Err("This zip is a Dirt Town pack: open it with \"Choose a pack file\" on the Packs page.".into());
+    }
+    // the mods: mod.toml at the top is one mod; else each folder one down holding mod.toml; else two down
+    let cards: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).filter(|n| n.rsplit('/').next() == Some("mod.toml")).collect();
+    let depth = |n: &str| n.matches('/').count();
+    let prefixes: Vec<String> = match (0..=2).find(|d| cards.iter().any(|c| depth(c) == *d)) {
+        Some(d) => cards.iter().filter(|c| depth(c) == d).map(|c| c[..c.len() - "mod.toml".len()].to_string()).collect(),
+        None => {
+            let packs: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).filter(|n| PACK_EXTENSIONS.iter().any(|x| n.to_ascii_lowercase().ends_with(&format!(".{x}")))).collect();
+            if let Some(p) = packs.first() {
+                return Err(format!("This zip has no Dirt Town mod in it, but it holds a pack ({p}): unzip it and open the pack on the Packs page."));
+            }
+            return Err("This zip has no Dirt Town mod in it (no mod.toml anywhere).".into());
+        }
+    };
+    let stem = zip_path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut out: Vec<ZipMod> = Vec::new();
+    for prefix in prefixes {
+        let mut text = String::new();
+        z.by_name(&format!("{prefix}mod.toml")).map_err(|x| format!("the zip is damaged ({x})"))?
+            .take(1 << 20).read_to_string(&mut text).map_err(|_| format!("{prefix}mod.toml is not text"))?;
+        let card = card_of(&text);
+        let s = |k: &str| card.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let folder = prefix.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_string();
+        let id = [id_from_name(&s("id")), id_from_name(&folder), id_from_name(&stem)].into_iter().find(|i| valid_id(i))
+            .ok_or_else(|| format!("the mod in \"{prefix}\" has no usable name; rename its folder to letters and digits"))?;
+        if out.iter().any(|m| m.id == id) {
+            return Err(format!("This zip holds two mods named {id}. Nothing was added."));
+        }
+        let (files, bytes) = names.iter().filter(|(n, _)| n.starts_with(&prefix)).fold((0, 0), |(f, b), (_, sz)| (f + 1, b + sz));
+        let dir = game.join("mods").join(&id);
+        let existing = dir.is_dir().then(|| {
+            let v = card_of(&fs::read_to_string(dir.join("mod.toml")).unwrap_or_default()).get("version").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+            let mut fl = Vec::new();
+            walk(&dir, "", &mut fl);
+            (v, fl.iter().map(|(_, p)| fs::metadata(p).map_or(0, |m| m.len())).sum())
+        });
+        let version = card.get("version").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+        let name = if s("name").is_empty() { id.clone() } else { s("name") };
+        out.push(ZipMod { prefix, id, name, version, source: s("source"), files, bytes, existing });
+    }
+    Ok(out)
+}
+
+/// Installs the mods `scan_mod_zip` found: each mod's files unpacked (paths checked again, sizes held to what the zip
+/// says) into mods\.incoming_zip, then put in mods\<id> so mod.toml sits directly in it. A mod already there is
+/// replaced only when its id is in `replace`, else skipped. Added mods are switched on, at the end of the load order.
+pub fn install_mod_zip(game: &Path, zip_path: &Path, replace: &BTreeSet<String>) -> Res<String> {
+    need_closed(game)?;
+    let found = scan_mod_zip(game, zip_path)?;
+    let mut z = zip::ZipArchive::new(File::open(zip_path).map_err(e(&zip_path.display().to_string()))?).map_err(|x| format!("the zip is damaged ({x})"))?;
     let tmp = game.join("mods").join(".incoming_zip");
     if tmp.exists() {
         fs::remove_dir_all(&tmp).map_err(e("clearing mods\\.incoming_zip"))?;
     }
-    let stem = zip_path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let unpack = tmp.join("x");
-    let r = (|| -> Res<String> {
-        for i in 0..z.len() {
-            let mut f = z.by_index(i).map_err(|x| format!("the zip is damaged ({x})"))?;
-            let Some(rel) = f.enclosed_name() else { return Err(format!("the zip holds an unsafe path \"{}\"; nothing was added", f.name())) };
-            let to = unpack.join(rel);
-            if f.is_dir() {
-                fs::create_dir_all(&to).map_err(e("making a folder"))?;
+    let mut added = Vec::new();
+    let mut skipped = Vec::new();
+    let r = (|| -> Res<()> {
+        for m in &found {
+            if m.existing.is_some() && !replace.contains(&m.id) {
+                skipped.push(m.id.clone());
                 continue;
             }
-            fs::create_dir_all(to.parent().unwrap()).map_err(e("making a folder"))?;
-            let mut out = File::create(&to).map_err(e(f.name()))?;
-            io::copy(&mut f, &mut out).map_err(|x| format!("the zip is damaged ({x})"))?;
-        }
-        // the root: where mod.toml is (shallowest), else the single top folder, else the zip itself
-        let mut files = Vec::new();
-        walk(&unpack, "", &mut files);
-        let card = files.iter().filter(|(r, _)| r.rsplit('/').next() == Some("mod.toml")).min_by_key(|(r, _)| r.matches('/').count());
-        let root = match card {
-            Some((_, p)) => p.parent().unwrap().to_path_buf(),
-            None => {
-                let tops: Vec<PathBuf> = fs::read_dir(&unpack).into_iter().flatten().flatten().map(|x| x.path()).collect();
-                if tops.len() == 1 && tops[0].is_dir() { tops[0].clone() } else { unpack.clone() }
+            let dst = tmp.join(&m.id);
+            fs::create_dir_all(&dst).map_err(e("making mods\\.incoming_zip"))?;
+            for i in 0..z.len() {
+                let mut f = z.by_index(i).map_err(|x| format!("the zip is damaged ({x})"))?;
+                let name = f.name().replace('\\', "/");
+                let Some(rel) = name.strip_prefix(&m.prefix) else { continue };
+                if f.is_dir() || rel.is_empty() {
+                    continue;
+                }
+                if !zip_entry_safe(rel) || f.enclosed_name().is_none() {
+                    return Err(format!("the zip holds an unsafe path \"{name}\"; nothing was added"));
+                }
+                let to = dst.join(rel);
+                fs::create_dir_all(to.parent().unwrap()).map_err(e("making a folder"))?;
+                let want = f.size();
+                let mut out = File::create(&to).map_err(e(&name))?;
+                let got = io::copy(&mut (&mut f).take(want + 1), &mut out).map_err(|x| format!("the zip is damaged ({x})"))?;
+                if got != want {
+                    return Err(format!("{name} is not the size the zip says; the zip is damaged. Nothing was added."));
+                }
             }
-        };
-        if files.is_empty() {
-            return Err("the zip is empty".into());
+            added.push(m.id.clone());
         }
-        // name it after the zip when the root is the zip itself or a nameless folder
-        let src = if root == unpack {
-            let named = tmp.join(id_from_name(&stem));
-            fs::rename(&unpack, &named).map_err(e("naming the mod's folder"))?;
-            named
-        } else {
-            root
-        };
-        add_own_folder(game, &src)
+        crate::locked::forget_all();
+        for id in &added {
+            add_folder(game, &tmp.join(id), id, &BTreeMap::new())?;
+        }
+        Ok(())
     })();
     fs::remove_dir_all(&tmp).ok();
-    r
+    r?;
+    // on, and last in the load order (my_spawns stays after everything)
+    let mut rows: Vec<(String, bool)> = list_mods(game).into_iter().map(|x| (x.id, x.on)).filter(|r| !added.contains(&r.0)).collect();
+    let at = rows.iter().position(|r| r.0 == crate::spawns::SPAWN_MOD).unwrap_or(rows.len());
+    for (k, id) in added.iter().enumerate() {
+        rows.insert(at + k, (id.clone(), true));
+    }
+    save_order(game, &rows)?;
+    let mut said = if added.is_empty() { "Nothing was added.".to_string() } else { format!("Added {} and switched {} on. {} load the next time the game starts.", added.join(", "), if added.len() == 1 { "it" } else { "them" }, if added.len() == 1 { "It" } else { "They" }) };
+    if !skipped.is_empty() {
+        said.push_str(&format!(" Kept the installed {}.", skipped.join(", ")));
+    }
+    Ok(said)
+}
+
+// ------------------------------------------------------------------ FIX MY INSTALL (1.5.13)
+
+/// What FIX MY INSTALL would change, worked out first (the release mods hashed) and shown before anything happens.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FixPlan {
+    /// the release set's pack files and names, in install order
+    pub packs: Vec<(PathBuf, String)>,
+    /// mods from older releases this one no longer has (leftover_mods)
+    pub leftovers: Vec<String>,
+    /// release mods with no folder
+    pub missing: Vec<String>,
+    /// release mods whose files are not the pack's (a listed file gone, or another size or SHA-256)
+    pub changed: Vec<String>,
+    /// version.dll is not the launcher's own sideloader (or the kept one for this build)
+    pub sideloader: bool,
+    /// the release's mods in the release's order
+    pub release: Vec<String>,
+    /// mods the player added (not shipped by us, not in the release): kept, off unless they keep them on
+    pub own: Vec<String>,
+    /// release mods that are off now
+    pub release_off: Vec<String>,
+}
+impl FixPlan {
+    pub fn repairs(&self) -> Vec<String> {
+        self.missing.iter().chain(&self.changed).cloned().collect()
+    }
+}
+
+/// Whether a mod folder holds the files a pack lists for it (path, size, SHA-256). Files the pack does not list are
+/// left out of it: plug-ins keep small settings files beside their DLL (dt_tools\dt_radio_radius.txt).
+pub fn mod_files_match(dir: &Path, files: &[PackFile]) -> bool {
+    files.iter().all(|f| {
+        let p = dir.join(&f.path);
+        fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() == f.size) && sha_file(&p).is_ok_and(|h| h.eq_ignore_ascii_case(&f.sha256))
+    })
+}
+
+/// The release's file list for each of its mods: the last pack of the set that carries a mod wins, as on install.
+fn release_files(set: &[(PathBuf, PackManifest)]) -> BTreeMap<String, (usize, Vec<PackFile>)> {
+    let mut out = BTreeMap::new();
+    for (i, (_, m)) in set.iter().enumerate() {
+        for md in &m.mods {
+            out.insert(md.id.clone(), (i, md.files.clone()));
+        }
+    }
+    out
+}
+
+/// FIX MY INSTALL, step one: reads and hashes only, changes nothing.
+pub fn fix_plan(game: &Path, st: &GameState, pr: &Progress) -> Res<FixPlan> {
+    fix_plan_with(game, st, &release_set(st), &shipped_ids(), pr)
+}
+fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], shipped: &BTreeSet<&str>, pr: &Progress) -> Res<FixPlan> {
+    let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
+    if ms.is_empty() || !ms.iter().all(|m| official(m)) {
+        return Err("No release pack of these mods is beside the launcher. Put the launcher back in the folder it came in (with its .dtbase and .dtpublic or .dtpack files), or press UPDATE first.".into());
+    }
+    if base_needed_in(set) {
+        return Err("The release's base pack is not beside the launcher yet. Press SET UP MODS once (it fetches it), then FIX MY INSTALL.".into());
+    }
+    let mods = game.join("mods");
+    let release = set_order(set);
+    let files = release_files(set);
+    let mut plan = FixPlan {
+        packs: set.iter().map(|(p, m)| (p.clone(), m.name.clone())).collect(),
+        leftovers: leftovers_in(&mods, &ms, shipped),
+        sideloader: st.sideloader != Sideloader::Current,
+        ..Default::default()
+    };
+    let mut ids: Vec<&String> = files.keys().collect();
+    ids.sort_by_key(|id| release.iter().position(|r| r == *id).unwrap_or(usize::MAX));
+    pr.total.store(ids.len() as u64, Ordering::Relaxed);
+    for (k, id) in ids.iter().enumerate() {
+        pr.say(&format!("checking {id}"));
+        pr.done.store(k as u64, Ordering::Relaxed);
+        let dir = mods.join(id);
+        if !dir.join("mod.toml").is_file() {
+            plan.missing.push((*id).clone());
+        } else if !mod_files_match(&dir, &files[*id].1) {
+            plan.changed.push((*id).clone());
+        }
+    }
+    let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    plan.release = release.iter().filter(|id| files.contains_key(*id)).cloned().collect();
+    plan.release.extend(files.keys().filter(|id| !release.contains(id)).cloned());
+    plan.release_off = rows.iter().filter(|r| !r.1 && files.contains_key(&r.0)).map(|r| r.0.clone()).collect();
+    plan.own = rows.iter().map(|r| &r.0).filter(|id| !files.contains_key(*id) && !plan.leftovers.contains(id) && id.as_str() != crate::spawns::SPAWN_MOD).cloned().collect();
+    Ok(plan)
+}
+
+/// The load order after FIX MY INSTALL: every release mod on, in the release's order; the player's own mods after
+/// them in the order they had, off unless `keep_own_on`; my_spawns (the Maps page's machines) last, as it was.
+pub fn fix_rows(rows: &[(String, bool)], release: &[String], keep_own_on: bool) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = release.iter().map(|id| (id.clone(), true)).collect();
+    for r in rows.iter().filter(|r| !release.contains(&r.0) && r.0 != crate::spawns::SPAWN_MOD) {
+        out.push((r.0.clone(), keep_own_on && r.1));
+    }
+    if let Some(s) = rows.iter().find(|r| r.0 == crate::spawns::SPAWN_MOD) {
+        out.push(s.clone());
+    }
+    out
+}
+
+/// FIX MY INSTALL, step two, after the player saw the plan: leftovers out, missing or changed release mods put in
+/// again from the release packs (only those), the launcher's own version.dll, every release mod on in the release's
+/// order, the player's own mods kept (off unless `keep_own_on`). Saves are not touched. Returns the summary.
+pub fn fix_install(game: &Path, st: &GameState, plan: &FixPlan, keep_own_on: bool, pr: &Progress) -> Res<String> {
+    let set: Vec<(PathBuf, PackManifest)> = plan.packs.iter().map(|(p, _)| Ok((p.clone(), read_pack(p)?))).collect::<Res<_>>()?;
+    fix_install_with(game, st, &set, plan, keep_own_on, pr)
+}
+fn fix_install_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], plan: &FixPlan, keep_own_on: bool, pr: &Progress) -> Res<String> {
+    need_closed(game)?;
+    let mods = game.join("mods");
+    let mut said = Vec::new();
+    if !plan.leftovers.is_empty() {
+        pr.say("removing leftover mods");
+        said.push(remove_leftovers(game, &plan.leftovers)?);
+    }
+    let repairs = plan.repairs();
+    if !repairs.is_empty() {
+        let files = release_files(set);
+        for (i, (p, m)) in set.iter().enumerate() {
+            let here: Vec<String> = repairs.iter().filter(|id| files.get(*id).is_some_and(|f| f.0 == i)).cloned().collect();
+            if here.is_empty() {
+                continue;
+            }
+            pr.say(&format!("putting back {}", here.join(", ")));
+            let mode = if pack_fits(m, st).is_ok() { PackImport::Setup } else { PackImport::SharedBaseSetup(&m.manifest_sha256) };
+            import_inner(game, &mods, p, Some(&here), true, st, pr, mode)?;
+        }
+        said.push(format!("Put back {} from the release packs.", repairs.join(", ")));
+    }
+    if plan.sideloader {
+        pr.say("putting the launcher's version.dll beside the game");
+        install_sideloader(game)?;
+        said.push("version.dll is the launcher's own again.".into());
+    }
+    let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    let rows = fix_rows(&rows, &plan.release, keep_own_on);
+    save_order_in(&mods, &rows)?;
+    Ok(said.join(" "))
+}
+
+/// What the game itself logged about its data stamp (dirttown.log): the last stamp it worked out when a lobby was
+/// made ("data stamp: bd2ac13a94b895fe over ... in 24493 ms"), and the last join it turned away for another stamp
+/// ("net: a joiner's data stamps 43413b68dd6f3f94 and this tree's bd2ac13a94b895fe, turned away"): (theirs, ours).
+/// Only the hex stamps are kept: nothing else from the log (no Steam ids) is shown.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GameStamps {
+    pub hosted: Option<String>,
+    pub turned_away: Option<(String, String)>,
+}
+fn hex_word(w: Option<&str>) -> Option<String> {
+    let w = w?.trim_matches(|c: char| !c.is_ascii_hexdigit());
+    (w.len() >= 8 && w.len() <= 64 && w.bytes().all(|b| b.is_ascii_hexdigit())).then(|| w.to_ascii_lowercase())
+}
+/// The same from a log's text; later lines win.
+pub fn parse_game_stamps(text: &str, into: &mut GameStamps) {
+    for line in text.lines() {
+        if let Some(rest) = line.split_once("data stamp: ").map(|x| x.1) {
+            if let Some(h) = hex_word(rest.split_whitespace().next()) {
+                into.hosted = Some(h);
+            }
+        }
+        if line.contains("turned away") {
+            if let Some(rest) = line.split_once("data stamps ").map(|x| x.1) {
+                let theirs = hex_word(rest.split_whitespace().next());
+                let ours = rest.split_once("tree's ").and_then(|x| hex_word(x.1.split_whitespace().next()));
+                if let (Some(t), Some(o)) = (theirs, ours) {
+                    into.turned_away = Some((t, o));
+                }
+            }
+        }
+    }
+}
+/// The game's log folder: %APPDATA%\<title> for the full game (its dirttown.log and dirttown.prev.log), the game's
+/// out\home for the demo.
+pub fn game_stamps(game: &Path) -> GameStamps {
+    let dirs: Vec<PathBuf> = if game.join("steam_appid.txt").is_file() {
+        vec![game.join("out").join("home"), game.to_path_buf()]
+    } else {
+        let title = guess_game(game).map(|g| g.0.name).unwrap_or("Dirt Town");
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(title)).into_iter().chain([game.to_path_buf()]).collect()
+    };
+    let mut out = GameStamps::default();
+    for d in dirs {
+        for f in ["dirttown.prev.log", "dirttown.log"] {
+            if let Ok(t) = fs::read(d.join(f)) {
+                parse_game_stamps(&String::from_utf8_lossy(&t), &mut out);
+            }
+        }
+    }
+    out
+}
+
+/// The "Ready for online" line: the enabled mods in load order with a short hash of each one's files, and one stamp
+/// over all of it and the Steam build. Two players with the same stamp load the same mod files in the same order.
+/// A release mod's hash covers the files its pack lists (plug-ins' own settings files beside them are left out); a
+/// player's own mod's covers all its files but logs and run output.
+pub fn mod_stamp(game: &Path, st: &GameState, pr: &Progress) -> String {
+    let mods = game.join("mods");
+    let lists: BTreeMap<String, Vec<String>> = fs::read_dir(mods.join(".installed")).into_iter().flatten().flatten().filter_map(|e| {
+        let id = e.path().file_stem()?.to_string_lossy().to_string();
+        let t: toml::Table = toml::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
+        let paths = t.get("file")?.as_array()?.iter().filter_map(|f| f.get("path")?.as_str().map(str::to_string)).collect();
+        Some((id, paths))
+    }).collect();
+    let on: Vec<String> = list_mods_in(&mods).into_iter().filter(|m| m.on).map(|m| m.id).collect();
+    let mut parts = Vec::new();
+    for (k, id) in on.iter().enumerate() {
+        pr.say(&format!("stamping {id}"));
+        pr.done.store(k as u64, Ordering::Relaxed);
+        let dir = mods.join(id);
+        let mut files: Vec<String> = match lists.get(id) {
+            Some(l) => l.clone(),
+            None => {
+                let mut v = Vec::new();
+                walk(&dir, "", &mut v);
+                v.into_iter().map(|(r, _)| r).filter(|r| !is_run_output(r)).collect()
+            }
+        };
+        files.sort();
+        let mut h = Sha256::new();
+        for f in &files {
+            let p = dir.join(f);
+            h.update(format!("{f}\t{}\t{}\n", fs::metadata(&p).map_or(0, |m| m.len()), sha_file(&p).unwrap_or_default()).as_bytes());
+        }
+        parts.push(format!("{id}={}", &hex(&h.finalize())[..8]));
+    }
+    let build = st.steam_build.map_or("?".to_string(), |b| b.to_string());
+    let body = format!("build {build} mods {}", parts.join(","));
+    format!("DT-STAMP {} {body}", &sha_bytes(body.as_bytes())[..12])
 }
 
 #[cfg(test)]
@@ -2528,6 +2960,319 @@ mod order_tests {
     }
     fn loadorder(g: &Path) -> String {
         fs::read_to_string(g.join("mods").join("loadorder.toml")).unwrap()
+    }
+
+    fn carrying(name: &str, salt: &str, ids: &[&str]) -> PackManifest {
+        PackManifest {
+            name: name.into(), salt: salt.into(),
+            game: PackGame { name: FULL.name.into(), app_id: FULL.app_id, build: FULL.build,
+                exe_sha256: FULL.exe_sha256.into(), pack_sha256: FULL.pack_sha256.into() },
+            mods: ids.iter().map(|id| PackMod { id: id.to_string(), ..Default::default() }).collect(),
+            ..Default::default()
+        }
+    }
+    /// mods: a, b (carried), old_one (shipped before, no file list), rec_old (a file list marks it a release mod),
+    /// liebherr_r9400 (the player's own), my_spawns, and no_card (a shipped id with no mod.toml)
+    fn leftover_game(root: &Path) -> PathBuf {
+        let g = game(root, "left", &["a", "b", "old_one", "rec_old", "liebherr_r9400", "my_spawns", "reused", "other_id"]);
+        for id in ["a", "b", "old_one", "rec_old"] {
+            fs::write(g.join("mods").join(id).join("mod.toml"), format!("id = \"{id}\"
+version = \"1.0.0\"
+")).unwrap();
+        }
+        // shipped ids a player reused: a game-native manifest, and a card naming another id
+        fs::write(g.join("mods").join("reused").join("mod.toml"), "format = 2
+id = \"reused\"
+
+[[item]]
+id = \"reused\"
+file = \"r.toml\"
+").unwrap();
+        fs::write(g.join("mods").join("other_id").join("mod.toml"), "id = \"something_else\"
+").unwrap();
+        fs::create_dir_all(g.join("mods").join("no_card")).unwrap();
+        fs::create_dir_all(g.join("mods").join(".installed")).unwrap();
+        fs::write(g.join("mods").join(".installed").join("rec_old.toml"), "pack = \"x\"
+release = true
+").unwrap();
+        g
+    }
+
+    #[test]
+    fn leftovers_are_shipped_ids_the_release_set_no_longer_carries() {
+        let root = std::env::temp_dir().join(format!("dtl_left_a_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = leftover_game(root.as_path());
+        let mods = g.join("mods");
+        let shipped: std::collections::BTreeSet<&str> = ["a", "b", "old_one", "no_card", "reused", "other_id"].into_iter().collect();
+        let base = carrying("Dirt Town mods (full game), base 1.4.5", "signed", &["a"]);
+        let public = carrying("Dirt Town 1.5.10 public game update", "", &["b"]);
+        // the 1.5.x public update pack counts as ours (it did not before, so nothing was dropped from 1.5.2 on)
+        assert_eq!(leftovers_in(&mods, &[&base, &public], &shipped), ["old_one", "rec_old"]);
+        let tools = carrying("Dirt Town mods (full game), tools 1.4.8", "signed", &["b"]);
+        assert_eq!(leftovers_in(&mods, &[&base, &tools], &shipped), ["old_one", "rec_old"]);
+        // a tools pack without its base carries a tenth of the release: nothing is a leftover against it
+        assert!(leftovers_in(&mods, &[&public], &shipped).is_empty());
+        assert!(leftovers_in(&mods, &[&tools], &shipped).is_empty());
+        // a player's own pack, or a set with one in it, is never a release
+        let friend = carrying("My machines", "", &["a", "b"]);
+        assert!(leftovers_in(&mods, &[&friend], &shipped).is_empty());
+        assert!(leftovers_in(&mods, &[&base, &friend], &shipped).is_empty());
+        // a full release carrying everything leaves nothing
+        let full = carrying("Dirt Town mods (full game), 1.4.1", "signed", &["a", "b", "old_one", "rec_old"]);
+        assert!(leftovers_in(&mods, &[&full], &shipped).is_empty());
+    }
+
+    #[test]
+    fn shipped_ids_hold_old_release_mods_and_no_player_mods() {
+        let ids = shipped_ids();
+        assert!(ids.len() >= 90, "{}", ids.len());
+        for id in ["mixer", "players8", "trainer", "wilson_creek_gorge", "dt_tools", "emberfall_valley"] {
+            assert!(ids.contains(id), "{id}");
+        }
+        for id in ["liebherr_r9400", "my_spawns", "hitachi_zx350", "screening_bucket"] {
+            assert!(!ids.contains(id), "{id}");
+        }
+        assert!(ids.iter().all(|id| valid_id(id)));
+    }
+
+    #[test]
+    fn update_drops_old_shipped_mods_without_file_lists_but_not_the_players() {
+        let root = std::env::temp_dir().join(format!("dtl_left_b_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = root.as_path().join("g");
+        let mut ids: Vec<String> = (0..20).map(|i| format!("m{i}")).collect();
+        ids.extend(["mixer", "players8", "liebherr_r9400"].map(String::from));
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let g2 = game(root.as_path(), "g", &refs);
+        assert_eq!(g, g2);
+        for id in &refs {
+            fs::write(g.join("mods").join(id).join("mod.toml"), format!("id = \"{id}\"
+")).unwrap();
+        }
+        fs::write(g.join("mods").join("liebherr_r9400").join("mod.toml"), "format = 2
+id = \"liebherr_r9400\"
+").unwrap();
+        let carried: Vec<&str> = refs[..20].to_vec();
+        let base = carrying("Dirt Town mods (full game), base 1.4.5", "signed", &carried[..15]);
+        let public = carrying("Dirt Town 1.5.10 public game update", "", &carried[15..]);
+        // mixer and players8 came from 1.3.x and 1.5.1 (in shipped_ids.txt), with no file list
+        assert_eq!(dropped_by_set(&g.join("mods"), &[&base, &public]), ["mixer", "players8"]);
+        // the quarter limit still stands for the automatic step
+        let small = carrying("Dirt Town mods (full game), base 1.4.5", "signed", &carried[..3]);
+        let small_pub = carrying("Dirt Town 1.5.10 public game update", "", &carried[3..4]);
+        assert!(dropped_by_set(&g.join("mods"), &[&small, &small_pub]).is_empty());
+    }
+
+    #[test]
+    fn remove_leftovers_takes_folders_lists_and_rows_and_keeps_the_rest() {
+        let root = std::env::temp_dir().join(format!("dtl_left_c_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = leftover_game(root.as_path());
+        let said = remove_leftovers(&g, &["old_one".to_string(), "rec_old".to_string(), "my_spawns".to_string(), "..".to_string()]).unwrap();
+        assert!(said.starts_with("Removed old_one, rec_old"), "{said}");
+        let mods = g.join("mods");
+        assert!(!mods.join("old_one").exists() && !mods.join("rec_old").exists());
+        assert!(!mods.join(".installed").join("rec_old.toml").exists());
+        for keep in ["a", "b", "liebherr_r9400", "my_spawns"] {
+            assert!(mods.join(keep).join("mod.toml").is_file(), "{keep}");
+        }
+        let lo = loadorder(&g);
+        assert!(!lo.contains("old_one") && !lo.contains("rec_old") && lo.contains("liebherr_r9400"), "{lo}");
+    }
+
+    fn mod_zip(root: &Path, file: &str, entries: &[(&str, &str)]) -> PathBuf {
+        let path = root.join(file);
+        let mut z = zip::ZipWriter::new(File::create(&path).unwrap());
+        let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (name, body) in entries {
+            z.start_file(*name, opt).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        path
+    }
+    fn zip_root(n: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("dtl_zip_{n}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = game(&root, "g", &["a", "my_spawns"]);
+        (root, g)
+    }
+
+    #[test]
+    fn zip_with_a_mod_at_the_top_goes_in_on_and_last() {
+        let (root, g) = zip_root("top");
+        let z = mod_zip(&root, "D11.zip", &[("mod.toml", "name = \"Cat D11\"\nversion = \"1.2\"\nsource = \"FS22 mod by someone\"\n"), ("machines/d11.toml", "x = 1\n")]);
+        let found = scan_mod_zip(&g, &z).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].id.as_str(), found[0].name.as_str(), found[0].version.as_str(), found[0].files), ("d11", "Cat D11", "1.2", 2));
+        assert_eq!(found[0].source, "FS22 mod by someone");
+        assert!(found[0].existing.is_none());
+        install_mod_zip(&g, &z, &BTreeSet::new()).unwrap();
+        assert!(g.join("mods/d11/mod.toml").is_file() && g.join("mods/d11/machines/d11.toml").is_file());
+        assert_eq!(order(&g), ["a", "d11", "my_spawns"]);
+        assert!(!g.join("mods/.incoming_zip").exists());
+    }
+
+    #[test]
+    fn zip_with_a_wrapper_folder_and_two_mods() {
+        let (root, g) = zip_root("wrap");
+        let z = mod_zip(&root, "pack.zip", &[
+            ("Shared Mods/D11/mod.toml", "id = \"cat_d11\"\nname = \"Cat D11\"\n"),
+            ("Shared Mods/D11/machines/d11.toml", "x = 1\n"),
+            ("Shared Mods/R9400/mod.toml", "format = 2\nid = \"liebherr_r9400\"\nname = \"Liebherr R9400\"\n\n[[item]]\nid = \"liebherr_r9400\"\nfile = \"r9400.toml\"\n"),
+            ("Shared Mods/R9400/r9400.toml", "y = 2\n"),
+            ("Shared Mods/readme.txt", "hi\n"),
+        ]);
+        let found = scan_mod_zip(&g, &z).unwrap();
+        assert_eq!(found.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["cat_d11", "liebherr_r9400"]);
+        install_mod_zip(&g, &z, &BTreeSet::new()).unwrap();
+        assert!(g.join("mods/cat_d11/mod.toml").is_file() && g.join("mods/cat_d11/machines/d11.toml").is_file());
+        assert!(g.join("mods/liebherr_r9400/r9400.toml").is_file());
+        assert!(fs::read_to_string(g.join("mods/liebherr_r9400/mod.toml")).unwrap().starts_with("format = 2"));
+        assert_eq!(order(&g), ["a", "cat_d11", "liebherr_r9400", "my_spawns"]);
+        // one folder down, no wrapper: the same two mods
+        let z2 = mod_zip(&root, "two.zip", &[("D11/mod.toml", "id = \"cat_d11\"\nversion = \"2\"\n"), ("R9400/mod.toml", "id = \"liebherr_r9400\"\n")]);
+        let found = scan_mod_zip(&g, &z2).unwrap();
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|m| m.existing.is_some()));
+        // installed already: kept unless asked to replace
+        let said = install_mod_zip(&g, &z2, &["cat_d11".to_string()].into_iter().collect()).unwrap();
+        assert!(said.contains("Kept the installed liebherr_r9400"), "{said}");
+        assert!(fs::read_to_string(g.join("mods/cat_d11/mod.toml")).unwrap().contains("version = \"2\""));
+        assert!(!g.join("mods/cat_d11/machines").exists());
+        assert!(g.join("mods/liebherr_r9400/r9400.toml").is_file());
+    }
+
+    #[test]
+    fn zip_slip_program_files_and_no_mod_are_refused() {
+        let (root, g) = zip_root("bad");
+        let slip = mod_zip(&root, "slip.zip", &[("mod.toml", "name = \"x\"\n"), ("../../evil.toml", "x\n")]);
+        let x = scan_mod_zip(&g, &slip).unwrap_err();
+        assert!(x.contains("outside the mods folder") && x.contains("evil.toml"), "{x}");
+        assert!(install_mod_zip(&g, &slip, &BTreeSet::new()).is_err());
+        assert!(!root.join("evil.toml").exists() && !g.join("evil.toml").exists());
+        let abs = mod_zip(&root, "abs.zip", &[("mod.toml", "name = \"x\"\n"), ("/etc/x.toml", "x\n")]);
+        assert!(scan_mod_zip(&g, &abs).unwrap_err().contains("outside the mods folder"));
+        let dll = mod_zip(&root, "dll.zip", &[("D11/mod.toml", "name = \"x\"\n"), ("D11/version.dll", "MZ"), ("D11/setup.BAT", "x")]);
+        let x = scan_mod_zip(&g, &dll).unwrap_err();
+        assert!(x.contains("D11/version.dll") && x.contains("D11/setup.BAT") && x.contains("never needs a program or a DLL"), "{x}");
+        assert!(install_mod_zip(&g, &dll, &BTreeSet::new()).is_err());
+        assert!(!g.join("mods/d11").exists());
+        let none = mod_zip(&root, "none.zip", &[("readme.txt", "hi\n"), ("pics/a.jpg", "x")]);
+        assert!(scan_mod_zip(&g, &none).unwrap_err().contains("no Dirt Town mod in it"));
+        let deep = mod_zip(&root, "deep.zip", &[("a/b/c/mod.toml", "name = \"x\"\n")]);
+        assert!(scan_mod_zip(&g, &deep).unwrap_err().contains("no Dirt Town mod in it"));
+        assert_eq!(order(&g), ["a", "my_spawns"]);
+    }
+
+    #[test]
+    fn fix_my_install_plans_then_repairs_only_what_is_wrong() {
+        let root = std::env::temp_dir().join(format!("dtl_fix_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        std::env::set_var("DT_LAUNCHER_CONFIG", root.join("launcher_config.toml"));
+        let packs = root.join("packs");
+        fs::create_dir_all(&packs).unwrap();
+        let base = pack(&packs, "dirttown_base_2.dtbase", "Dirt Town mods (full game), base 2", 100, &["a", "b", "c"]);
+        let tools = pack(&packs, "dirttown_tools_2.dtpack", "Dirt Town mods (full game), tools 2", 200, &["t1"]);
+        let pr = Progress::default();
+        let g = game(&root, "g", &[]);
+        easy_setup(&g, &[base.clone(), tools.clone()], &st(), &pr).unwrap();
+        // the release set as the launcher sees it (these test packs carry no salt: marked in memory)
+        let set: Vec<(PathBuf, PackManifest)> = [&base, &tools].iter().map(|p| {
+            let mut m = read_pack(p).unwrap();
+            m.salt = "signed".into();
+            (p.to_path_buf(), m)
+        }).collect();
+        let shipped: BTreeSet<&str> = ["a", "b", "c", "t1", "players8"].into_iter().collect();
+        let mods = g.join("mods");
+        // what a friend's broken install looks like
+        fs::remove_dir_all(mods.join("a")).unwrap();
+        fs::write(mods.join("c").join("mod.toml"), "name = \"C\"\n").unwrap();
+        fs::write(mods.join("t1").join("dt_radio_radius.txt"), "120").unwrap();
+        fs::create_dir_all(mods.join("players8")).unwrap();
+        fs::write(mods.join("players8").join("mod.toml"), "id = \"players8\"\n").unwrap();
+        fs::create_dir_all(mods.join("mine")).unwrap();
+        fs::write(mods.join("mine").join("mod.toml"), "id = \"mine\"\n").unwrap();
+        save_order(&g, &[("mine".into(), true), ("t1".into(), true), ("b".into(), false), ("c".into(), true), ("players8".into(), true)]).unwrap();
+        let plan = fix_plan_with(&g, &st(), &set, &shipped, &pr).unwrap();
+        assert_eq!(plan.leftovers, ["players8"]);
+        assert_eq!(plan.missing, ["a"]);
+        assert_eq!(plan.changed, ["c"], "t1's extra settings file is not damage");
+        assert_eq!(plan.release, ["a", "b", "c", "t1"]);
+        assert_eq!(plan.release_off, ["b"]);
+        assert_eq!(plan.own, ["mine"]);
+        assert!(!plan.sideloader);
+        let c_before = fs::metadata(mods.join("b").join("mod.toml")).unwrap().modified().unwrap();
+        fix_install_with(&g, &st(), &set, &plan, false, &pr).unwrap();
+        assert!(!mods.join("players8").exists());
+        assert!(mods.join("a").join("mod.toml").is_file());
+        assert_eq!(fs::read_to_string(mods.join("c").join("mod.toml")).unwrap(), "name = \"c\"\n");
+        assert_eq!(fs::read_to_string(mods.join("t1").join("dt_radio_radius.txt")).unwrap(), "120", "a fine mod is not put in again");
+        assert_eq!(fs::metadata(mods.join("b").join("mod.toml")).unwrap().modified().unwrap(), c_before);
+        assert!(mods.join("mine").join("mod.toml").is_file(), "the player's own mod is kept");
+        let rows: Vec<(String, bool)> = list_mods(&g).into_iter().map(|m| (m.id, m.on)).collect();
+        assert_eq!(rows, [("a".to_string(), true), ("b".into(), true), ("c".into(), true), ("t1".into(), true), ("mine".into(), false)]);
+        // a second check finds nothing to do
+        let again = fix_plan_with(&g, &st(), &set, &shipped, &pr).unwrap();
+        assert!(again.leftovers.is_empty() && again.repairs().is_empty() && again.release_off.is_empty(), "{again:?}");
+        // a tools pack alone (no base beside it) is refused, not half fixed
+        assert!(fix_plan_with(&g, &st(), &set[1..], &shipped, &pr).unwrap_err().contains("base pack"));
+        // a player's own pack is not a release
+        let mut friend = set.clone();
+        friend[0].1.salt.clear();
+        assert!(fix_plan_with(&g, &st(), &friend, &shipped, &pr).is_err());
+    }
+
+    #[test]
+    fn game_stamps_come_from_the_log_without_anything_else() {
+        let mut g = GameStamps::default();
+        parse_game_stamps("12:00 data stamp: 0000000011111111 over D:\\x\\Dirt Town/data in 20000 ms\n12:05 net: a joiner's data stamps 43413b68dd6f3f94 and this tree's bd2ac13a94b895fe, turned away\n12:09 data stamp: BD2AC13A94B895FE over D:\\x/data in 24493 ms\n", &mut g);
+        assert_eq!(g.hosted.as_deref(), Some("bd2ac13a94b895fe"));
+        assert_eq!(g.turned_away, Some(("43413b68dd6f3f94".to_string(), "bd2ac13a94b895fe".to_string())));
+        let mut none = GameStamps::default();
+        parse_game_stamps("net: joined lobby 76561190000000000\ndata stamp: nothex over x\n", &mut none);
+        assert_eq!(none, GameStamps::default());
+    }
+
+    #[test]
+    fn fix_rows_put_the_release_first_and_own_mods_off_unless_kept() {
+        let rows: Vec<(String, bool)> = [("mine", true), ("b", false), ("my_spawns", true), ("a", true), ("other", false)].iter().map(|(i, o)| (i.to_string(), *o)).collect();
+        let release = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        let off = fix_rows(&rows, &release, false);
+        assert_eq!(off, [("a".to_string(), true), ("b".into(), true), ("c".into(), true), ("mine".into(), false), ("other".into(), false), ("my_spawns".into(), true)]);
+        let kept = fix_rows(&rows, &release, true);
+        assert_eq!(kept[3], ("mine".to_string(), true));
+        assert_eq!(kept[4], ("other".to_string(), false), "an own mod that was off stays off");
+        assert_eq!(kept.last().unwrap().0, "my_spawns");
+    }
+
+    #[test]
+    fn stamp_changes_with_files_and_order_but_not_plugin_settings() {
+        let root = std::env::temp_dir().join(format!("dtl_stamp_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = game(&root, "g", &["a", "b"]);
+        let pr = Progress::default();
+        fs::create_dir_all(g.join("mods/.installed")).unwrap();
+        fs::write(g.join("mods/.installed/a.toml"), "pack = \"p\"\n\n[[file]]\npath = \"mod.toml\"\nsize = 11\nsha256 = \"x\"\n").unwrap();
+        let s1 = mod_stamp(&g, &st(), &pr);
+        assert!(s1.starts_with("DT-STAMP ") && s1.contains(" mods a=") && s1.contains(",b="), "{s1}");
+        assert_eq!(s1, mod_stamp(&g, &st(), &pr));
+        fs::write(g.join("mods/a/dt_radio_radius.txt"), "120").unwrap();
+        assert_eq!(s1, mod_stamp(&g, &st(), &pr), "a plug-in's settings file beside a release mod");
+        fs::write(g.join("mods/b/extra.toml"), "x = 1\n").unwrap();
+        let s2 = mod_stamp(&g, &st(), &pr);
+        assert_ne!(s1, s2, "an own mod's files");
+        save_order(&g, &[("b".into(), true), ("a".into(), true)]).unwrap();
+        assert_ne!(s2, mod_stamp(&g, &st(), &pr), "the load order");
+        let r = crate::report_compare::compare_stamps(&s1, &s2).unwrap();
+        assert!(r.contains("Different files: b."), "{r}");
     }
 
     #[test]

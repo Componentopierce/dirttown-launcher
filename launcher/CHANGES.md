@@ -1,5 +1,14 @@
 # What's new
 
+## 1.5.13
+- FIX MY INSTALL (Start and Problems): one button sets a game to the release. It lists what changes first: leftover mods from old versions out, missing or damaged release mods put back from the release packs (only those), the launcher's own version.dll, every release mod on in the release's order. Your own mods are kept and switched off unless you tick "Keep my own mods on". Saves are not touched.
+- Ready for online: after a fix (or MAKE MY STAMP) the launcher shows the release, how many mods are on, and a stamp. COPY MY STAMP, then your friend pastes it and presses COMPARE to see which mods differ.
+- Updating removes mods from older releases that the new one no longer has, also ones installed before the launcher kept a record of them. Mods you added yourself are never touched.
+- Problems: REMOVE LEFTOVER MODS FROM OLD VERSIONS lists any such mods and asks before removing them.
+- Mods shared as a plain .zip (like D11.zip) open from Packs, ADD A MOD .ZIP, or a drop on the window. The launcher lists what the zip adds first (name, size, source), asks before replacing a mod you have, then switches the new mods on at the end of the load order. A zip with program files (.exe, .dll, scripts) or paths outside the mods folder is refused.
+- New dozer: Cat D11 (model by PeteyJ / Roughneck Modding Crew, Dirt Town conversion by a community modder).
+- Sideloader 2.2.6: mods in the game's own format (Workshop-style mod.toml) load without a problem report.
+
 ## 1.5.12
 - Radio: it spawns on every map now, also on maps already at the game's limit for buckets and beds (Flower Hill Quarries, Emberfall). Radios in older saves still work.
 

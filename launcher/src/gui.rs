@@ -109,6 +109,12 @@ struct Job {
 enum Confirm {
     None,
     RemoveMod(String),
+    /// Problems, REMOVE LEFTOVER MODS: mods from older releases that the one beside the launcher no longer has
+    Leftovers(Vec<String>),
+    /// FIX MY INSTALL: what it will change, shown before anything happens
+    Fix(FixPlan),
+    /// a mod .zip (1.5.12): its file, the mods it holds, and for each one already installed whether to replace it
+    ZipMods(PathBuf, Vec<ZipMod>, Vec<bool>),
     Restore,
     /// switching this mod off leaves these on without files they need: (mod, files)
     TurnOff(String, Vec<(String, Vec<String>)>),
@@ -183,6 +189,16 @@ struct App {
     auto_setup_retry_at: Option<std::time::Instant>,
     launcher_path: Option<PathBuf>,
     report_comparison: Option<(PathBuf, String)>,
+    /// FIX MY INSTALL (1.5.13): the check's plan, filled by its job; the "Ready for online" summary and stamp, filled
+    /// by the fix or by MAKE MY STAMP
+    fix_slot: Arc<std::sync::Mutex<Option<Res<FixPlan>>>>,
+    ready_slot: Arc<std::sync::Mutex<Option<(String, String)>>>,
+    ready: Option<(PathBuf, String, String)>,
+    keep_own_on: bool,
+    host_stamp: String,
+    stamp_result: Option<String>,
+    /// what dirttown.log said about the game's own data stamp, read when the card first shows after a refresh
+    game_stamps: Option<(PathBuf, GameStamps)>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     restart: Arc<std::sync::atomic::AtomicBool>,
     /// show this version's notes once on the Start page (an update happened since the last start)
@@ -261,6 +277,13 @@ pub fn run(o: Opts) -> Res<()> {
         auto_setup_retry_at: None,
         launcher_path: std::env::current_exe().ok(),
         report_comparison: None,
+        fix_slot: Arc::default(),
+        ready_slot: Arc::default(),
+        ready: None,
+        keep_own_on: false,
+        host_stamp: String::new(),
+        stamp_result: None,
+        game_stamps: None,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         whats_new: false,
@@ -281,10 +304,15 @@ pub fn run(o: Opts) -> Res<()> {
         app.whats_new = true; // test switch for pictures
     }
     app.check_for_updates();
-    if let Some(p) = o.pack {
-        app.open_pack(p);
-    }
     app.refresh();
+    if let Some(p) = o.pack {
+        // a mod .zip opened with the launcher (or dropped on its exe) shows what it adds, 1.5.12
+        if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("zip")) {
+            app.open_zip(p);
+        } else {
+            app.open_pack(p);
+        }
+    }
     let mut viewport = egui::ViewportBuilder::default().with_title("Dirt Town Launcher").with_inner_size([1180.0, 760.0]).with_min_inner_size([940.0, 600.0]).with_drag_and_drop(true);
     // the window's title-bar and taskbar icon, the same badge as the exe's (1.5.8)
     if let Some(img) = png_image(include_bytes!("../icons/launcher_256.png")) {
@@ -884,7 +912,120 @@ fn big_button(ui: &mut egui::Ui, text: &str, _fill: Color32, _fg: Color32, enabl
     r.clicked()
 }
 
+/// "Ready for online" (FIX MY INSTALL, MAKE MY STAMP): the release, how many of its mods and of the player's own are
+/// on, and the stamp friends compare. Hashes the enabled mods' files, so it runs in a job.
+fn ready_summary(game: &std::path::Path, release_name: &str, release: &[String], pr: &Progress) -> (String, String) {
+    let st = game_state(game);
+    let mods = list_mods(game);
+    let rel_on = mods.iter().filter(|m| m.on && release.contains(&m.id)).count();
+    let own: Vec<&ModEntry> = mods.iter().filter(|m| !release.contains(&m.id) && m.id != crate::spawns::SPAWN_MOD).collect();
+    let own_on = own.iter().filter(|m| m.on).count();
+    let mut s = format!("{release_name}: {rel_on} release mods on");
+    if own_on > 0 {
+        s.push_str(&format!(", {own_on} of your own on"));
+    }
+    if own.len() > own_on {
+        s.push_str(&format!(", {} of your own off", own.len() - own_on));
+    }
+    (s, mod_stamp(game, &st, pr))
+}
+
 impl App {
+    /// FIX MY INSTALL's results, from its jobs: the plan to confirm, then the "Ready for online" summary.
+    fn poll_fix(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        let plan = self.fix_slot.lock().ok().and_then(|mut s| s.take());
+        match plan {
+            Some(Ok(p)) => self.confirm = Confirm::Fix(p),
+            Some(Err(x)) => self.toast = (x, true),
+            None => {}
+        }
+        let ready = self.ready_slot.lock().ok().and_then(|mut s| s.take());
+        if let (Some((summary, stamp)), Some(game)) = (ready, self.game.clone()) {
+            self.ready = Some((game, summary, stamp));
+            self.stamp_result = None;
+            self.reload_mods();
+        }
+    }
+    /// FIX MY INSTALL and the stamp, on the Start page and the Problems page (1.5.13).
+    fn fix_card(&mut self, ui: &mut egui::Ui, game: &PathBuf) {
+        let busy = self.job.is_some();
+        if self.game_stamps.as_ref().map_or(true, |g| &g.0 != game) {
+            self.game_stamps = Some((game.clone(), game_stamps(game)));
+        }
+        let logged = self.game_stamps.as_ref().map(|g| g.1.clone()).unwrap_or_default();
+        if let Some((theirs, ours)) = &logged.turned_away {
+            ui.label(bold("A FRIEND WAS TURNED AWAY", 14.0).color(RED));
+            ui.add(egui::Label::new(type_(format!("The game turned a friend away because your game data differs: their stamp {theirs}, yours {ours}. Both of you press FIX MY INSTALL, then compare stamps below."), 13.0).color(INK)).wrap());
+            ui.add_space(4.0);
+        }
+        ui.label(type_("Friend can't join, or mods act up? One button sets this game to the release: old leftover mods out, damaged or missing release mods put back, the launcher's own version.dll, every release mod on in the release's order. It lists what changes first. Your saves are not touched.", 13.0).color(MUTED));
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if big_button(ui, "FIX MY INSTALL", AMBER, INK, !busy) {
+                let (g, slot) = (game.clone(), self.fix_slot.clone());
+                let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(game));
+                self.keep_own_on = false;
+                self.run_job("Checking your install", move |pr| {
+                    *slot.lock().unwrap() = Some(fix_plan(&g, &st, pr));
+                    Ok("Checked. Nothing changes until you press FIX MY INSTALL in the list.".into())
+                });
+            }
+        });
+        ui.add_space(6.0);
+        let ready = self.ready.clone().filter(|r| &r.0 == game);
+        match &ready {
+            Some((_, summary, stamp)) => {
+                ui.label(bold("READY FOR ONLINE", 14.0).color(GREEN));
+                ui.label(type_(summary, 13.5).color(INK));
+                let short = stamp.split_whitespace().nth(1).unwrap_or("");
+                ui.label(RichText::new(format!("Your stamp: {short}")).monospace().size(14.0).color(INK));
+                if let Some(h) = &logged.hosted {
+                    ui.label(RichText::new(format!("Game stamp from your last hosted session: {h}")).monospace().size(12.5).color(MUTED))
+                        .on_hover_text("What the game itself worked out when you last made a lobby. It can be older than a fix: host again to see the new one.");
+                }
+            }
+            None => {
+                if let Some(h) = &logged.hosted {
+                    ui.label(RichText::new(format!("Game stamp from your last hosted session: {h}")).monospace().size(12.5).color(MUTED));
+                }
+                ui.label(type_("Compare with a friend: both press MAKE MY STAMP (or FIX MY INSTALL), the host copies theirs, the other pastes it below.", 12.5).color(MUTED));
+            }
+        }
+        ui.horizontal(|ui| {
+            if let Some((_, _, stamp)) = &ready {
+                if ui.button("COPY MY STAMP").on_hover_text("One line: the stamp, the Steam build and each mod on with a short hash of its files. No user name or Steam id.").clicked() {
+                    ui.output_mut(|o| o.copied_text = stamp.clone());
+                    self.toast = ("Stamp copied. Paste it in Discord (Ctrl+V).".to_string(), false);
+                }
+            }
+            if ui.add_enabled(!busy, egui::Button::new(if ready.is_some() { "MAKE MY STAMP AGAIN" } else { "MAKE MY STAMP" })).clicked() {
+                let (g, slot) = (game.clone(), self.ready_slot.clone());
+                let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(game));
+                self.run_job("Making your stamp", move |pr| {
+                    let set = release_set(&st);
+                    let name = set.last().map_or("No release pack beside the launcher".to_string(), |(_, m)| m.name.clone());
+                    *slot.lock().unwrap() = Some(ready_summary(&g, &name, &set_order(&set), pr));
+                    Ok("Stamp made.".into())
+                });
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.host_stamp).hint_text("Paste the host's stamp here").desired_width(320.0));
+            if ui.add_enabled(!self.host_stamp.trim().is_empty(), egui::Button::new("COMPARE")).clicked() {
+                self.stamp_result = Some(match &ready {
+                    Some((_, _, mine)) => crate::report_compare::compare_stamps(&self.host_stamp, mine).unwrap_or_else(|x| x),
+                    None => "Make your own stamp first (MAKE MY STAMP), then compare.".to_string(),
+                });
+            }
+        });
+        if let Some(r) = &self.stamp_result {
+            ui.add(egui::Label::new(type_(r, 13.0).color(if r.starts_with("Same stamp") { GREEN } else { RED })).wrap());
+        }
+    }
+
     fn check_for_updates(&mut self) {
         self.update = None;
         self.update_rx = None;
@@ -998,6 +1139,7 @@ impl App {
     }
     fn refresh(&mut self) {
         let Some(game) = self.game.clone() else { return };
+        self.game_stamps = None;
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             // an older sideloader an UPDATE's old launcher put in is replaced before the state is read
@@ -1149,9 +1291,23 @@ impl App {
     /// Adds a mod someone downloaded (a folder or a .zip) and says how it went.
     fn add_own(&mut self, src: PathBuf) {
         let Some(game) = self.game.clone() else { return };
-        let r = if src.is_dir() { add_own_folder(&game, &src) } else { add_own_zip(&game, &src) };
+        if !src.is_dir() {
+            return self.open_zip(src);
+        }
+        let r = add_own_folder(&game, &src);
         self.say(r.map(|id| format!("Added the mod \"{id}\" and switched it on. It loads the next time the game starts.")));
         self.refresh();
+    }
+    /// A mod .zip (1.5.12): read its file list, then show what it adds before anything is unpacked.
+    fn open_zip(&mut self, src: PathBuf) {
+        let Some(game) = self.game.clone() else { return };
+        match scan_mod_zip(&game, &src) {
+            Ok(found) => {
+                let n = found.len();
+                self.confirm = Confirm::ZipMods(src, found, vec![false; n]);
+            }
+            Err(x) => self.toast = (x, true),
+        }
     }
 
     /// The easy page (2026-12-06): pick the game, one button that installs the sideloader and the pack that came with
@@ -1345,6 +1501,15 @@ impl App {
                 ui.add_space(2.0);
                 ui.label(type_("Only add mods from people you trust: a mod can run code inside your game. Want to make one? See MODDING.md.", 12.5).color(MUTED));
             });
+            ui.add_space(16.0);
+            // ---------------- playing with friends: FIX MY INSTALL and the stamp (1.5.13)
+            if picked && sl_ok {
+                card(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    step_head(ui, "4", "Playing with friends", false);
+                    self.fix_card(ui, &game);
+                });
+            }
         });
     }
 
@@ -2296,11 +2461,17 @@ no game folder picked
                 ui.label(RichText::new("IMPORT A PACK").size(12.0).color(MUTED));
                 ui.horizontal(|ui| {
                     if ui.button("Choose a pack file ...").clicked() {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack", &PACK_EXTENSIONS).pick_file() {
-                            self.open_pack(p);
+                        let mut kinds: Vec<&str> = PACK_EXTENSIONS.to_vec();
+                        kinds.push("zip");
+                        if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack or mod .zip", &kinds).pick_file() {
+                            if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("zip")) {
+                                self.open_zip(p);
+                            } else {
+                                self.open_pack(p);
+                            }
                         }
                     }
-                    ui.label(RichText::new("or drop a pack file on this window").size(12.5).color(MUTED));
+                    ui.label(RichText::new("or drop a pack file or a mod .zip on this window").size(12.5).color(MUTED));
                 });
                 let (Some(path), Some(pack)) = (self.pack_path.clone(), self.pack.clone()) else { return };
                 ui.label(RichText::new(path.display().to_string()).size(12.0).color(MUTED));
@@ -2554,6 +2725,21 @@ no game folder picked
             self.say(reset_duplicate_mod_folders(&game));
             self.reload_mods();
         }
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            self.fix_card(ui, &game);
+        });
+        ui.add_space(4.0);
+        let left = ui.add_enabled(self.job.is_none(), egui::Button::new("REMOVE LEFTOVER MODS FROM OLD VERSIONS"))
+            .on_hover_text("Lists the mods older releases put in that this release no longer has, then asks before removing them. Your own mods are never on the list.");
+        if left.clicked() {
+            let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(&game));
+            match leftover_mods(&game, &st) {
+                Ok(ids) if ids.is_empty() => self.toast = ("No leftover mods from old versions: the mods folder matches this release.".to_string(), false),
+                Ok(ids) => self.confirm = Confirm::Leftovers(ids),
+                Err(x) => self.toast = (x, true),
+            }
+        }
         ui.add_space(4.0);
         let probs = self.problems();
         let Some(d) = &self.data else { return };
@@ -2780,6 +2966,128 @@ no game folder picked
                     });
                 });
             }
+            Confirm::Leftovers(ids) => {
+                let ids = ids.clone();
+                egui::Window::new("Remove leftover mods?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                    ui.label(format!("{} {} from older releases of these mods, and this release no longer has {}:", ids.len(), if ids.len() == 1 { "mod is" } else { "mods are" }, if ids.len() == 1 { "it" } else { "them" }));
+                    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                        for id in &ids {
+                            ui.label(format!("mods\\{id}"));
+                        }
+                    });
+                    ui.label(RichText::new("Their folders are deleted, and machines you put on maps from them are taken off. Your own mods stay. This cannot be undone here.").color(MUTED));
+                    ui.horizontal(|ui| {
+                        if ui.button(RichText::new(format!("Remove {}", ids.len())).color(RED)).clicked() {
+                            let r = remove_leftovers(&game, &ids);
+                            self.say(r);
+                            self.picked = None;
+                            self.reload_mods();
+                            close = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            }
+            Confirm::Fix(plan) => {
+                let plan = plan.clone();
+                let mut go = false;
+                egui::Window::new("Fix my install?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                    ui.label(format!("Sets this game to the release ({}). What changes:", plan.packs.last().map_or("", |p| p.1.as_str())));
+                    egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
+                        ui.set_min_width(480.0);
+                        let row = |ui: &mut egui::Ui, title: &str, ids: &[String]| {
+                            if !ids.is_empty() {
+                                ui.label(RichText::new(format!("{title} ({})", ids.len())).strong());
+                                ui.add(egui::Label::new(RichText::new(ids.join(", ")).size(12.5).color(MUTED)).wrap());
+                                ui.add_space(4.0);
+                            }
+                        };
+                        row(ui, "Removed: mods from older releases this one no longer has", &plan.leftovers);
+                        row(ui, "Put back from the release packs: missing", &plan.missing);
+                        row(ui, "Put back from the release packs: files changed", &plan.changed);
+                        if plan.sideloader {
+                            ui.label(RichText::new("version.dll: replaced with the launcher's own (the one there now is another).").strong());
+                            ui.add_space(4.0);
+                        }
+                        row(ui, "Switched on: release mods that are off", &plan.release_off);
+                        ui.label(RichText::new(format!("All {} release mods on, in the release's load order.", plan.release.len())).strong());
+                        ui.add_space(4.0);
+                        if !plan.own.is_empty() {
+                            row(ui, if self.keep_own_on { "Your own mods: kept as they are" } else { "Your own mods: kept, switched off" }, &plan.own);
+                            ui.checkbox(&mut self.keep_own_on, "Keep my own mods on (your friends need them too)");
+                        }
+                    });
+                    ui.label(RichText::new("Your saves are not touched. Nothing is deleted but the leftover mods listed above.").size(12.0).color(MUTED));
+                    ui.horizontal(|ui| {
+                        if ui.button(RichText::new("FIX MY INSTALL").color(RED)).clicked() {
+                            go = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+                if go {
+                    let (g, keep, slot) = (game.clone(), self.keep_own_on, self.ready_slot.clone());
+                    let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(&game));
+                    self.run_job("Fixing your install", move |pr| {
+                        let said = fix_install(&g, &st, &plan, keep, pr)?;
+                        let name = plan.packs.last().map_or(String::new(), |p| p.1.clone());
+                        *slot.lock().unwrap() = Some(ready_summary(&g, &name, &plan.release, pr));
+                        Ok(if said.is_empty() { "Your install already matched the release; the load order is the release's.".to_string() } else { said })
+                    });
+                    self.picked = None;
+                    close = true;
+                }
+            }
+            Confirm::ZipMods(src, found, replace) => {
+                let (src, found, mut replace) = (src.clone(), found.clone(), replace.clone());
+                let file = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let mut install = false;
+                egui::Window::new("Add the mods in this zip?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                    ui.label(format!("{file} holds {} {}:", found.len(), if found.len() == 1 { "mod" } else { "mods" }));
+                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        for (i, m) in found.iter().enumerate() {
+                            card(ui, |ui| {
+                                ui.set_min_width(440.0);
+                                ui.label(RichText::new(format!("{}  {}", m.name, m.version)).strong());
+                                ui.label(RichText::new(format!("mods\\{}, {} files, {}", m.id, m.files, mb(m.bytes))).size(12.0).color(MUTED));
+                                if !m.source.is_empty() {
+                                    ui.add(egui::Label::new(RichText::new(format!("Source: {}", m.source)).size(12.0).color(MUTED)).wrap());
+                                }
+                                if let Some((v, b)) = &m.existing {
+                                    ui.label(RichText::new(format!("Already installed: version {}, {}. This zip: version {}, {}.", if v.is_empty() { "unknown" } else { v.as_str() }, mb(*b), if m.version.is_empty() { "unknown" } else { m.version.as_str() }, mb(m.bytes))).size(12.0).color(AMBER));
+                                    ui.horizontal(|ui| {
+                                        ui.radio_value(&mut replace[i], false, "Keep the installed one");
+                                        ui.radio_value(&mut replace[i], true, "Replace it");
+                                    });
+                                }
+                            });
+                        }
+                    });
+                    ui.label(RichText::new("Added mods are switched on, at the end of the load order. Nothing in the zip is run.").size(12.0).color(MUTED));
+                    ui.horizontal(|ui| {
+                        if ui.button(RichText::new("Add").color(RED)).clicked() {
+                            install = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+                if install {
+                    let ids: BTreeSet<String> = found.iter().zip(&replace).filter(|(_, r)| **r).map(|(m, _)| m.id.clone()).collect();
+                    let r = install_mod_zip(&game, &src, &ids);
+                    self.say(r);
+                    self.picked = None;
+                    self.reload_mods();
+                    close = true;
+                } else if !close {
+                    self.confirm = Confirm::ZipMods(src, found, replace);
+                }
+            }
             Confirm::Restore => {
                 egui::Window::new("Restore the stock game?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
                     let full_rules = self.data.as_ref().and_then(|d| d.state.game).map_or(false, |g| !g.installer_route);
@@ -2843,6 +3151,7 @@ impl eframe::App for App {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // results from the worker threads
+        self.poll_fix();
         if let Some(rx) = &self.loading {
             if let Ok(mut l) = rx.try_recv() {
                 if let Some(t) = l.tidied.take() {
@@ -2902,6 +3211,7 @@ impl eframe::App for App {
         if let Some(p) = dropped.iter().find(|p| p.extension().is_some_and(|ext| PACK_EXTENSIONS.iter().any(|kind| ext.eq_ignore_ascii_case(kind)))) {
             self.open_pack(p.clone());
         } else if let Some(p) = dropped.iter().find(|p| p.is_dir() || p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip"))) {
+            // a folder, or a mod .zip (its mods are listed first, 1.5.12)
             // a mod someone downloaded, dropped on the window (2026-12-06)
             if self.job.is_none() {
                 self.add_own(p.clone());

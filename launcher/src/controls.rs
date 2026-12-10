@@ -34,9 +34,10 @@ pub const SHEETS: &[Sheet] = &[
             ("Spawner: close / no", "Backspace or Esc", "B or Start"),
             ("Spawner: BRING TO ME or AT THE STATION", "Tab", "Y"),
             ("Spawner: put away the machine NEAR YOU / step to another", "Delete / Page Up, Page Down", "X / LB, RB"),
+            ("Spawner: pick the player to teleport to / teleport (on foot)", "[ ] / T", "Mouse: TELEPORT TO"),
             ("Debug dump / record take", "F8 / F9", "-"),
         ],
-        notes: &["The spawner brings any machine, attachment or trailer free (tabs MACHINES, ATTACHMENTS, TRAILERS): BRING TO ME, or AT THE STATION on maps with a Forward Station. Its NEAR YOU row puts away the machine beside you, after a confirm; a machine put away can be fetched back from the Forward Station board. The keys work only while the panel is open, and the mouse works on every button. Online, only the host can spawn for now.", "The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own."],
+        notes: &["The spawner brings any machine, attachment or trailer free (tabs MACHINES, ATTACHMENTS, TRAILERS): BRING TO ME, or AT THE STATION on maps with a Forward Station. Its NEAR YOU row puts away the machine beside you, after a confirm; a machine put away can be fetched back from the Forward Station board. The keys work only while the panel is open, and the mouse works on every button. Online, every player can spawn and put away (the host's game places the machine), and the Players row teleports you beside another player while you are on foot.", "The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own."],
     },
     Sheet {
         id: "excavator",

@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.12
+- Radio: it spawns on every map now, also on maps already at the game's limit for buckets and beds (Flower Hill Quarries, Emberfall). Radios in older saves still work.
+
 ## 1.5.11
 - Radio: a station browser (press \ at the radio; pad: hold Y, press the right stick) lists internet radio stations to play for everybody online, with favourites (F). The radio now sounds muffled behind walls and far away, and echoes in big spaces.
 - Rigging: chain any machine to any other (Insert at the machine that pulls; numpad + / - for slack).

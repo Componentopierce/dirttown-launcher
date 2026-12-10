@@ -47,9 +47,10 @@
 //! (2026-11-25, after the user heard "only hydraulics" with the tiller down: the whine no longer starts on the hair's
 //! breadth a floating blade moves every frame, only on a stroke of more than 0.004 a frame, and the tiller's own
 //! whir is a fifth of what it was.)
-//! `tiller_volume` > 0 adds the tiller at work while it is down: a motor whir, a low rumble beating at the pace of
-//! the drum's teeth, and a snow hiss that grows with the machine's speed (full at 2 m/s). Engine state is not read:
-//! it runs whenever the tiller is down and the machine is being drawn.
+//! The tiller has no sound (2026-12-10, the user: "for snowcat tiller need to mute when its spawned its still making
+//! noises, needs to be gone"). Its synth (a whir, a drum rumble and a snow hiss while it was down and the machine
+//! moved) is gone and `tiller_volume` is read but ignored; a Leitwolf spawning with its tiller down while it
+//! settles was enough to start it. The log still says when it would have played ("tiller sound ... not played").
 //!
 //! The rear tiller (2026-11-25, later still). `tiller_node` is a plain node at the rear hitch carrying the whole
 //! tiller, `drum_node` its child carrying the toothed drum. Their stored quaternions are written like the wings':
@@ -432,9 +433,11 @@ pub unsafe fn init(base: usize) -> String {
                 Err(e) => crate::log(&format!("wings: the dozer pose {:#x} was not hooked ({e}): no live needles", { RVA_RIG })),
             }
             let (vol, tvol) = ST.lock().ok().and_then(|g| g.as_ref().map(|s| (s.cfg.hydraulic_volume, s.cfg.tiller_volume))).unwrap_or((0.0, 0.0));
-            if vol > 0.0 || tvol > 0.0 {
+            if tvol > 0.0 {
+                crate::log(&format!("wings: tiller_volume = {tvol} ignored: the tiller has no sound (2026-12-10)"));
+            }
+            if vol > 0.0 {
                 VOLUME.store((vol.clamp(0.0, 2.0) * 1000.0) as u32, Ordering::Relaxed);
-                TILLER_VOLUME.store((tvol.clamp(0.0, 2.0) * 1000.0) as u32, Ordering::Relaxed);
                 std::thread::spawn(|| sound());
             }
         }
@@ -465,11 +468,6 @@ static MACHINE: AtomicUsize = AtomicUsize::new(0);
 static FLOW: AtomicU32 = AtomicU32::new(0);
 static RELIEF: AtomicU32 = AtomicU32::new(0);
 static VOLUME: AtomicU32 = AtomicU32::new(0);
-static TILLER_VOLUME: AtomicU32 = AtomicU32::new(0);
-/// 1000 while the tiller is down and its drum turns; and how fast the machine moves, 0..1000 at 2 m/s
-static TILLER_RUN: AtomicU32 = AtomicU32::new(0);
-static TILLER_CHURN: AtomicU32 = AtomicU32::new(0);
-static TILLER_AT: AtomicU64 = AtomicU64::new(0); // when TILLER_RUN was last set (the loudest of the last 0.1 s)
 static TILLER_WAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static TILLER_SAID: AtomicU32 = AtomicU32::new(0);
 static HEARD_MS: AtomicU64 = AtomicU64::new(0);
@@ -521,10 +519,9 @@ fn sound() {
     unsafe {
         const RATE: f32 = 22050.0;
         const N: usize = 441;
-        // 2026-12-07: the output opens only when there is something to play (a wing or the blade moving, the tiller at
-        // work), not at start-up: an idle synth holds no audio device, and a test harness that takes waveOut over at the
+        // 2026-12-07: the output opens only when there is something to play (a wing or the blade moving), not at start-up: an idle synth holds no audio device, and a test harness that takes waveOut over at the
         // game's first frame (tools/sdl_shim) records it instead of it reaching the speakers.
-        while FLOW.load(Ordering::Relaxed) == 0 && RELIEF.load(Ordering::Relaxed) == 0 && TILLER_RUN.load(Ordering::Relaxed) == 0 {
+        while FLOW.load(Ordering::Relaxed) == 0 && RELIEF.load(Ordering::Relaxed) == 0 {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
         let fmt = WaveFormat { tag: 1, channels: 1, rate: RATE as u32, bytes_per_s: RATE as u32 * 2, align: 2, bits: 16, extra: 0 };
@@ -539,8 +536,6 @@ fn sound() {
             waveOutPrepareHeader(out, h, std::mem::size_of::<WaveHdr>() as u32);
         }
         let (mut flow, mut relief, mut ph, mut lp, mut lp2) = (0f32, 0f32, 0f32, 0f32, 0f32);
-        // the tiller at work: a motor whir, the drum's rumble beating at the teeth's pace, snow hiss with speed
-        let (mut run, mut churn, mut ph_whir, mut ph_teeth, mut lp3) = (0f32, 0f32, 0f32, 0f32, 0f32);
         let mut seed = 0x2545F491u32;
         loop {
             let mut wrote = false;
@@ -551,8 +546,6 @@ fn sound() {
                 let alive = GetTickCount64().saturating_sub(HEARD_MS.load(Ordering::Relaxed)) < 300;
                 let (tf, tr) = if alive { (FLOW.load(Ordering::Relaxed) as f32 / 1000.0, RELIEF.load(Ordering::Relaxed) as f32 / 1000.0) } else { (0.0, 0.0) };
                 let vol = VOLUME.load(Ordering::Relaxed) as f32 / 1000.0;
-                let tvol = TILLER_VOLUME.load(Ordering::Relaxed) as f32 / 1000.0;
-                let (trun, tchurn) = if alive { (TILLER_RUN.load(Ordering::Relaxed) as f32 / 1000.0, TILLER_CHURN.load(Ordering::Relaxed) as f32 / 1000.0) } else { (0.0, 0.0) };
                 for smp in bufs[k].iter_mut() {
                     flow += (tf - flow) * 0.0015;
                     relief += (tr - relief) * 0.0025;
@@ -570,14 +563,7 @@ fn sound() {
                     lp2 += (white - lp2) * 0.06; // below about 200 Hz
                     let hiss = lp - lp2; // the band between
                     let air = white - lp; // the top
-                    run += (trun - run) * 0.0006; // about a tenth of a second to spin up or down
-                    churn += (tchurn - churn) * 0.0006;
-                    ph_whir = (ph_whir + std::f32::consts::TAU * (250.0 + 70.0 * run) / RATE) % std::f32::consts::TAU;
-                    ph_teeth = (ph_teeth + std::f32::consts::TAU * 38.0 * run.max(0.2) / RATE) % std::f32::consts::TAU;
-                    lp3 += (white - lp3) * 0.03; // below about 100 Hz: the drum's rumble
-                    let beat = 0.55 + 0.45 * ph_teeth.sin();
-                    let work = run * (0.012 * ph_whir.sin() + 0.006 * (2.0 * ph_whir).sin() + 1.1 * lp3 * beat + 0.03 * hiss * beat + churn * (0.14 * air + 0.06 * hiss));
-                    let v = vol * ((0.10 * tone + 0.07 * hiss) * flow.max(relief * 0.8) + (0.10 * air + 0.07 * hiss) * relief) + tvol * work;
+                    let v = vol * ((0.10 * tone + 0.07 * hiss) * flow.max(relief * 0.8) + (0.10 * air + 0.07 * hiss) * relief);
                     *smp = (v / (1.0 + v.abs()) * 30000.0) as i16;
                 }
                 hdrs[k].flags &= !1;
@@ -1713,7 +1699,6 @@ unsafe fn pose(ctx: usize) {
                     down = true;
                 }
             }
-            let was = st.tiller_deg;
             if up && !down {
                 st.tiller_deg = (st.tiller_deg + c.tiller_rate_deg_s * dt).min(st.tiller_goal.unwrap_or(c.tiller_up_deg));
             } else if down && !up {
@@ -1725,13 +1710,8 @@ unsafe fn pose(ctx: usize) {
             if down && !SAID_DOWN.swap(true, Ordering::Relaxed) {
                 crate::log(&format!("wings: tiller lower seen, at {:.1} deg (0 = level, {} = top, {} = bottom)", st.tiller_deg, c.tiller_up_deg, c.tiller_down_deg));
             }
-            if up != down {
-                if st.tiller_deg != was {
-                    st.wing_flow = true;
-                } else {
-                    st.wing_relief = true;
-                }
-            }
+            // 2026-12-10: raising or lowering the tiller no longer starts the hydraulic whine either (the tiller has no
+            // sound at all)
             let mode = key(c.tiller_mode_key) || padc(st.tmasks[2]);
             if mode && !st.mode_down {
                 st.follow = !st.follow;
@@ -1762,23 +1742,12 @@ unsafe fn pose(ctx: usize) {
             TILLER_DOWN.store(down, Ordering::Relaxed);
             let m = MACHINE.load(Ordering::Relaxed);
             let sp = if m != 0 { (*((m + M_SPEED) as *const f32)).abs() } else { 0.0 };
-            // 2026-12-07 (v1.4.0; players: "a weird whirring sound" on the mod maps, the user: the snowcat's tiller): the
-            // tiller is heard only while it is down AND the machine moves (0.3 m/s, full at 1.5 m/s); a parked or idle
-            // Leitwolf is silent. With several in view the loudest of the last 0.1 s plays (a parked one drawn after the
-            // one at work does not cut it off).
-            let moving = if sp.is_finite() { ((sp - 0.3) / 1.2).clamp(0.0, 1.0) } else { 0.0 };
-            let run = if down { (moving * 1000.0) as u32 } else { 0 };
-            let churn = if down && sp.is_finite() { ((sp / 2.0).clamp(0.0, 1.0) * 1000.0) as u32 } else { 0 };
-            let now_ms = GetTickCount64();
-            // the tiller sound turning on or off, in the log (the first 20 times): a headless test reads it there
-            let on = run > 0;
+            // 2026-12-10: the tiller has no sound (see the module notes). Up to v2.2.3 it played while down and moving
+            // faster than 0.3 m/s, which a Leitwolf settling just after it spawns (tiller down) already was. The log
+            // still says when that would have been, the first 20 times, so a test can show it is not played.
+            let on = down && sp.is_finite() && sp > 0.3;
             if on != TILLER_WAS.swap(on, Ordering::Relaxed) && TILLER_SAID.fetch_add(1, Ordering::Relaxed) < 20 {
-                crate::log(&format!("wings: tiller sound {} (tiller {}, {sp:.2} m/s)", if on { "on" } else { "off" }, if down { "down" } else { "up" }));
-            }
-            if run >= TILLER_RUN.load(Ordering::Relaxed) || now_ms.saturating_sub(TILLER_AT.load(Ordering::Relaxed)) > 100 {
-                TILLER_RUN.store(run, Ordering::Relaxed);
-                TILLER_CHURN.store(churn, Ordering::Relaxed);
-                TILLER_AT.store(now_ms, Ordering::Relaxed);
+                crate::log(&format!("wings: tiller sound {} (not played; tiller {}, {sp:.2} m/s)", if on { "would be on" } else { "off" }, if down { "down" } else { "up" }));
             }
             LEIT_MACHINE.store(MACHINE.load(Ordering::Relaxed), Ordering::Relaxed);
             let want = if st.follow { f32::from_bits(SWING.load(Ordering::Relaxed)) } else { 0.0 };

@@ -2663,6 +2663,188 @@ pub fn install_mod_zip(game: &Path, zip_path: &Path, replace: &BTreeSet<String>)
     Ok(said)
 }
 
+// ------------------------------------------------------------------ FIX MY INSTALL (1.5.13)
+
+/// What FIX MY INSTALL would change, worked out first (the release mods hashed) and shown before anything happens.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FixPlan {
+    /// the release set's pack files and names, in install order
+    pub packs: Vec<(PathBuf, String)>,
+    /// mods from older releases this one no longer has (leftover_mods)
+    pub leftovers: Vec<String>,
+    /// release mods with no folder
+    pub missing: Vec<String>,
+    /// release mods whose files are not the pack's (a listed file gone, or another size or SHA-256)
+    pub changed: Vec<String>,
+    /// version.dll is not the launcher's own sideloader (or the kept one for this build)
+    pub sideloader: bool,
+    /// the release's mods in the release's order
+    pub release: Vec<String>,
+    /// mods the player added (not shipped by us, not in the release): kept, off unless they keep them on
+    pub own: Vec<String>,
+    /// release mods that are off now
+    pub release_off: Vec<String>,
+}
+impl FixPlan {
+    pub fn repairs(&self) -> Vec<String> {
+        self.missing.iter().chain(&self.changed).cloned().collect()
+    }
+}
+
+/// Whether a mod folder holds the files a pack lists for it (path, size, SHA-256). Files the pack does not list are
+/// left out of it: plug-ins keep small settings files beside their DLL (dt_tools\dt_radio_radius.txt).
+pub fn mod_files_match(dir: &Path, files: &[PackFile]) -> bool {
+    files.iter().all(|f| {
+        let p = dir.join(&f.path);
+        fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() == f.size) && sha_file(&p).is_ok_and(|h| h.eq_ignore_ascii_case(&f.sha256))
+    })
+}
+
+/// The release's file list for each of its mods: the last pack of the set that carries a mod wins, as on install.
+fn release_files(set: &[(PathBuf, PackManifest)]) -> BTreeMap<String, (usize, Vec<PackFile>)> {
+    let mut out = BTreeMap::new();
+    for (i, (_, m)) in set.iter().enumerate() {
+        for md in &m.mods {
+            out.insert(md.id.clone(), (i, md.files.clone()));
+        }
+    }
+    out
+}
+
+/// FIX MY INSTALL, step one: reads and hashes only, changes nothing.
+pub fn fix_plan(game: &Path, st: &GameState, pr: &Progress) -> Res<FixPlan> {
+    fix_plan_with(game, st, &release_set(st), &shipped_ids(), pr)
+}
+fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], shipped: &BTreeSet<&str>, pr: &Progress) -> Res<FixPlan> {
+    let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
+    if ms.is_empty() || !ms.iter().all(|m| official(m)) {
+        return Err("No release pack of these mods is beside the launcher. Put the launcher back in the folder it came in (with its .dtbase and .dtpublic or .dtpack files), or press UPDATE first.".into());
+    }
+    if base_needed_in(set) {
+        return Err("The release's base pack is not beside the launcher yet. Press SET UP MODS once (it fetches it), then FIX MY INSTALL.".into());
+    }
+    let mods = game.join("mods");
+    let release = set_order(set);
+    let files = release_files(set);
+    let mut plan = FixPlan {
+        packs: set.iter().map(|(p, m)| (p.clone(), m.name.clone())).collect(),
+        leftovers: leftovers_in(&mods, &ms, shipped),
+        sideloader: st.sideloader != Sideloader::Current,
+        ..Default::default()
+    };
+    let mut ids: Vec<&String> = files.keys().collect();
+    ids.sort_by_key(|id| release.iter().position(|r| r == *id).unwrap_or(usize::MAX));
+    pr.total.store(ids.len() as u64, Ordering::Relaxed);
+    for (k, id) in ids.iter().enumerate() {
+        pr.say(&format!("checking {id}"));
+        pr.done.store(k as u64, Ordering::Relaxed);
+        let dir = mods.join(id);
+        if !dir.join("mod.toml").is_file() {
+            plan.missing.push((*id).clone());
+        } else if !mod_files_match(&dir, &files[*id].1) {
+            plan.changed.push((*id).clone());
+        }
+    }
+    let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    plan.release = release.iter().filter(|id| files.contains_key(*id)).cloned().collect();
+    plan.release.extend(files.keys().filter(|id| !release.contains(id)).cloned());
+    plan.release_off = rows.iter().filter(|r| !r.1 && files.contains_key(&r.0)).map(|r| r.0.clone()).collect();
+    plan.own = rows.iter().map(|r| &r.0).filter(|id| !files.contains_key(*id) && !plan.leftovers.contains(id) && id.as_str() != crate::spawns::SPAWN_MOD).cloned().collect();
+    Ok(plan)
+}
+
+/// The load order after FIX MY INSTALL: every release mod on, in the release's order; the player's own mods after
+/// them in the order they had, off unless `keep_own_on`; my_spawns (the Maps page's machines) last, as it was.
+pub fn fix_rows(rows: &[(String, bool)], release: &[String], keep_own_on: bool) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = release.iter().map(|id| (id.clone(), true)).collect();
+    for r in rows.iter().filter(|r| !release.contains(&r.0) && r.0 != crate::spawns::SPAWN_MOD) {
+        out.push((r.0.clone(), keep_own_on && r.1));
+    }
+    if let Some(s) = rows.iter().find(|r| r.0 == crate::spawns::SPAWN_MOD) {
+        out.push(s.clone());
+    }
+    out
+}
+
+/// FIX MY INSTALL, step two, after the player saw the plan: leftovers out, missing or changed release mods put in
+/// again from the release packs (only those), the launcher's own version.dll, every release mod on in the release's
+/// order, the player's own mods kept (off unless `keep_own_on`). Saves are not touched. Returns the summary.
+pub fn fix_install(game: &Path, st: &GameState, plan: &FixPlan, keep_own_on: bool, pr: &Progress) -> Res<String> {
+    let set: Vec<(PathBuf, PackManifest)> = plan.packs.iter().map(|(p, _)| Ok((p.clone(), read_pack(p)?))).collect::<Res<_>>()?;
+    fix_install_with(game, st, &set, plan, keep_own_on, pr)
+}
+fn fix_install_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], plan: &FixPlan, keep_own_on: bool, pr: &Progress) -> Res<String> {
+    need_closed(game)?;
+    let mods = game.join("mods");
+    let mut said = Vec::new();
+    if !plan.leftovers.is_empty() {
+        pr.say("removing leftover mods");
+        said.push(remove_leftovers(game, &plan.leftovers)?);
+    }
+    let repairs = plan.repairs();
+    if !repairs.is_empty() {
+        let files = release_files(set);
+        for (i, (p, m)) in set.iter().enumerate() {
+            let here: Vec<String> = repairs.iter().filter(|id| files.get(*id).is_some_and(|f| f.0 == i)).cloned().collect();
+            if here.is_empty() {
+                continue;
+            }
+            pr.say(&format!("putting back {}", here.join(", ")));
+            let mode = if pack_fits(m, st).is_ok() { PackImport::Setup } else { PackImport::SharedBaseSetup(&m.manifest_sha256) };
+            import_inner(game, &mods, p, Some(&here), true, st, pr, mode)?;
+        }
+        said.push(format!("Put back {} from the release packs.", repairs.join(", ")));
+    }
+    if plan.sideloader {
+        pr.say("putting the launcher's version.dll beside the game");
+        install_sideloader(game)?;
+        said.push("version.dll is the launcher's own again.".into());
+    }
+    let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    let rows = fix_rows(&rows, &plan.release, keep_own_on);
+    save_order_in(&mods, &rows)?;
+    Ok(said.join(" "))
+}
+
+/// The "Ready for online" line: the enabled mods in load order with a short hash of each one's files, and one stamp
+/// over all of it and the Steam build. Two players with the same stamp load the same mod files in the same order.
+/// A release mod's hash covers the files its pack lists (plug-ins' own settings files beside them are left out); a
+/// player's own mod's covers all its files but logs and run output.
+pub fn mod_stamp(game: &Path, st: &GameState, pr: &Progress) -> String {
+    let mods = game.join("mods");
+    let lists: BTreeMap<String, Vec<String>> = fs::read_dir(mods.join(".installed")).into_iter().flatten().flatten().filter_map(|e| {
+        let id = e.path().file_stem()?.to_string_lossy().to_string();
+        let t: toml::Table = toml::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
+        let paths = t.get("file")?.as_array()?.iter().filter_map(|f| f.get("path")?.as_str().map(str::to_string)).collect();
+        Some((id, paths))
+    }).collect();
+    let on: Vec<String> = list_mods_in(&mods).into_iter().filter(|m| m.on).map(|m| m.id).collect();
+    let mut parts = Vec::new();
+    for (k, id) in on.iter().enumerate() {
+        pr.say(&format!("stamping {id}"));
+        pr.done.store(k as u64, Ordering::Relaxed);
+        let dir = mods.join(id);
+        let mut files: Vec<String> = match lists.get(id) {
+            Some(l) => l.clone(),
+            None => {
+                let mut v = Vec::new();
+                walk(&dir, "", &mut v);
+                v.into_iter().map(|(r, _)| r).filter(|r| !is_run_output(r)).collect()
+            }
+        };
+        files.sort();
+        let mut h = Sha256::new();
+        for f in &files {
+            let p = dir.join(f);
+            h.update(format!("{f}\t{}\t{}\n", fs::metadata(&p).map_or(0, |m| m.len()), sha_file(&p).unwrap_or_default()).as_bytes());
+        }
+        parts.push(format!("{id}={}", &hex(&h.finalize())[..8]));
+    }
+    let build = st.steam_build.map_or("?".to_string(), |b| b.to_string());
+    let body = format!("build {build} mods {}", parts.join(","));
+    format!("DT-STAMP {} {body}", &sha_bytes(body.as_bytes())[..12])
+}
+
 #[cfg(test)]
 mod order_tests {
     #[test]
@@ -2934,6 +3116,100 @@ id = \"liebherr_r9400\"
         let deep = mod_zip(&root, "deep.zip", &[("a/b/c/mod.toml", "name = \"x\"\n")]);
         assert!(scan_mod_zip(&g, &deep).unwrap_err().contains("no Dirt Town mod in it"));
         assert_eq!(order(&g), ["a", "my_spawns"]);
+    }
+
+    #[test]
+    fn fix_my_install_plans_then_repairs_only_what_is_wrong() {
+        let root = std::env::temp_dir().join(format!("dtl_fix_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        std::env::set_var("DT_LAUNCHER_CONFIG", root.join("launcher_config.toml"));
+        let packs = root.join("packs");
+        fs::create_dir_all(&packs).unwrap();
+        let base = pack(&packs, "dirttown_base_2.dtbase", "Dirt Town mods (full game), base 2", 100, &["a", "b", "c"]);
+        let tools = pack(&packs, "dirttown_tools_2.dtpack", "Dirt Town mods (full game), tools 2", 200, &["t1"]);
+        let pr = Progress::default();
+        let g = game(&root, "g", &[]);
+        easy_setup(&g, &[base.clone(), tools.clone()], &st(), &pr).unwrap();
+        // the release set as the launcher sees it (these test packs carry no salt: marked in memory)
+        let set: Vec<(PathBuf, PackManifest)> = [&base, &tools].iter().map(|p| {
+            let mut m = read_pack(p).unwrap();
+            m.salt = "signed".into();
+            (p.to_path_buf(), m)
+        }).collect();
+        let shipped: BTreeSet<&str> = ["a", "b", "c", "t1", "players8"].into_iter().collect();
+        let mods = g.join("mods");
+        // what a friend's broken install looks like
+        fs::remove_dir_all(mods.join("a")).unwrap();
+        fs::write(mods.join("c").join("mod.toml"), "name = \"C\"\n").unwrap();
+        fs::write(mods.join("t1").join("dt_radio_radius.txt"), "120").unwrap();
+        fs::create_dir_all(mods.join("players8")).unwrap();
+        fs::write(mods.join("players8").join("mod.toml"), "id = \"players8\"\n").unwrap();
+        fs::create_dir_all(mods.join("mine")).unwrap();
+        fs::write(mods.join("mine").join("mod.toml"), "id = \"mine\"\n").unwrap();
+        save_order(&g, &[("mine".into(), true), ("t1".into(), true), ("b".into(), false), ("c".into(), true), ("players8".into(), true)]).unwrap();
+        let plan = fix_plan_with(&g, &st(), &set, &shipped, &pr).unwrap();
+        assert_eq!(plan.leftovers, ["players8"]);
+        assert_eq!(plan.missing, ["a"]);
+        assert_eq!(plan.changed, ["c"], "t1's extra settings file is not damage");
+        assert_eq!(plan.release, ["a", "b", "c", "t1"]);
+        assert_eq!(plan.release_off, ["b"]);
+        assert_eq!(plan.own, ["mine"]);
+        assert!(!plan.sideloader);
+        let c_before = fs::metadata(mods.join("b").join("mod.toml")).unwrap().modified().unwrap();
+        fix_install_with(&g, &st(), &set, &plan, false, &pr).unwrap();
+        assert!(!mods.join("players8").exists());
+        assert!(mods.join("a").join("mod.toml").is_file());
+        assert_eq!(fs::read_to_string(mods.join("c").join("mod.toml")).unwrap(), "name = \"c\"\n");
+        assert_eq!(fs::read_to_string(mods.join("t1").join("dt_radio_radius.txt")).unwrap(), "120", "a fine mod is not put in again");
+        assert_eq!(fs::metadata(mods.join("b").join("mod.toml")).unwrap().modified().unwrap(), c_before);
+        assert!(mods.join("mine").join("mod.toml").is_file(), "the player's own mod is kept");
+        let rows: Vec<(String, bool)> = list_mods(&g).into_iter().map(|m| (m.id, m.on)).collect();
+        assert_eq!(rows, [("a".to_string(), true), ("b".into(), true), ("c".into(), true), ("t1".into(), true), ("mine".into(), false)]);
+        // a second check finds nothing to do
+        let again = fix_plan_with(&g, &st(), &set, &shipped, &pr).unwrap();
+        assert!(again.leftovers.is_empty() && again.repairs().is_empty() && again.release_off.is_empty(), "{again:?}");
+        // a tools pack alone (no base beside it) is refused, not half fixed
+        assert!(fix_plan_with(&g, &st(), &set[1..], &shipped, &pr).unwrap_err().contains("base pack"));
+        // a player's own pack is not a release
+        let mut friend = set.clone();
+        friend[0].1.salt.clear();
+        assert!(fix_plan_with(&g, &st(), &friend, &shipped, &pr).is_err());
+    }
+
+    #[test]
+    fn fix_rows_put_the_release_first_and_own_mods_off_unless_kept() {
+        let rows: Vec<(String, bool)> = [("mine", true), ("b", false), ("my_spawns", true), ("a", true), ("other", false)].iter().map(|(i, o)| (i.to_string(), *o)).collect();
+        let release = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        let off = fix_rows(&rows, &release, false);
+        assert_eq!(off, [("a".to_string(), true), ("b".into(), true), ("c".into(), true), ("mine".into(), false), ("other".into(), false), ("my_spawns".into(), true)]);
+        let kept = fix_rows(&rows, &release, true);
+        assert_eq!(kept[3], ("mine".to_string(), true));
+        assert_eq!(kept[4], ("other".to_string(), false), "an own mod that was off stays off");
+        assert_eq!(kept.last().unwrap().0, "my_spawns");
+    }
+
+    #[test]
+    fn stamp_changes_with_files_and_order_but_not_plugin_settings() {
+        let root = std::env::temp_dir().join(format!("dtl_stamp_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = game(&root, "g", &["a", "b"]);
+        let pr = Progress::default();
+        fs::create_dir_all(g.join("mods/.installed")).unwrap();
+        fs::write(g.join("mods/.installed/a.toml"), "pack = \"p\"\n\n[[file]]\npath = \"mod.toml\"\nsize = 11\nsha256 = \"x\"\n").unwrap();
+        let s1 = mod_stamp(&g, &st(), &pr);
+        assert!(s1.starts_with("DT-STAMP ") && s1.contains(" mods a=") && s1.contains(",b="), "{s1}");
+        assert_eq!(s1, mod_stamp(&g, &st(), &pr));
+        fs::write(g.join("mods/a/dt_radio_radius.txt"), "120").unwrap();
+        assert_eq!(s1, mod_stamp(&g, &st(), &pr), "a plug-in's settings file beside a release mod");
+        fs::write(g.join("mods/b/extra.toml"), "x = 1\n").unwrap();
+        let s2 = mod_stamp(&g, &st(), &pr);
+        assert_ne!(s1, s2, "an own mod's files");
+        save_order(&g, &[("b".into(), true), ("a".into(), true)]).unwrap();
+        assert_ne!(s2, mod_stamp(&g, &st(), &pr), "the load order");
+        let r = crate::report_compare::compare_stamps(&s1, &s2).unwrap();
+        assert!(r.contains("Different files: b."), "{r}");
     }
 
     #[test]

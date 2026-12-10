@@ -1,5 +1,13 @@
 # What's new
 
+## 1.5.8
+- Radio range: press ' (pad: hold Y, press B). It cycles 10, 20, 30, 50, 90 m and the whole map, starting at 70 m.
+- Radio volume goes up to 300%.
+- The radio stands upright when placed.
+- New stations: Golden Classic Country, Grateful Dead, Metal.
+- Komatsu D355A: top speed lowered to 2x stock; it is still the strongest pusher.
+- Online: everyone should update. An older guest ignores the range and caps volume at 100%.
+
 ## 1.5.7
 - Download DirtTownLauncher.exe and open it: it sets everything up. An existing launcher updates itself when Dirt Town is closed and now installs the new mod packs on its own too.
 - Mod packs leave out log files and crash dumps.

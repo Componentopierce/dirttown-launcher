@@ -23,9 +23,10 @@ In every seat and on foot.
 | Spawner: close / no | Backspace or Esc | B or Start |
 | Spawner: BRING TO ME or AT THE STATION | Tab | Y |
 | Spawner: put away the machine NEAR YOU / step to another | Delete / Page Up, Page Down | X / LB, RB |
+| Spawner: pick the player to teleport to / teleport (on foot) | [ ] / T | Mouse: TELEPORT TO |
 | Debug dump / record take | F8 / F9 | - |
 
-The spawner brings any machine, attachment or trailer free (tabs MACHINES, ATTACHMENTS, TRAILERS): BRING TO ME, or AT THE STATION on maps with a Forward Station. Its NEAR YOU row puts away the machine beside you, after a confirm; a machine put away can be fetched back from the Forward Station board. The keys work only while the panel is open, and the mouse works on every button. Online, only the host can spawn for now.
+The spawner brings any machine, attachment or trailer free (tabs MACHINES, ATTACHMENTS, TRAILERS): BRING TO ME, or AT THE STATION on maps with a Forward Station. Its NEAR YOU row puts away the machine beside you, after a confirm; a machine put away can be fetched back from the Forward Station board. The keys work only while the panel is open, and the mouse works on every button. Online, every player can spawn and put away (the host's game places the machine), and the Players row teleports you beside another player while you are on foot.
 
 The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own.
 
@@ -211,10 +212,18 @@ The portable radio (mods/dt_tools): on foot anywhere on any map, online too.
 | Pick up / put down the radio (no radio on the map: bring one) | P | Hold Y, press RB |
 | Radio on / off | ; | Hold Y, press LB |
 | Volume up / down | = / - | Hold Y, press d-pad up / down |
-| Next / previous track | . / , | Hold Y, press d-pad right / left |
+| Tune to the next / previous station | ] / [ | Hold Y, press d-pad right / left |
+| Next / previous track (TAPE) | . / , | Hold Y, press A / X |
+| Tune to a stream url you copied | / |  |
+| Hearing range: 10, 20, 30, 50, 90 m, whole map | ' | Hold Y, press B |
 
-The radio plays your own music: put mp3, ogg, wav or flac files in mods/dt_tools/radio_music. It gets quieter the further you walk from it.
+The dial: Country 94.5, Rock 98.7, Yacht Rock 101.1, 70s Classic Rock 104.3, Golden Classic Country 106.1, Grateful Dead 107.1, Metal 107.9, then TAPE, your own music (mp3, ogg, wav or flac files in mods/dt_tools/radio_music). Static plays while the dial turns.
 
-Online, the host's radio is everyone's: everybody hears the same track at the same place and volume, and anyone can carry it, turn it up or skip. A player who lacks the host's track gets it from the host.
+Add stations in mods/dt_tools/radio_stations.toml, or copy a stream url and press /: the radio tunes to it and keeps it.
+
+The radio is also in the spawner (MACHINES tab). It gets quieter the further you walk from it and is silent past its hearing range (starts at 70 m; the range key changes it). Volume goes up to 300%.
+
+Online, the host's radio is everyone's: everybody hears the same station, or the same track at the same place, at the same volume, and anyone can carry it, tune it or turn it up. Each player streams the station for themselves.
 
 The controller chords work on foot. The keys are set in mods/dt_tools/dt_radio.toml.
+

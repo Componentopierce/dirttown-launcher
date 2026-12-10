@@ -3,6 +3,13 @@
 ## 1.5.7
 - Download DirtTownLauncher.exe and open it: it sets everything up. An existing launcher updates itself when Dirt Town is closed and now installs the new mod packs on its own too.
 - Mod packs leave out log files and crash dumps.
+- New map: Emberfall Valley (public builds), with two new missions.
+- Portable radio: carry it, play your own music from mods/dt_tools/radio_music, synced online. Keys are on the Controls page.
+- The D8T cab screens are live: grade, speed and rpm (with the bobblehead models on, public builds).
+- Dozer blades follow the drawn blade face on the D4, D6N, D7, D8T and D355A, with the bobblehead models on or off.
+- Komatsu D375A blade tip fix, Komatsu 830E rig fix, faster Kobelco SK480 arm and swing.
+- The Deere grader pivots correctly (27184849).
+- The snowcat tiller makes no sound of its own.
 
 ## 1.5.6
 - The 27267753 staging port can reuse your existing models and maps pack.

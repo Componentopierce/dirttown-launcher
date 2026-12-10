@@ -1,5 +1,10 @@
 # What's new
 
+## 1.5.16
+- World Radio: press \ at a radio and pick World map. A globe of about 23,000 stations, with genre filters, search, Random and favourites. Online, only the host can tune.
+- Smoother play with many machines: removed per-tick disk checks and per-machine work that caused frame hitches (frames over 20 ms down 75 to 99% in tests).
+- The Ko-fi link is gone from the sidebar.
+
 ## 1.5.15
 - Radio: 39 stations by genre. Flip through them quickly (a station connects once the dial rests), jump a genre with Shift + ] / [, use the mouse wheel at the radio, star a station with End and flip through only your stars with Home.
 - Radio: changing stations is fixed.

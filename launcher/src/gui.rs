@@ -52,14 +52,7 @@ struct SidebarLink {
     width: f32,
 }
 
-const SIDEBAR_LINKS: [SidebarLink; 3] = [
-    SidebarLink {
-        label: "Ko-fi",
-        tooltip: "Support the launcher on Ko-fi",
-        url: "https://ko-fi.com/mrniceguy412",
-        icon: include_bytes!("icons/kofi.png"),
-        width: 56.0,
-    },
+const SIDEBAR_LINKS: [SidebarLink; 2] = [
     SidebarLink {
         label: "Discord",
         tooltip: "Join the Dirt Town Discord",

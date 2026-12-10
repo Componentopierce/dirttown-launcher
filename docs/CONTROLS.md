@@ -241,12 +241,19 @@ The portable radio (mods/dt_tools): on foot anywhere on any map, online too.
 | Hearing range: 10, 20, 30, 50, 90 m, whole map | ' | Hold Y, press B |
 | Station browser (near the radio): open / close | `\` | Hold Y, press the right stick |
 | In the browser: play / favourite / back | Enter / F / Backspace | A / X / B |
+| World map: turn the globe | Drag with the mouse, or arrows | Left stick |
+| World map: zoom | Mouse wheel | Triggers |
+| World map: tune a station or fly into a cluster | Click | Right stick to point, A |
+| World map: random / favourite / one genre alone | R / F / Tab, Shift + Tab | Y / X / RB, LB |
+| World map: stop or play / mute / back | Space / M / Backspace | B (back) |
 
 The dial holds 39 stations by genre (country, rock, pop, hip hop and R&B, oldies, blues and jazz, electronic and world, classical), then TAPE, your own music (mp3, ogg, wav or flac files in mods/dt_tools/radio_music). Flip fast: a station connects once the dial rests for a moment, and static plays while it turns.
 
 Your own stations: copy a stream url and press /. The radio tunes to it and keeps it in your favourites (do not edit radio_stations.toml: online play compares it).
 
 The station browser lists the internet radio directory (Radio Browser): pick a station to play it for everybody online, and F keeps it in your favourites.
+
+World map, in the station browser: a globe of about 23,000 stations with genre filters, search, Random and favourites. Online, only the host can tune.
 
 The radio is also in the spawner (MACHINES tab). It gets quieter the further you walk from it and is silent past its hearing range (starts at 70 m; the range key changes it). Volume goes up to 300%. It sounds muffled behind walls and far away, and echoes in big spaces.
 

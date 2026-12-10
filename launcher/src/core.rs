@@ -1669,12 +1669,22 @@ fn leftovers_in(mods: &Path, set: &[&PackManifest], shipped: &std::collections::
         let text = fs::read_to_string(mods.join(".installed").join(format!("{id}.toml"))).unwrap_or_default();
         let release = text.lines().any(|l| l.trim() == "release = true")
             || text.lines().find_map(|l| l.trim().strip_prefix("pack = \"")).map_or(false, |n| n.starts_with(RELEASE_NAME));
-        if release || (shipped.contains(id.as_str()) && p.join("mod.toml").is_file()) {
+        // a player's own mod can reuse an id we shipped: only a card shaped like ours is taken away
+        let card = fs::read_to_string(p.join("mod.toml")).ok().and_then(|t| toml::from_str::<toml::Table>(&t).ok());
+        if card.as_ref().is_some_and(|c| !ours_card(c, &id)) {
+            continue;
+        }
+        if release || (shipped.contains(id.as_str()) && card.is_some()) {
             out.push(id);
         }
     }
     out.sort();
     out
+}
+/// A mod.toml as our packs ship it: no game-native `format` / `[[item]]` manifest, and its own id (every shipped
+/// card has one) is the folder's.
+fn ours_card(card: &toml::Table, id: &str) -> bool {
+    !card.contains_key("format") && !card.contains_key("item") && card.get("id").and_then(|v| v.as_str()) == Some(id)
 }
 /// Mods from older releases that the release set beside the launcher no longer has (Problems, REMOVE LEFTOVER MODS):
 /// listed first, removed only when the player says so.
@@ -2613,7 +2623,22 @@ mod order_tests {
     /// mods: a, b (carried), old_one (shipped before, no file list), rec_old (a file list marks it a release mod),
     /// liebherr_r9400 (the player's own), my_spawns, and no_card (a shipped id with no mod.toml)
     fn leftover_game(root: &Path) -> PathBuf {
-        let g = game(root, "left", &["a", "b", "old_one", "rec_old", "liebherr_r9400", "my_spawns"]);
+        let g = game(root, "left", &["a", "b", "old_one", "rec_old", "liebherr_r9400", "my_spawns", "reused", "other_id"]);
+        for id in ["a", "b", "old_one", "rec_old"] {
+            fs::write(g.join("mods").join(id).join("mod.toml"), format!("id = \"{id}\"
+version = \"1.0.0\"
+")).unwrap();
+        }
+        // shipped ids a player reused: a game-native manifest, and a card naming another id
+        fs::write(g.join("mods").join("reused").join("mod.toml"), "format = 2
+id = \"reused\"
+
+[[item]]
+id = \"reused\"
+file = \"r.toml\"
+").unwrap();
+        fs::write(g.join("mods").join("other_id").join("mod.toml"), "id = \"something_else\"
+").unwrap();
         fs::create_dir_all(g.join("mods").join("no_card")).unwrap();
         fs::create_dir_all(g.join("mods").join(".installed")).unwrap();
         fs::write(g.join("mods").join(".installed").join("rec_old.toml"), "pack = \"x\"
@@ -2629,7 +2654,7 @@ release = true
         fs::create_dir_all(&root).unwrap();
         let g = leftover_game(root.as_path());
         let mods = g.join("mods");
-        let shipped: std::collections::BTreeSet<&str> = ["a", "b", "old_one", "no_card"].into_iter().collect();
+        let shipped: std::collections::BTreeSet<&str> = ["a", "b", "old_one", "no_card", "reused", "other_id"].into_iter().collect();
         let base = carrying("Dirt Town mods (full game), base 1.4.5", "signed", &["a"]);
         let public = carrying("Dirt Town 1.5.10 public game update", "", &["b"]);
         // the 1.5.x public update pack counts as ours (it did not before, so nothing was dropped from 1.5.2 on)
@@ -2672,6 +2697,13 @@ release = true
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
         let g2 = game(root.as_path(), "g", &refs);
         assert_eq!(g, g2);
+        for id in &refs {
+            fs::write(g.join("mods").join(id).join("mod.toml"), format!("id = \"{id}\"
+")).unwrap();
+        }
+        fs::write(g.join("mods").join("liebherr_r9400").join("mod.toml"), "format = 2
+id = \"liebherr_r9400\"
+").unwrap();
         let carried: Vec<&str> = refs[..20].to_vec();
         let base = carrying("Dirt Town mods (full game), base 1.4.5", "signed", &carried[..15]);
         let public = carrying("Dirt Town 1.5.10 public game update", "", &carried[15..]);

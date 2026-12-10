@@ -1,0 +1,16 @@
+# Every stream url a release has shipped in radio_stations.toml (1.5.7 on). Add the new ones when the list
+# changes: a station with one of these is ours and an update replaces it; any other is the player's and is kept.
+http://bigrradio.cdnstream1.com/5186_128
+http://icy.unitedradio.it/VirginRockClassics.mp3
+http://strm112.1.fm/ccountry_mobile_mp3
+http://us2.maindigitalstream.com:7713/stream
+https://anchor.yachtrock.miami/listen/yacht_rock_miami/perignon.mp3
+https://ice1.somafm.com/metal-128-mp3
+https://ice2.somafm.com/seventies-128-mp3
+https://listen.181fm.com/181-eagle_128k.mp3
+https://listen.181fm.com/181-kickincountry_128k.mp3
+https://listen.181fm.com/181-rock_128k.mp3
+https://listen.181fm.com/181-yachtrock_128k.mp3
+https://ssl.rockhost.com/proxy/gdradiov2?mp=%2Fstream
+https://stations.radio-host.com/proxy/thegratefuldeadlive/stream
+https://us2.maindigitalstream.com/ssl/7713

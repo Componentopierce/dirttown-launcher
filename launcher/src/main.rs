@@ -43,6 +43,7 @@ mod deps;
 mod core;
 mod gui;
 mod locked;
+mod radio_keep;
 mod report_compare;
 mod servers;
 mod spawns;

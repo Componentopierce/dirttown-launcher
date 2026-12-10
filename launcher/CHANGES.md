@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.14
+- Radio: updating keeps your favourite stations, your hearing range and the stations you pasted in. Before, an update wiped them.
+
 ## 1.5.13
 - FIX MY INSTALL (Start and Problems): one button sets a game to the release. It lists what changes first: leftover mods from old versions out, missing or damaged release mods put back from the release packs (only those), the launcher's own version.dll, every release mod on in the release's order. Your own mods are kept and switched off unless you tick "Keep my own mods on". Saves are not touched.
 - Ready for online: after a fix (or MAKE MY STAMP) the launcher shows the release, how many mods are on, and a stamp. COPY MY STAMP, then your friend pastes it and presses COMPARE to see which mods differ.

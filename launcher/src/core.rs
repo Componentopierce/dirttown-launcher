@@ -1151,6 +1151,15 @@ pub fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
+/// Files a game run or a crash leaves in a mod folder (the plug-in's dt_*.log, the sideloader's log, crash dumps, an
+/// unfinished copy): never part of a mod, so an export leaves them out (2026-12-09, after a release pack carried
+/// mods/dt_tools/dt_breaker.log).
+pub fn is_run_output(rel: &str) -> bool {
+    let low = rel.to_lowercase();
+    let name = low.rsplit('/').next().unwrap_or(&low);
+    [".log", ".dmp", ".mdmp", ".part", ".tmp"].iter().any(|x| name.ends_with(x)) || name == "thumbs.db" || name == "desktop.ini"
+}
+
 #[derive(Deserialize, Default)]
 struct LoadOrder {
     #[serde(default)]
@@ -1978,7 +1987,8 @@ pub fn export_pack(game: &Path, ids: &[String], off: &[String], with_game_files:
         };
         for m in &chosen {
             pr.say(&format!("packing {}", m.id));
-            let files = crate::locked::walk_all(&game.join("mods").join(&m.id));
+            let mut files = crate::locked::walk_all(&game.join("mods").join(&m.id));
+            files.retain(|(r, _)| !is_run_output(r));
             let mut pm = PackMod {
                 id: m.id.clone(), name: m.card.name.clone(), version: m.card.version.clone(), author: m.card.author.clone(), description: m.card.description.clone(),
                 source: m.source_note(), third_party: m.third_party(), game_files: m.game_files, code: m.card.code.clone(), plugins: m.card.plugins.clone(),
@@ -2457,6 +2467,15 @@ pub fn add_own_zip(game: &Path, zip_path: &Path) -> Res<String> {
 
 #[cfg(test)]
 mod order_tests {
+    #[test]
+    fn run_output_stays_out_of_packs() {
+        for r in ["dt_breaker.log", "sites/x/DT_WINGS.LOG", "crash.dmp", "a.mdmp", "big.mesh.part", "x.tmp", "Thumbs.db", "desktop.ini"] {
+            assert!(super::is_run_output(r), "{r}");
+        }
+        for r in ["mod.toml", "dt_breaker.dll", "machines/grader.mesh", "logs.toml", "catalog/log_truck.toml", "preview.png"] {
+            assert!(!super::is_run_output(r), "{r}");
+        }
+    }
     use super::*;
 
     const RELEASE: [&str; 6] = ["a", "b", "c", "d", "t1", "t2"];

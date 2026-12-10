@@ -531,6 +531,23 @@ fn changes_for(v: &str) -> String {
     rest[..rest.find("\n## ").unwrap_or(rest.len())].to_string()
 }
 
+/// Whether the start page sets mods up by itself: a fresh install, a public Tools-only install (1.5.4), or (1.5.7) an
+/// install of the official mods when a newer official pack is out, so one exe keeps everything current. A game with
+/// only someone's own mods is left alone.
+fn auto_setup_applies(installed: &[&str], tools_only: bool, release_pack: bool) -> bool {
+    installed.is_empty() || tools_only || (release_pack && installed.contains(&"dt_tools"))
+}
+
+#[cfg(test)]
+#[test]
+fn auto_setup_follows_official_releases_only() {
+    assert!(auto_setup_applies(&[], false, false));
+    assert!(auto_setup_applies(&["dt_tools", "responsive_ground"], true, false));
+    assert!(auto_setup_applies(&["bobblehead", "dt_tools", "granite_bend"], false, true));
+    assert!(!auto_setup_applies(&["bobblehead", "dt_tools", "granite_bend"], false, false));
+    assert!(!auto_setup_applies(&["my_own_mod"], false, true));
+}
+
 #[cfg(test)]
 #[test]
 fn bundled_notes_cover_the_current_version() {
@@ -909,7 +926,9 @@ impl App {
         let tools_only = same_family(build.build, FULL.build)
             && d.mods.iter().any(|m| m.id == "dt_tools")
             && d.mods.iter().all(|m| matches!(m.id.as_str(), "dt_tools" | "responsive_ground"));
-        if !d.mods.is_empty() && !tools_only {
+        let release_pack = self.update.as_ref().is_some_and(|r| r.pack.is_some());
+        let ids: Vec<&str> = d.mods.iter().map(|m| m.id.as_str()).collect();
+        if !auto_setup_applies(&ids, tools_only, release_pack) {
             return;
         }
         let set = release_set_from(&self.bundled_ok(), &d.state);

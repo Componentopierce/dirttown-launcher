@@ -1,7 +1,7 @@
 //! The Controls page (2026-12-06): one sheet per kind of machine, keyboard and controller side by side.
 //! Controller: the "operator" layout of docs/PAD_CHEAT_SHEET.md (full game build 27140130, pressed by a virtual pad in
 //! a test copy on 2026-12-05). Keyboard: the game's own defaults (data.pack `bindings.toml`) and the mod tools' keys
-//! (mods/dt_tools: dt_simple, dt_heli, dt_logging, dt_rigid, dt_rotor, dt_coupler; mods/ski_town wings).
+//! (mods/dt_tools: dt_simple, dt_heli, dt_logging, dt_rigid, dt_rotor, dt_coupler, dt_radio; mods/ski_town wings).
 //! The same text is written to docs/CONTROLS.md by `DirtTownLauncher controls-md`.
 
 pub struct Sheet {
@@ -204,6 +204,26 @@ pub const SHEETS: &[Sheet] = &[
             ("Fire the charges", "G", "Wheel"),
         ],
         notes: &["The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one."],
+    },
+    Sheet {
+        id: "radio",
+        title: "Radio",
+        covers: "The portable radio (mods/dt_tools): on foot anywhere on any map, online too",
+        rows: &[
+            ("Pick up / put down the radio (no radio on the map: bring one)", "P", "Hold Y, press RB"),
+            ("Radio on / off", ";", "Hold Y, press LB"),
+            ("Volume up / down", "= / -", "Hold Y, press d-pad up / down"),
+            ("Tune to the next / previous station", "] / [", "Hold Y, press d-pad right / left"),
+            ("Next / previous track (TAPE)", ". / ,", "Hold Y, press A / X"),
+            ("Tune to a stream url you copied", "/", ""),
+        ],
+        notes: &[
+            "The dial: Country 94.5, Rock 98.7, Yacht Rock 101.1, 70s Classic Rock 104.3, then TAPE, your own music (mp3, ogg, wav or flac files in mods/dt_tools/radio_music). Static plays while the dial turns.",
+            "Add stations in mods/dt_tools/radio_stations.toml, or copy a stream url and press /: the radio tunes to it and keeps it.",
+            "The radio is also in the spawner (MACHINES tab). It gets quieter the further you walk from it and is silent past its radius (radius in dt_radio.toml).",
+            "Online, the host's radio is everyone's: everybody hears the same station, or the same track at the same place, at the same volume, and anyone can carry it, tune it or turn it up. Each player streams the station for themselves.",
+            "The controller chords work on foot. The keys are set in mods/dt_tools/dt_radio.toml.",
+        ],
     },
 ];
 

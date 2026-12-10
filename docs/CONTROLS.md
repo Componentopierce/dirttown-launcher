@@ -202,3 +202,19 @@ Walking the site with the tool belt.
 
 The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one.
 
+## Radio
+
+The portable radio (mods/dt_tools): on foot anywhere on any map, online too.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Pick up / put down the radio (no radio on the map: bring one) | P | Hold Y, press RB |
+| Radio on / off | ; | Hold Y, press LB |
+| Volume up / down | = / - | Hold Y, press d-pad up / down |
+| Next / previous track | . / , | Hold Y, press d-pad right / left |
+
+The radio plays your own music: put mp3, ogg, wav or flac files in mods/dt_tools/radio_music. It gets quieter the further you walk from it.
+
+Online, the host's radio is everyone's: everybody hears the same track at the same place and volume, and anyone can carry it, turn it up or skip. A player who lacks the host's track gets it from the host.
+
+The controller chords work on foot. The keys are set in mods/dt_tools/dt_radio.toml.

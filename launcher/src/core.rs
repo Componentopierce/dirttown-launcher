@@ -252,7 +252,7 @@ pub fn release_set_from(packs: &[(PathBuf, PackManifest)], st: &GameState) -> Ve
         }
     }
 }
-fn staging_tools_needs_base(tools: &PackManifest) -> bool {
+pub(crate) fn staging_tools_needs_base(tools: &PackManifest) -> bool {
     tools.game.build == STAGING4.build
         && tools.game.app_id == STAGING4.app_id
         && tools.name.starts_with(RELEASE_NAME)

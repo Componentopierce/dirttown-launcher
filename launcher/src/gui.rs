@@ -932,7 +932,7 @@ impl App {
             return;
         }
         let set = release_set_from(&self.bundled_ok(), &d.state);
-        if !set.iter().all(|(_, m)| is_release(m) || public_tools_update(m)) {
+        if !set.iter().all(|(_, m)| is_release(m) || public_tools_update(m) || crate::core::staging_tools_needs_base(m)) {
             return;
         }
         let missing = base_needed_in(&set) || set.iter().any(|(_, m)| {

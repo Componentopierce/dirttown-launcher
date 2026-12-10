@@ -1,7 +1,7 @@
 //! The Controls page (2026-12-06): one sheet per kind of machine, keyboard and controller side by side.
 //! Controller: the "operator" layout of docs/PAD_CHEAT_SHEET.md (full game build 27140130, pressed by a virtual pad in
 //! a test copy on 2026-12-05). Keyboard: the game's own defaults (data.pack `bindings.toml`) and the mod tools' keys
-//! (mods/dt_tools: dt_simple, dt_heli, dt_logging, dt_rigid, dt_rotor, dt_coupler, dt_radio; mods/ski_town wings).
+//! (mods/dt_tools: dt_simple, dt_heli, dt_logging, dt_rigid, dt_rotor, dt_coupler, dt_radio, dt_drone; mods/ski_town wings).
 //! The same text is written to docs/CONTROLS.md by `DirtTownLauncher controls-md`.
 
 pub struct Sheet {
@@ -218,6 +218,7 @@ pub const SHEETS: &[Sheet] = &[
             ("Stick mode, or the next thing Use takes", "Left / Right", "D-pad left / right"),
             ("Call the bike", "Q", "Wheel"),
             ("Fire the charges", "G", "Wheel"),
+            ("FPV drone: fly it / back to the player", "B", "Hold left stick click, press RB"),
         ],
         notes: &["The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one."],
     },
@@ -243,6 +244,28 @@ pub const SHEETS: &[Sheet] = &[
             "The radio is also in the spawner (MACHINES tab). It gets quieter the further you walk from it and is silent past its hearing range (starts at 70 m; the range key changes it). Volume goes up to 300%. It sounds muffled behind walls and far away, and echoes in big spaces.",
             "Online, the host's radio is everyone's: everybody hears the same station, or the same track at the same place, at the same volume, and anyone can carry it, tune it or turn it up. Each player streams the station for themselves.",
             "The controller chords work on foot. The keys are set in mods/dt_tools/dt_radio.toml.",
+        ],
+    },
+    Sheet {
+        id: "drone",
+        title: "FPV drone",
+        covers: "A small quadcopter anyone can fly from where they stand (mods/dt_tools), on any map, online too",
+        rows: &[
+            ("Launch the drone and look through its camera / back to the player", "B (on foot)", "Hold left stick click, press RB (on foot)"),
+            ("Throttle: climb / descend (the middle hovers)", "W / S, or Space / Ctrl", "Left stick up / down"),
+            ("Turn (yaw)", "A / D", "Left stick left / right"),
+            ("Pitch: nose down (fly forward) / nose up", "Up / Down, or move the mouse", "Right stick up / down"),
+            ("Roll left / right", "Left / Right, Q / E, or move the mouse", "Right stick left / right"),
+            ("Acro or angle mode (angle levels itself)", "R", "A"),
+            ("FPV or chase view (see the drone from behind)", "C", "X"),
+            ("Back to the player", "B or Esc", "B"),
+        ],
+        notes: &[
+            "Acro (the default) keeps the angle you leave it at, like a racing drone, and the throttle's middle holds it in the air at any tilt. Angle mode tilts as far as you push and levels when you let go: the easy one to start with.",
+            "Your body stands where you left it while you fly, and the HUD shows speed, height, the distance home and the battery. The drone stays within its range of you and under its top speed (range and max_speed in mods/dt_tools/dt_drone.toml).",
+            "It bounces off the ground, machines, trees and rocks without moving them. Hit something too fast and it crashes, falls, and the view comes back to you.",
+            "Online, every player can fly one and everybody sees everyone's drone.",
+            "The key, the mouse, the camera tilt, the field of view and the battery are set in mods/dt_tools/dt_drone.toml.",
         ],
     },
 ];

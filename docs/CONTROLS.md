@@ -215,6 +215,7 @@ Walking the site with the tool belt.
 | Stick mode, or the next thing Use takes | Left / Right | D-pad left / right |
 | Call the bike | Q | Wheel |
 | Fire the charges | G | Wheel |
+| FPV drone: fly it / back to the player | B | Hold left stick click, press RB |
 
 The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one.
 
@@ -241,4 +242,29 @@ The radio is also in the spawner (MACHINES tab). It gets quieter the further you
 Online, the host's radio is everyone's: everybody hears the same station, or the same track at the same place, at the same volume, and anyone can carry it, tune it or turn it up. Each player streams the station for themselves.
 
 The controller chords work on foot. The keys are set in mods/dt_tools/dt_radio.toml.
+
+## FPV drone
+
+A small quadcopter anyone can fly from where they stand (mods/dt_tools), on any map, online too.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Launch the drone and look through its camera / back to the player | B (on foot) | Hold left stick click, press RB (on foot) |
+| Throttle: climb / descend (the middle hovers) | W / S, or Space / Ctrl | Left stick up / down |
+| Turn (yaw) | A / D | Left stick left / right |
+| Pitch: nose down (fly forward) / nose up | Up / Down, or move the mouse | Right stick up / down |
+| Roll left / right | Left / Right, Q / E, or move the mouse | Right stick left / right |
+| Acro or angle mode (angle levels itself) | R | A |
+| FPV or chase view (see the drone from behind) | C | X |
+| Back to the player | B or Esc | B |
+
+Acro (the default) keeps the angle you leave it at, like a racing drone, and the throttle's middle holds it in the air at any tilt. Angle mode tilts as far as you push and levels when you let go: the easy one to start with.
+
+Your body stands where you left it while you fly, and the HUD shows speed, height, the distance home and the battery. The drone stays within its range of you and under its top speed (range and max_speed in mods/dt_tools/dt_drone.toml).
+
+It bounces off the ground, machines, trees and rocks without moving them. Hit something too fast and it crashes, falls, and the view comes back to you.
+
+Online, every player can fly one and everybody sees everyone's drone.
+
+The key, the mouse, the camera tilt, the field of view and the battery are set in mods/dt_tools/dt_drone.toml.
 

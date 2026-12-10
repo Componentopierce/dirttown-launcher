@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.9
+- Komatsu D355A top speed set to 1.5x stock; push power unchanged.
+
 ## 1.5.8
 - Radio range: press ' (pad: hold Y, press B). It cycles 10, 20, 30, 50, 90 m and the whole map, starting at 70 m.
 - Radio volume goes up to 300%.

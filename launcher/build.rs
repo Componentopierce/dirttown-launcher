@@ -45,4 +45,13 @@ fn main() {
     }).unwrap_or_else(|| "2.0.0".to_string());
     println!("cargo:rustc-env=DT_SIDELOADER_VERSION_BUILT={version}");
     println!("cargo:warning=sideloader carried: {} ({} bytes, version {version})", dll.display(), bytes.len());
+
+    // the exe's own icon (1.5.8): the DT badge in Dirt Town's colours, 16 to 256 px, shown by Explorer and the taskbar
+    let ico = root.join("icons").join("launcher.ico");
+    println!("cargo:rerun-if-changed={}", ico.display());
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let mut res = winresource::WindowsResource::new();
+        res.set_icon(&ico.to_string_lossy());
+        res.compile().unwrap_or_else(|e| panic!("the launcher's icon could not be put into the exe ({e})"));
+    }
 }

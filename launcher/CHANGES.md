@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.8
+- The launcher has its own icon, a DT badge in Dirt Town's colours, in Explorer, the taskbar and the title bar.
+
 ## 1.5.7
 - Download DirtTownLauncher.exe and open it: it sets everything up. An existing launcher updates itself when Dirt Town is closed and now installs the new mod packs on its own too.
 - Mod packs leave out log files and crash dumps.

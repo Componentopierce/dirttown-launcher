@@ -286,6 +286,10 @@ pub fn run(o: Opts) -> Res<()> {
     }
     app.refresh();
     let mut viewport = egui::ViewportBuilder::default().with_title("Dirt Town Launcher").with_inner_size([1180.0, 760.0]).with_min_inner_size([940.0, 600.0]).with_drag_and_drop(true);
+    // the window's title-bar and taskbar icon, the same badge as the exe's (1.5.8)
+    if let Some(img) = png_image(include_bytes!("../icons/launcher_256.png")) {
+        viewport = viewport.with_icon(egui::IconData { rgba: img.as_raw().to_vec(), width: img.width() as u32, height: img.height() as u32 });
+    }
     if app.shot.is_some() {
         // a picture run (--shot) is a test: its window stays off the screen, takes no focus and shows no taskbar button
         viewport = viewport.with_position([-20000.0, -20000.0]).with_active(false).with_taskbar(false);

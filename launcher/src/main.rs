@@ -50,7 +50,7 @@ mod updater;
 mod viewer;
 
 use core::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// This start is the first after a self-update (updater::first_start_after_update, 1.4.2).
@@ -437,8 +437,20 @@ fn cli(args: &[String]) -> Res<()> {
         }
         "add-own" => {
             let src = PathBuf::from(pos.first().ok_or("add-own FOLDER_OR_ZIP")?);
-            let id = if src.is_dir() { add_own_folder(&game, &src)? } else { add_own_zip(&game, &src)? };
-            println!("added {id} and switched it on");
+            if src.is_dir() {
+                let id = add_own_folder(&game, &src)?;
+                println!("added {id} and switched it on");
+            } else {
+                // a mod .zip (1.5.12): what it holds first; a mod already installed is replaced only with --replace
+                let found = scan_mod_zip(&game, &src)?;
+                for m in &found {
+                    let was = m.existing.as_ref().map_or(String::new(), |(v, b)| format!(", installed: {v} {}", mb(*b)));
+                    println!("{:22} {} {} ({} files, {}){was}{}", m.id, m.name, m.version, m.files, mb(m.bytes), if m.source.is_empty() { String::new() } else { format!("
+{:22} source: {}", "", m.source) });
+                }
+                let replace: BTreeSet<String> = if args.iter().any(|a| a == "--replace") { found.iter().map(|m| m.id.clone()).collect() } else { BTreeSet::new() };
+                println!("{}", install_mod_zip(&game, &src, &replace)?);
+            }
         }
         "play" => {
             cli_start(&game, &pr)?;

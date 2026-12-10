@@ -111,6 +111,8 @@ enum Confirm {
     RemoveMod(String),
     /// Problems, REMOVE LEFTOVER MODS: mods from older releases that the one beside the launcher no longer has
     Leftovers(Vec<String>),
+    /// a mod .zip (1.5.12): its file, the mods it holds, and for each one already installed whether to replace it
+    ZipMods(PathBuf, Vec<ZipMod>, Vec<bool>),
     Restore,
     /// switching this mod off leaves these on without files they need: (mod, files)
     TurnOff(String, Vec<(String, Vec<String>)>),
@@ -283,10 +285,15 @@ pub fn run(o: Opts) -> Res<()> {
         app.whats_new = true; // test switch for pictures
     }
     app.check_for_updates();
-    if let Some(p) = o.pack {
-        app.open_pack(p);
-    }
     app.refresh();
+    if let Some(p) = o.pack {
+        // a mod .zip opened with the launcher (or dropped on its exe) shows what it adds, 1.5.12
+        if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("zip")) {
+            app.open_zip(p);
+        } else {
+            app.open_pack(p);
+        }
+    }
     let mut viewport = egui::ViewportBuilder::default().with_title("Dirt Town Launcher").with_inner_size([1180.0, 760.0]).with_min_inner_size([940.0, 600.0]).with_drag_and_drop(true);
     if app.shot.is_some() {
         // a picture run (--shot) is a test: its window stays off the screen, takes no focus and shows no taskbar button
@@ -1147,9 +1154,23 @@ impl App {
     /// Adds a mod someone downloaded (a folder or a .zip) and says how it went.
     fn add_own(&mut self, src: PathBuf) {
         let Some(game) = self.game.clone() else { return };
-        let r = if src.is_dir() { add_own_folder(&game, &src) } else { add_own_zip(&game, &src) };
+        if !src.is_dir() {
+            return self.open_zip(src);
+        }
+        let r = add_own_folder(&game, &src);
         self.say(r.map(|id| format!("Added the mod \"{id}\" and switched it on. It loads the next time the game starts.")));
         self.refresh();
+    }
+    /// A mod .zip (1.5.12): read its file list, then show what it adds before anything is unpacked.
+    fn open_zip(&mut self, src: PathBuf) {
+        let Some(game) = self.game.clone() else { return };
+        match scan_mod_zip(&game, &src) {
+            Ok(found) => {
+                let n = found.len();
+                self.confirm = Confirm::ZipMods(src, found, vec![false; n]);
+            }
+            Err(x) => self.toast = (x, true),
+        }
     }
 
     /// The easy page (2026-12-06): pick the game, one button that installs the sideloader and the pack that came with
@@ -2294,11 +2315,17 @@ no game folder picked
                 ui.label(RichText::new("IMPORT A PACK").size(12.0).color(MUTED));
                 ui.horizontal(|ui| {
                     if ui.button("Choose a pack file ...").clicked() {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack", &PACK_EXTENSIONS).pick_file() {
-                            self.open_pack(p);
+                        let mut kinds: Vec<&str> = PACK_EXTENSIONS.to_vec();
+                        kinds.push("zip");
+                        if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack or mod .zip", &kinds).pick_file() {
+                            if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("zip")) {
+                                self.open_zip(p);
+                            } else {
+                                self.open_pack(p);
+                            }
                         }
                     }
-                    ui.label(RichText::new("or drop a pack file on this window").size(12.5).color(MUTED));
+                    ui.label(RichText::new("or drop a pack file or a mod .zip on this window").size(12.5).color(MUTED));
                 });
                 let (Some(path), Some(pack)) = (self.pack_path.clone(), self.pack.clone()) else { return };
                 ui.label(RichText::new(path.display().to_string()).size(12.0).color(MUTED));
@@ -2812,6 +2839,52 @@ no game folder picked
                     });
                 });
             }
+            Confirm::ZipMods(src, found, replace) => {
+                let (src, found, mut replace) = (src.clone(), found.clone(), replace.clone());
+                let file = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let mut install = false;
+                egui::Window::new("Add the mods in this zip?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                    ui.label(format!("{file} holds {} {}:", found.len(), if found.len() == 1 { "mod" } else { "mods" }));
+                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        for (i, m) in found.iter().enumerate() {
+                            card(ui, |ui| {
+                                ui.set_min_width(440.0);
+                                ui.label(RichText::new(format!("{}  {}", m.name, m.version)).strong());
+                                ui.label(RichText::new(format!("mods\\{}, {} files, {}", m.id, m.files, mb(m.bytes))).size(12.0).color(MUTED));
+                                if !m.source.is_empty() {
+                                    ui.add(egui::Label::new(RichText::new(format!("Source: {}", m.source)).size(12.0).color(MUTED)).wrap());
+                                }
+                                if let Some((v, b)) = &m.existing {
+                                    ui.label(RichText::new(format!("Already installed: version {}, {}. This zip: version {}, {}.", if v.is_empty() { "unknown" } else { v.as_str() }, mb(*b), if m.version.is_empty() { "unknown" } else { m.version.as_str() }, mb(m.bytes))).size(12.0).color(AMBER));
+                                    ui.horizontal(|ui| {
+                                        ui.radio_value(&mut replace[i], false, "Keep the installed one");
+                                        ui.radio_value(&mut replace[i], true, "Replace it");
+                                    });
+                                }
+                            });
+                        }
+                    });
+                    ui.label(RichText::new("Added mods are switched on, at the end of the load order. Nothing in the zip is run.").size(12.0).color(MUTED));
+                    ui.horizontal(|ui| {
+                        if ui.button(RichText::new("Add").color(RED)).clicked() {
+                            install = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+                if install {
+                    let ids: BTreeSet<String> = found.iter().zip(&replace).filter(|(_, r)| **r).map(|(m, _)| m.id.clone()).collect();
+                    let r = install_mod_zip(&game, &src, &ids);
+                    self.say(r);
+                    self.picked = None;
+                    self.reload_mods();
+                    close = true;
+                } else if !close {
+                    self.confirm = Confirm::ZipMods(src, found, replace);
+                }
+            }
             Confirm::Restore => {
                 egui::Window::new("Restore the stock game?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
                     let full_rules = self.data.as_ref().and_then(|d| d.state.game).map_or(false, |g| !g.installer_route);
@@ -2934,6 +3007,7 @@ impl eframe::App for App {
         if let Some(p) = dropped.iter().find(|p| p.extension().is_some_and(|ext| PACK_EXTENSIONS.iter().any(|kind| ext.eq_ignore_ascii_case(kind)))) {
             self.open_pack(p.clone());
         } else if let Some(p) = dropped.iter().find(|p| p.is_dir() || p.extension().map_or(false, |x| x.eq_ignore_ascii_case("zip"))) {
+            // a folder, or a mod .zip (its mods are listed first, 1.5.12)
             // a mod someone downloaded, dropped on the window (2026-12-06)
             if self.job.is_none() {
                 self.add_own(p.clone());

@@ -3,6 +3,7 @@
 ## 1.5.12
 - Updating removes mods from older releases that the new one no longer has, also ones installed before the launcher kept a record of them. Mods you added yourself are never touched.
 - Problems: REMOVE LEFTOVER MODS FROM OLD VERSIONS lists any such mods and asks before removing them.
+- Mods shared as a plain .zip (like D11.zip) open from Packs, ADD A MOD .ZIP, or a drop on the window. The launcher lists what the zip adds first (name, size, source), asks before replacing a mod you have, then switches the new mods on at the end of the load order. A zip with program files (.exe, .dll, scripts) or paths outside the mods folder is refused.
 
 ## 1.5.10
 - Online: joining a game (or being joined) no longer crashes the game. The radio asked Steam for its networking before Steam was ready.

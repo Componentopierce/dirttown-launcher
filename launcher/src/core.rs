@@ -2489,61 +2489,178 @@ pub fn add_own_folder(game: &Path, src: &Path) -> Res<String> {
     Ok(id)
 }
 
-/// Adds a mod that came as a .zip: unpacked into mods\.incoming_zip (paths checked), its root found (the folder that
-/// holds mod.toml, or the zip's one top folder, or the zip itself), then added as a folder. A .zip that is really a
-/// share pack (pack.toml inside) is refused here: packs go through the Packs page, which checks every file.
-pub fn add_own_zip(game: &Path, zip_path: &Path) -> Res<String> {
-    need_closed(game)?;
+/// One mod found in a .zip a player shared (1.5.12): read from the zip's file list, nothing unpacked yet.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct ZipMod {
+    /// where the mod sits in the zip: "" (mod.toml at the top), "D11/" or "Wrapper/D11/"
+    pub prefix: String,
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// the card's `source` line (a third-party mod names where it came from)
+    pub source: String,
+    pub files: usize,
+    pub bytes: u64,
+    /// a folder with this id is already in mods: its version and size
+    pub existing: Option<(String, u64)>,
+}
+
+/// The most a mod .zip may unpack to, all mods in it together.
+pub const ZIP_MAX_BYTES: u64 = 4 << 30;
+/// Files a mod never needs, refused inside a mod .zip: programs and scripts.
+const ZIP_REFUSED: [&str; 10] = ["exe", "dll", "bat", "ps1", "cmd", "scr", "com", "vbs", "msi", "lnk"];
+
+fn zip_entry_safe(name: &str) -> bool {
+    let n = name.replace('\\', "/");
+    !n.starts_with('/') && !n.contains(':') && !n.split('/').any(|c| c == "..")
+}
+
+fn card_of(text: &str) -> toml::Table {
+    toml::from_str::<toml::Table>(text).unwrap_or_default()
+}
+
+/// Reads a mod .zip's file list (nothing is unpacked) and finds the mods in it: a folder holding mod.toml (ours, or
+/// the game's own format = 2) at the top, one folder down, or inside one wrapper folder. Refuses a zip with unsafe
+/// paths, program files, more than ZIP_MAX_BYTES, or no mod at all.
+pub fn scan_mod_zip(game: &Path, zip_path: &Path) -> Res<Vec<ZipMod>> {
     let mut z = zip::ZipArchive::new(File::open(zip_path).map_err(e(&zip_path.display().to_string()))?)
-        .map_err(|_| format!("{} is not a zip file", zip_path.display()))?;
-    if z.by_name("pack.toml").is_ok() {
-        return Err("this zip is a Dirt Town share pack: open it under Packs instead".into());
+        .map_err(|_| format!("{} is not a zip file (or it is damaged)", zip_path.display()))?;
+    let mut names = Vec::new();
+    let mut unsafe_paths = Vec::new();
+    let mut programs = Vec::new();
+    let mut total = 0u64;
+    for i in 0..z.len() {
+        let f = z.by_index_raw(i).map_err(|x| format!("the zip is damaged ({x})"))?;
+        let name = f.name().replace('\\', "/");
+        if !zip_entry_safe(&name) || f.enclosed_name().is_none() {
+            unsafe_paths.push(name);
+            continue;
+        }
+        if !f.is_dir() {
+            let ext = name.rsplit('/').next().and_then(|b| b.rsplit_once('.')).map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
+            if ZIP_REFUSED.contains(&ext.as_str()) {
+                programs.push(name.clone());
+            }
+            total += f.size();
+            names.push((name, f.size()));
+        }
     }
+    if !unsafe_paths.is_empty() {
+        return Err(format!("This zip holds paths that would land outside the mods folder ({}). Nothing was added.", unsafe_paths.join(", ")));
+    }
+    if !programs.is_empty() {
+        return Err(format!("This zip holds program files: {}. A Dirt Town mod never needs a program or a DLL, so the launcher does not add it. Nothing was added.", programs.join(", ")));
+    }
+    if total > ZIP_MAX_BYTES {
+        return Err(format!("This zip unpacks to {}, more than the {} a mod .zip may hold. Nothing was added.", mb(total), mb(ZIP_MAX_BYTES)));
+    }
+    if names.iter().any(|(n, _)| n == "pack.toml") {
+        return Err("This zip is a Dirt Town pack: open it with \"Choose a pack file\" on the Packs page.".into());
+    }
+    // the mods: mod.toml at the top is one mod; else each folder one down holding mod.toml; else two down
+    let cards: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).filter(|n| n.rsplit('/').next() == Some("mod.toml")).collect();
+    let depth = |n: &str| n.matches('/').count();
+    let prefixes: Vec<String> = match (0..=2).find(|d| cards.iter().any(|c| depth(c) == *d)) {
+        Some(d) => cards.iter().filter(|c| depth(c) == d).map(|c| c[..c.len() - "mod.toml".len()].to_string()).collect(),
+        None => {
+            let packs: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).filter(|n| PACK_EXTENSIONS.iter().any(|x| n.to_ascii_lowercase().ends_with(&format!(".{x}")))).collect();
+            if let Some(p) = packs.first() {
+                return Err(format!("This zip has no Dirt Town mod in it, but it holds a pack ({p}): unzip it and open the pack on the Packs page."));
+            }
+            return Err("This zip has no Dirt Town mod in it (no mod.toml anywhere).".into());
+        }
+    };
+    let stem = zip_path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut out: Vec<ZipMod> = Vec::new();
+    for prefix in prefixes {
+        let mut text = String::new();
+        z.by_name(&format!("{prefix}mod.toml")).map_err(|x| format!("the zip is damaged ({x})"))?
+            .take(1 << 20).read_to_string(&mut text).map_err(|_| format!("{prefix}mod.toml is not text"))?;
+        let card = card_of(&text);
+        let s = |k: &str| card.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let folder = prefix.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_string();
+        let id = [id_from_name(&s("id")), id_from_name(&folder), id_from_name(&stem)].into_iter().find(|i| valid_id(i))
+            .ok_or_else(|| format!("the mod in \"{prefix}\" has no usable name; rename its folder to letters and digits"))?;
+        if out.iter().any(|m| m.id == id) {
+            return Err(format!("This zip holds two mods named {id}. Nothing was added."));
+        }
+        let (files, bytes) = names.iter().filter(|(n, _)| n.starts_with(&prefix)).fold((0, 0), |(f, b), (_, sz)| (f + 1, b + sz));
+        let dir = game.join("mods").join(&id);
+        let existing = dir.is_dir().then(|| {
+            let v = card_of(&fs::read_to_string(dir.join("mod.toml")).unwrap_or_default()).get("version").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+            let mut fl = Vec::new();
+            walk(&dir, "", &mut fl);
+            (v, fl.iter().map(|(_, p)| fs::metadata(p).map_or(0, |m| m.len())).sum())
+        });
+        let version = card.get("version").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+        let name = if s("name").is_empty() { id.clone() } else { s("name") };
+        out.push(ZipMod { prefix, id, name, version, source: s("source"), files, bytes, existing });
+    }
+    Ok(out)
+}
+
+/// Installs the mods `scan_mod_zip` found: each mod's files unpacked (paths checked again, sizes held to what the zip
+/// says) into mods\.incoming_zip, then put in mods\<id> so mod.toml sits directly in it. A mod already there is
+/// replaced only when its id is in `replace`, else skipped. Added mods are switched on, at the end of the load order.
+pub fn install_mod_zip(game: &Path, zip_path: &Path, replace: &BTreeSet<String>) -> Res<String> {
+    need_closed(game)?;
+    let found = scan_mod_zip(game, zip_path)?;
+    let mut z = zip::ZipArchive::new(File::open(zip_path).map_err(e(&zip_path.display().to_string()))?).map_err(|x| format!("the zip is damaged ({x})"))?;
     let tmp = game.join("mods").join(".incoming_zip");
     if tmp.exists() {
         fs::remove_dir_all(&tmp).map_err(e("clearing mods\\.incoming_zip"))?;
     }
-    let stem = zip_path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let unpack = tmp.join("x");
-    let r = (|| -> Res<String> {
-        for i in 0..z.len() {
-            let mut f = z.by_index(i).map_err(|x| format!("the zip is damaged ({x})"))?;
-            let Some(rel) = f.enclosed_name() else { return Err(format!("the zip holds an unsafe path \"{}\"; nothing was added", f.name())) };
-            let to = unpack.join(rel);
-            if f.is_dir() {
-                fs::create_dir_all(&to).map_err(e("making a folder"))?;
+    let mut added = Vec::new();
+    let mut skipped = Vec::new();
+    let r = (|| -> Res<()> {
+        for m in &found {
+            if m.existing.is_some() && !replace.contains(&m.id) {
+                skipped.push(m.id.clone());
                 continue;
             }
-            fs::create_dir_all(to.parent().unwrap()).map_err(e("making a folder"))?;
-            let mut out = File::create(&to).map_err(e(f.name()))?;
-            io::copy(&mut f, &mut out).map_err(|x| format!("the zip is damaged ({x})"))?;
-        }
-        // the root: where mod.toml is (shallowest), else the single top folder, else the zip itself
-        let mut files = Vec::new();
-        walk(&unpack, "", &mut files);
-        let card = files.iter().filter(|(r, _)| r.rsplit('/').next() == Some("mod.toml")).min_by_key(|(r, _)| r.matches('/').count());
-        let root = match card {
-            Some((_, p)) => p.parent().unwrap().to_path_buf(),
-            None => {
-                let tops: Vec<PathBuf> = fs::read_dir(&unpack).into_iter().flatten().flatten().map(|x| x.path()).collect();
-                if tops.len() == 1 && tops[0].is_dir() { tops[0].clone() } else { unpack.clone() }
+            let dst = tmp.join(&m.id);
+            fs::create_dir_all(&dst).map_err(e("making mods\\.incoming_zip"))?;
+            for i in 0..z.len() {
+                let mut f = z.by_index(i).map_err(|x| format!("the zip is damaged ({x})"))?;
+                let name = f.name().replace('\\', "/");
+                let Some(rel) = name.strip_prefix(&m.prefix) else { continue };
+                if f.is_dir() || rel.is_empty() {
+                    continue;
+                }
+                if !zip_entry_safe(rel) || f.enclosed_name().is_none() {
+                    return Err(format!("the zip holds an unsafe path \"{name}\"; nothing was added"));
+                }
+                let to = dst.join(rel);
+                fs::create_dir_all(to.parent().unwrap()).map_err(e("making a folder"))?;
+                let want = f.size();
+                let mut out = File::create(&to).map_err(e(&name))?;
+                let got = io::copy(&mut (&mut f).take(want + 1), &mut out).map_err(|x| format!("the zip is damaged ({x})"))?;
+                if got != want {
+                    return Err(format!("{name} is not the size the zip says; the zip is damaged. Nothing was added."));
+                }
             }
-        };
-        if files.is_empty() {
-            return Err("the zip is empty".into());
+            added.push(m.id.clone());
         }
-        // name it after the zip when the root is the zip itself or a nameless folder
-        let src = if root == unpack {
-            let named = tmp.join(id_from_name(&stem));
-            fs::rename(&unpack, &named).map_err(e("naming the mod's folder"))?;
-            named
-        } else {
-            root
-        };
-        add_own_folder(game, &src)
+        crate::locked::forget_all();
+        for id in &added {
+            add_folder(game, &tmp.join(id), id, &BTreeMap::new())?;
+        }
+        Ok(())
     })();
     fs::remove_dir_all(&tmp).ok();
-    r
+    r?;
+    // on, and last in the load order (my_spawns stays after everything)
+    let mut rows: Vec<(String, bool)> = list_mods(game).into_iter().map(|x| (x.id, x.on)).filter(|r| !added.contains(&r.0)).collect();
+    let at = rows.iter().position(|r| r.0 == crate::spawns::SPAWN_MOD).unwrap_or(rows.len());
+    for (k, id) in added.iter().enumerate() {
+        rows.insert(at + k, (id.clone(), true));
+    }
+    save_order(game, &rows)?;
+    let mut said = if added.is_empty() { "Nothing was added.".to_string() } else { format!("Added {} and switched {} on. {} load the next time the game starts.", added.join(", "), if added.len() == 1 { "it" } else { "them" }, if added.len() == 1 { "It" } else { "They" }) };
+    if !skipped.is_empty() {
+        said.push_str(&format!(" Kept the installed {}.", skipped.join(", ")));
+    }
+    Ok(said)
 }
 
 #[cfg(test)]
@@ -2731,6 +2848,92 @@ id = \"liebherr_r9400\"
         }
         let lo = loadorder(&g);
         assert!(!lo.contains("old_one") && !lo.contains("rec_old") && lo.contains("liebherr_r9400"), "{lo}");
+    }
+
+    fn mod_zip(root: &Path, file: &str, entries: &[(&str, &str)]) -> PathBuf {
+        let path = root.join(file);
+        let mut z = zip::ZipWriter::new(File::create(&path).unwrap());
+        let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (name, body) in entries {
+            z.start_file(*name, opt).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        path
+    }
+    fn zip_root(n: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("dtl_zip_{n}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = game(&root, "g", &["a", "my_spawns"]);
+        (root, g)
+    }
+
+    #[test]
+    fn zip_with_a_mod_at_the_top_goes_in_on_and_last() {
+        let (root, g) = zip_root("top");
+        let z = mod_zip(&root, "D11.zip", &[("mod.toml", "name = \"Cat D11\"\nversion = \"1.2\"\nsource = \"FS22 mod by someone\"\n"), ("machines/d11.toml", "x = 1\n")]);
+        let found = scan_mod_zip(&g, &z).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].id.as_str(), found[0].name.as_str(), found[0].version.as_str(), found[0].files), ("d11", "Cat D11", "1.2", 2));
+        assert_eq!(found[0].source, "FS22 mod by someone");
+        assert!(found[0].existing.is_none());
+        install_mod_zip(&g, &z, &BTreeSet::new()).unwrap();
+        assert!(g.join("mods/d11/mod.toml").is_file() && g.join("mods/d11/machines/d11.toml").is_file());
+        assert_eq!(order(&g), ["a", "d11", "my_spawns"]);
+        assert!(!g.join("mods/.incoming_zip").exists());
+    }
+
+    #[test]
+    fn zip_with_a_wrapper_folder_and_two_mods() {
+        let (root, g) = zip_root("wrap");
+        let z = mod_zip(&root, "pack.zip", &[
+            ("Shared Mods/D11/mod.toml", "id = \"cat_d11\"\nname = \"Cat D11\"\n"),
+            ("Shared Mods/D11/machines/d11.toml", "x = 1\n"),
+            ("Shared Mods/R9400/mod.toml", "format = 2\nid = \"liebherr_r9400\"\nname = \"Liebherr R9400\"\n\n[[item]]\nid = \"liebherr_r9400\"\nfile = \"r9400.toml\"\n"),
+            ("Shared Mods/R9400/r9400.toml", "y = 2\n"),
+            ("Shared Mods/readme.txt", "hi\n"),
+        ]);
+        let found = scan_mod_zip(&g, &z).unwrap();
+        assert_eq!(found.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["cat_d11", "liebherr_r9400"]);
+        install_mod_zip(&g, &z, &BTreeSet::new()).unwrap();
+        assert!(g.join("mods/cat_d11/mod.toml").is_file() && g.join("mods/cat_d11/machines/d11.toml").is_file());
+        assert!(g.join("mods/liebherr_r9400/r9400.toml").is_file());
+        assert!(fs::read_to_string(g.join("mods/liebherr_r9400/mod.toml")).unwrap().starts_with("format = 2"));
+        assert_eq!(order(&g), ["a", "cat_d11", "liebherr_r9400", "my_spawns"]);
+        // one folder down, no wrapper: the same two mods
+        let z2 = mod_zip(&root, "two.zip", &[("D11/mod.toml", "id = \"cat_d11\"\nversion = \"2\"\n"), ("R9400/mod.toml", "id = \"liebherr_r9400\"\n")]);
+        let found = scan_mod_zip(&g, &z2).unwrap();
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|m| m.existing.is_some()));
+        // installed already: kept unless asked to replace
+        let said = install_mod_zip(&g, &z2, &["cat_d11".to_string()].into_iter().collect()).unwrap();
+        assert!(said.contains("Kept the installed liebherr_r9400"), "{said}");
+        assert!(fs::read_to_string(g.join("mods/cat_d11/mod.toml")).unwrap().contains("version = \"2\""));
+        assert!(!g.join("mods/cat_d11/machines").exists());
+        assert!(g.join("mods/liebherr_r9400/r9400.toml").is_file());
+    }
+
+    #[test]
+    fn zip_slip_program_files_and_no_mod_are_refused() {
+        let (root, g) = zip_root("bad");
+        let slip = mod_zip(&root, "slip.zip", &[("mod.toml", "name = \"x\"\n"), ("../../evil.toml", "x\n")]);
+        let x = scan_mod_zip(&g, &slip).unwrap_err();
+        assert!(x.contains("outside the mods folder") && x.contains("evil.toml"), "{x}");
+        assert!(install_mod_zip(&g, &slip, &BTreeSet::new()).is_err());
+        assert!(!root.join("evil.toml").exists() && !g.join("evil.toml").exists());
+        let abs = mod_zip(&root, "abs.zip", &[("mod.toml", "name = \"x\"\n"), ("/etc/x.toml", "x\n")]);
+        assert!(scan_mod_zip(&g, &abs).unwrap_err().contains("outside the mods folder"));
+        let dll = mod_zip(&root, "dll.zip", &[("D11/mod.toml", "name = \"x\"\n"), ("D11/version.dll", "MZ"), ("D11/setup.BAT", "x")]);
+        let x = scan_mod_zip(&g, &dll).unwrap_err();
+        assert!(x.contains("D11/version.dll") && x.contains("D11/setup.BAT") && x.contains("never needs a program or a DLL"), "{x}");
+        assert!(install_mod_zip(&g, &dll, &BTreeSet::new()).is_err());
+        assert!(!g.join("mods/d11").exists());
+        let none = mod_zip(&root, "none.zip", &[("readme.txt", "hi\n"), ("pics/a.jpg", "x")]);
+        assert!(scan_mod_zip(&g, &none).unwrap_err().contains("no Dirt Town mod in it"));
+        let deep = mod_zip(&root, "deep.zip", &[("a/b/c/mod.toml", "name = \"x\"\n")]);
+        assert!(scan_mod_zip(&g, &deep).unwrap_err().contains("no Dirt Town mod in it"));
+        assert_eq!(order(&g), ["a", "my_spawns"]);
     }
 
     #[test]

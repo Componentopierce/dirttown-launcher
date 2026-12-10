@@ -591,7 +591,7 @@ unsafe fn draw(m: &mut Menu) {
                 }
                 rx -= bw + fs * 0.5;
             } else {
-                let v = &r.m.version;
+                let v = &if r.m.native { format!("game format  {}", r.m.version) } else { r.m.version.clone() };
                 let vw = v.len() as f32 * s_small * 0.55;
                 ui.text(body, s_small, rx - vw, cy - s_small * 0.55, lk.muted, v);
                 rx -= vw + fs * 0.6;
@@ -633,7 +633,7 @@ unsafe fn draw(m: &mut Menu) {
             ui.text(hb, s_head * 1.35, cx, cy, lk.ink, &name.to_uppercase());
             cy += s_head * 1.8;
             let by = if r.m.author.is_empty() { String::new() } else { format!("by {}   ", r.m.author) };
-            ui.text(body, s_small, cx, cy, lk.muted, &format!("{by}version {}", if r.m.version.is_empty() { "?" } else { &r.m.version }));
+            ui.text(body, s_small, cx, cy, lk.muted, &format!("{by}version {}{}", if r.m.version.is_empty() { "?" } else { &r.m.version }, if r.m.native { "   game format" } else { "" }));
             cy += s_small * 1.9;
             // 2026-12-06, the user ("get rid of all this"): no build notes, no state or patch lines; only a real
             // description, and only what is wrong (a missing mod it needs, a clash, a problem at the last start)

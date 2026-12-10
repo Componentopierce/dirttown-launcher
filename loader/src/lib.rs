@@ -425,15 +425,56 @@ pub struct ModToml {
     /// set by a mod made for the Dirt Town Mod Loader 2.0 (`loader = "2.0"`)
     #[serde(default)]
     pub loader: String,
+    /// the game's own mod format (2.2.6): `format = 2` or `[[item]]` tables, as a Workshop mod writes it. The game reads
+    /// that file itself; for us it has no patches and no needs.
+    #[serde(skip)]
+    pub native: bool,
+}
+
+/// mod.toml text as a card (2.2.6). Any text that is TOML gives a card: a version written as a number is that number
+/// as text, keys we do not know are left alone, and a key of ours with a value of another type is dropped (and named
+/// in the second value). Err only when the text is not TOML at all.
+fn parse_card(text: &str) -> Result<(ModToml, Vec<String>), toml::de::Error> {
+    let mut t: toml::Table = toml::from_str(text)?;
+    if let Some(v) = t.get_mut("version") {
+        match v {
+            toml::Value::Integer(i) => *v = toml::Value::String(i.to_string()),
+            toml::Value::Float(f) => *v = toml::Value::String(f.to_string()),
+            _ => {}
+        }
+    }
+    let native = t.get("format").is_some_and(|f| f.as_integer() == Some(2)) || t.get("item").is_some_and(|i| i.is_array());
+    let mut dropped = Vec::new();
+    let keys: Vec<String> = t.keys().cloned().collect();
+    for k in keys {
+        let mut one = toml::Table::new();
+        one.insert(k.clone(), t[&k].clone());
+        if toml::Value::Table(one).try_into::<ModToml>().is_err() {
+            t.remove(&k);
+            dropped.push(k);
+        }
+    }
+    let mut m: ModToml = toml::Value::Table(t).try_into()?;
+    m.native = native;
+    if native {
+        m.needs_patches.clear();
+        m.depends.clear();
+        m.only_with.clear();
+        m.conflicts.clear();
+    }
+    Ok((m, dropped))
 }
 
 /// Reads mods\<id>\mod.toml. A name that is not given is made from the id; a description that is not given is the
 /// file's first comment lines, unless they are a generator's note.
 pub fn mod_card(mods_dir: &Path, id: &str) -> (ModToml, bool) {
     let text = std::fs::read_to_string(mods_dir.join(id).join("mod.toml")).unwrap_or_default();
-    let parsed = toml::from_str::<ModToml>(&text);
+    let parsed = parse_card(&text);
     let ok = parsed.is_ok() || text.is_empty();
-    let mut m = parsed.unwrap_or_default();
+    let (mut m, dropped) = parsed.unwrap_or_default();
+    if !dropped.is_empty() {
+        log(&format!("mods: {id}: mod.toml key(s) {} have a value of another type; ignored", dropped.join(", ")));
+    }
     if m.name.is_empty() {
         m.name = id.split('_').filter(|w| !w.is_empty()).map(|w| {
             let mut c = w.chars();
@@ -806,7 +847,7 @@ unsafe fn init() {
         list.retain(|(_, p)| !plugins.iter().any(|(_, q, _)| q == p)); // a plug-in DLL is code, not a game file
         cards.push((id.clone(), mt.clone()));
         let n_locked = locked.as_ref().map_or(0, |c| c.entries.len());
-        log(&format!("mods: {id} {} ({} files{}{})", mt.version, list.len() + n_locked,
+        log(&format!("mods: {id} {}{} ({} files{}{})", mt.version, if mt.native { " (game format)" } else { "" }, list.len() + n_locked,
                      if locked.is_some() { format!(", {n_locked} of them locked in mod.dtenc") } else { String::new() },
                      if mt.needs_patches.is_empty() { String::new() } else { format!(", needs {}", mt.needs_patches.join(" ")) }));
         groups.extend(mt.needs_patches);
@@ -1404,6 +1445,34 @@ mod code_mod_tests {
         std::fs::write(dir.join("mod.toml"), "name = \"x\"\n").unwrap();
         let (m, _) = mod_card(&root, "trainer");
         assert!(m.files_root.is_empty() && m.plugins.is_empty() && !m.plugin_checks_build);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn game_format_card() {
+        // a Workshop mod in the game's own format (mods\liebherr_r9400\mod.toml, 2026-12-10)
+        let (m, dropped) = parse_card("format = 2\nid = \"liebherr_r9400\"\nname = \"Liebherr R9400\"\nversion = 2\n\n[[item]]\nid = \"liebherr_r9400\"\nfile = \"r9400.toml\"\n").unwrap();
+        assert!(m.native && dropped.is_empty());
+        assert_eq!((m.name.as_str(), m.version.as_str()), ("Liebherr R9400", "2"));
+        assert!(m.needs_patches.is_empty() && m.depends.is_empty());
+        // [[item]] alone is enough
+        assert!(parse_card("[[item]]\nid = \"a\"\n").unwrap().0.native);
+        // ours: a string version, unknown keys left alone
+        let (m, dropped) = parse_card("name = \"x\"\nversion = \"1.2\"\nwhatever = { a = 1 }\nneeds_patches = [\"p\"]\n").unwrap();
+        assert!(!m.native && dropped.is_empty());
+        assert_eq!((m.version.as_str(), m.needs_patches.len()), ("1.2", 1));
+        // a float version, a key of ours with another type: dropped, the rest kept
+        let (m, dropped) = parse_card("version = 1.5\ndepends = \"bobblehead\"\nname = \"y\"\n").unwrap();
+        assert_eq!((m.version.as_str(), m.name.as_str(), m.depends.len()), ("1.5", "y", 0));
+        assert_eq!(dropped, vec!["depends".to_string()]);
+        // not TOML: still an error
+        assert!(parse_card("name = ").is_err());
+        // through mod_card: readable
+        let root = std::env::temp_dir().join(format!("dtl_native_{}", std::process::id()));
+        std::fs::create_dir_all(root.join("r")).unwrap();
+        std::fs::write(root.join("r").join("mod.toml"), "format = 2\nversion = 2\n").unwrap();
+        let (m, ok) = mod_card(&root, "r");
+        assert!(ok && m.native && m.version == "2");
         std::fs::remove_dir_all(&root).ok();
     }
 

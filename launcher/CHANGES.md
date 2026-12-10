@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.6
+- The 27267753 staging port can reuse your existing models and maps pack.
+
 ## 1.5.5
 - Restores protected models and maps that the 1.5.4 sideloader skipped. Your installed packs and saves carry over.
 

@@ -30,6 +30,7 @@ pub struct Asset {
     pub size: u64,
     /// lower-case hex SHA-256, from the API's "digest": "sha256:<hex>"
     pub sha256: Option<String>,
+    shared_base: bool,
 }
 #[derive(Clone, Debug)]
 pub struct Release {
@@ -88,6 +89,7 @@ fn releases_url() -> String {
 
 // Older launchers use .dtstage for 27236198.
 const STAGING4_PACK_SUFFIX: &str = ".dtstage-27267753";
+const STAGING4_SHARED_PACK_SUFFIX: &str = ".dtstage-shared-27267753";
 
 /// A release's launcher and mods pack assets.
 fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Option<Asset>, Option<Asset>) {
@@ -101,10 +103,11 @@ fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Optio
         let url = a.get("browser_download_url").and_then(|x| x.as_str()).unwrap_or("").to_string();
         let size = a.get("size").and_then(|x| x.as_u64()).unwrap_or(0);
         let sha256 = a.get("digest").and_then(|x| x.as_str()).and_then(|d| d.strip_prefix("sha256:")).map(|h| h.to_ascii_lowercase());
-        let asset = Asset { name: name.clone(), url, size, sha256 };
+        let shared_staging4 = name.strip_suffix(STAGING4_SHARED_PACK_SUFFIX);
+        let asset = Asset { name: name.clone(), url, size, sha256, shared_base: shared_staging4.is_some() };
         let public_pack = name.strip_suffix(".dtpublic");
         let staging_pack = name.strip_suffix(".dtstage");
-        let staging4_pack = name.strip_suffix(STAGING4_PACK_SUFFIX);
+        let staging4_pack = shared_staging4.or_else(|| name.strip_suffix(STAGING4_PACK_SUFFIX));
         if public_pack.is_some() || staging_pack.is_some() || staging4_pack.is_some() {
             scoped = true;
             let stem = match build {
@@ -131,12 +134,26 @@ fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Optio
 
 fn has_scoped_pack(release: &serde_json::Value) -> bool {
     release["assets"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str())
-        .any(|name| name.ends_with(".dtpublic") || name.ends_with(".dtstage") || name.ends_with(STAGING4_PACK_SUFFIX))
+        .any(|name| name.ends_with(".dtpublic") || name.ends_with(".dtstage") || name.ends_with(STAGING4_PACK_SUFFIX) || name.ends_with(STAGING4_SHARED_PACK_SUFFIX))
 }
 
 #[cfg(test)]
 mod asset_tests {
     use super::*;
+
+    #[test]
+    fn staging_shared_asset_selects_only_the_matching_build() {
+        let release = serde_json::json!({"assets": [
+            {"name": "staging_tools.dtstage-shared-27267753"},
+        ]});
+        assert!(has_scoped_pack(&release));
+        let tools = assets_of(&release, Some(27267753)).1.unwrap();
+        assert_eq!(tools.name, "staging_tools.dtpack");
+        assert!(tools.shared_base);
+        for build in [27184849, 27236198] {
+            assert!(assets_of(&release, Some(build)).1.is_none());
+        }
+    }
 
     #[test]
     fn routes_public_and_staging_packs() {
@@ -193,7 +210,6 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     let list = if own_pack.is_none() || own_base.is_none() { published() } else { Vec::new() };
     let own_scoped = has_scoped_pack(&v);
     let scoped = own_scoped || list.iter().any(has_scoped_pack);
-    let legacy_base = !scoped || build.is_some_and(|b| crate::core::same_family(b, crate::core::FULL.build));
     let (pack_tag, pack) = match own_pack {
         Some(p) => (tag.clone(), Some(p)),
         None if own_scoped => (String::new(), None),
@@ -202,10 +218,13 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
                 (release["tag_name"].as_str().unwrap_or("").to_string(), asset)
             })).map_or((String::new(), None), |(tag, pack)| (tag, Some(pack))),
     };
+    let base_supported = !scoped
+        || build.is_some_and(|b| crate::core::same_family(b, crate::core::FULL.build))
+        || pack.as_ref().is_some_and(|asset| asset.shared_base);
     let (base_tag, base) = match own_base {
-        Some(p) => (tag.clone(), Some(p)),
-        None if !legacy_base => (String::new(), None),
-        None => newest_of(&list, build, |a| a.2).map_or((String::new(), None), |(t, p)| (t, Some(p))),
+        Some(p) if base_supported => (tag.clone(), Some(p)),
+        _ if !base_supported => (String::new(), None),
+        _ => newest_of(&list, build, |a| a.2).map_or((String::new(), None), |(t, p)| (t, Some(p))),
     };
     let beside = |p: &Asset| packs_here.iter().any(|(n, s)| n.eq_ignore_ascii_case(&p.name) && *s == p.size);
     let pack = pack.filter(|p| !beside(p));
@@ -299,9 +318,7 @@ fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String
     if set.is_empty() && !bundled.is_empty() {
         return Err("No bundled mod pack matches this game build. The existing packs and installed mods have been kept.".into());
     }
-    if st.stock_game().is_some_and(|g| crate::core::same_family(g.build, crate::core::FULL.build))
-        && crate::core::base_needed_in(&set)
-    {
+    if crate::core::base_needed_in(&set) {
         return Err("The models and maps pack is missing. Use Set Up Mods on the Start page to download it.".into());
     }
     if st.stock_game().is_some_and(|g| g.build == crate::core::STAGING3.build || g.build == crate::core::STAGING4.build) && !set.is_empty() {
@@ -345,7 +362,9 @@ pub fn setup(game: &Path, st: &crate::core::GameState, pr: &Progress, cancel: &A
         for asset in [Some(base), rel.pack].into_iter().flatten() {
             let path = dir.join(&asset.name);
             download(&asset, &path, pr, cancel)?;
-            crate::core::pack_fits(&crate::core::read_pack(&path)?, st)?;
+        }
+        if crate::core::base_needed_in(&crate::core::release_set(st)) {
+            return Err("The downloaded base pack does not match the Tools pack for this Steam build.".into());
         }
     }
     set_up(game, &crate::core::game_state(game), pr)
@@ -445,10 +464,11 @@ pub fn run(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBoo
             download(p, &dir.join(&p.name), pr, cancel)?;
         }
         let st = crate::core::game_state(game);
+        let set = crate::core::release_set(&st);
         for p in &packs {
             let path = dir.join(&p.name);
             let manifest = crate::core::read_pack(&path)?;
-            crate::core::pack_fits(&manifest, &st)
+            crate::core::validate_setup_pack(&path, &manifest, &st, &set)
                 .map_err(|why| format!("{} was downloaded for a different or unsupported game installation: {why}", p.name))?;
         }
         pr.say("setting up the new mods");

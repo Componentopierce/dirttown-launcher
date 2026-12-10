@@ -232,9 +232,13 @@ fn reset_order_to(game: &Path, set: &[(PathBuf, PackManifest)]) -> Res<String> {
 /// alone; otherwise the base goes in first, and a full pack older than the base before it, so the newer files win.
 pub fn release_set_from(packs: &[(PathBuf, PackManifest)], st: &GameState) -> Vec<(PathBuf, PackManifest)> {
     let fits: Vec<&(PathBuf, PackManifest)> = packs.iter().filter(|(_, m)| pack_fits(m, st).is_ok()).collect();
-    let base = fits.iter().filter(|(p, m)| pack_kind(p, m) == PackKind::Base).max_by_key(|(_, m)| m.made_unix).copied();
     let dt = fits.iter().filter(|(p, m)| pack_kind(p, m) != PackKind::Base)
         .max_by_key(|(_, m)| (is_release(m) || public_tools_update(m), m.made_unix)).copied();
+    let base = if let Some((_, tools)) = dt.filter(|(_, m)| staging_tools_needs_base(m)) {
+        packs.iter().find(|(p, m)| is_shared_staging_base(p, m, tools, st))
+    } else {
+        fits.iter().filter(|(p, m)| pack_kind(p, m) == PackKind::Base).max_by_key(|(_, m)| m.made_unix).copied()
+    };
     match (base, dt) {
         (None, None) => Vec::new(),
         (Some(b), None) => vec![b.clone()],
@@ -248,6 +252,34 @@ pub fn release_set_from(packs: &[(PathBuf, PackManifest)], st: &GameState) -> Ve
         }
     }
 }
+fn staging_tools_needs_base(tools: &PackManifest) -> bool {
+    tools.game.build == STAGING4.build
+        && tools.game.app_id == STAGING4.app_id
+        && tools.name.starts_with(RELEASE_NAME)
+        && tools.name.to_ascii_lowercase().contains("tools")
+        && tools.base_manifest_sha256.len() == 64
+        && tools.base_manifest_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_shared_staging_base(path: &Path, base: &PackManifest, tools: &PackManifest, st: &GameState) -> bool {
+    st.stock_game().is_some_and(|g| g.build == STAGING4.build)
+        && staging_tools_needs_base(tools)
+        && pack_fits(tools, st).is_ok()
+        && pack_kind(path, base) == PackKind::Base
+        && is_release(base)
+        && base.game.app_id == FULL.app_id
+        && same_family(base.game.build, FULL.build)
+        && base.manifest_sha256 == tools.base_manifest_sha256
+}
+
+/// A public base is usable on staging only with the matching ported Tools package.
+pub fn validate_setup_pack(path: &Path, manifest: &PackManifest, st: &GameState, set: &[(PathBuf, PackManifest)]) -> Res<()> {
+    match pack_fits(manifest, st) {
+        Err(_) if set.iter().any(|(_, tools)| is_shared_staging_base(path, manifest, tools, st)) => Ok(()),
+        result => result,
+    }
+}
+
 /// The same from the packs beside the launcher now.
 pub fn release_set(st: &GameState) -> Vec<(PathBuf, PackManifest)> {
     let packs: Vec<(PathBuf, PackManifest)> = bundled_packs().into_iter().filter_map(|p| read_pack(&p).ok().map(|m| (p, m))).collect();
@@ -1432,6 +1464,11 @@ pub struct PackManifest {
     /// Default load order for a fresh setup, when different from the legacy order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup_order: Option<Vec<String>>,
+    /// The exact shared base manifest this staging Tools pack was ported against.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    base_manifest_sha256: String,
+    #[serde(skip)]
+    manifest_sha256: String,
     #[serde(default, rename = "mod")]
     pub mods: Vec<PackMod>,
 }
@@ -1507,7 +1544,8 @@ pub fn read_pack(path: &Path) -> Res<PackManifest> {
     let mut z = open_zip(path)?;
     let mut text = String::new();
     z.by_name("pack.toml").map_err(|_| "this file has no pack.toml: not a Dirt Town share pack".to_string())?.read_to_string(&mut text).map_err(e("pack.toml"))?;
-    let m: PackManifest = toml::from_str(&text).map_err(e("pack.toml"))?;
+    let mut m: PackManifest = toml::from_str(&text).map_err(e("pack.toml"))?;
+    m.manifest_sha256 = format!("{:x}", Sha256::digest(text.as_bytes()));
     if m.format == PACK_FORMAT_LOCKED && !crate::locked::have_key() {
         return Err(format!("\"{}\" is a protected pack: {}. Nothing was changed.", m.name, crate::locked::NEED_OFFICIAL));
     }
@@ -1651,17 +1689,22 @@ fn split_release_order(mods: &Path, path: &Path, m: &PackManifest, rows: &[(Stri
     Some(if kind == PackKind::Base { order.iter().cloned().chain(partner).collect() } else { partner.into_iter().chain(order.iter().cloned()).collect() })
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum PackImport {
+enum PackImport<'a> {
     Manual,
     Setup,
+    SharedBaseSetup(&'a str),
     Server,
 }
 
 #[allow(clippy::too_many_arguments)]
-fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress, mode: PackImport) -> Res<ImportReport> {
+fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, allow_plugins: bool, st: &GameState, pr: &Progress, mode: PackImport<'_>) -> Res<ImportReport> {
     let m = read_pack(path)?;
     let release = mode != PackImport::Manual && is_release(&m);
-    pack_fits(&m, st)?;
+    match mode {
+        PackImport::SharedBaseSetup(expected) if m.manifest_sha256 == expected => {}
+        PackImport::SharedBaseSetup(_) => return Err("The shared base pack changed before setup could read it.".into()),
+        _ => pack_fits(&m, st)?,
+    }
     need_closed(game)?;
     let chosen: Vec<&PackMod> = m.mods.iter().filter(|md| only.map_or(true, |o| o.contains(&md.id))).collect();
     if chosen.is_empty() {
@@ -1761,7 +1804,7 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
     let mut rows = before;
     for id in m.setup_order().iter().filter(|i| chosen.iter().any(|md| &md.id == *i)) {
         match rows.iter_mut().find(|r| &r.0 == id) {
-            Some(r) if mode != PackImport::Setup => r.1 = true,
+            Some(r) if matches!(mode, PackImport::Manual | PackImport::Server) => r.1 = true,
             // Setup and Update keep the player's existing choice for this mod.
             Some(_) => {}
             None => rows.push((id.clone(), true)),
@@ -1931,6 +1974,7 @@ pub fn export_pack(game: &Path, ids: &[String], off: &[String], with_game_files:
             order: order.iter().filter(|id| !off.contains(id)).cloned().collect(),
             setup_order: None,
             mods: Vec::new(),
+            ..Default::default()
         };
         for m in &chosen {
             pr.say(&format!("packing {}", m.id));
@@ -2255,6 +2299,13 @@ pub fn bundled_packs() -> Vec<PathBuf> {
 /// The start page's one button: the sideloader if it is missing, then the pack that came with the launcher (its
 /// plug-ins allowed: the pack beside the launcher came with it, and its README names them).
 pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress) -> Res<String> {
+    let set: Vec<(PathBuf, PackManifest)> = packs.iter().map(|p| Ok((p.clone(), read_pack(p)?))).collect::<Res<_>>()?;
+    if base_needed_in(&set) && set.iter().any(|(_, m)| staging_tools_needs_base(m)) {
+        return Err("The staging Tools pack needs its matching models and maps pack.".into());
+    }
+    for (p, m) in &set {
+        validate_setup_pack(p, m, st, &set)?;
+    }
     let mut said = Vec::new();
     // the saves first (1.3.7): a save the game refuses after a change is moved, not lost, but players lose track of it
     pr.say("backing up your saves");
@@ -2266,22 +2317,28 @@ pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress)
         install_sideloader(game)?;
         said.push("the sideloader is in".to_string());
     }
-    // every pack of the set (1.4.1: the base pack, then the tools pack), then one removal over all of them
+    // On staging, install the compatibility overrides before mounting the shared base.
+    // Preserve the set's canonical load order when applying the installed mods below.
+    let mut install_order: Vec<_> = set.iter().collect();
+    install_order.sort_by_key(|(_, manifest)| pack_fits(manifest, st).is_err());
     let mut n = 0;
-    let mut ms = Vec::new();
-    for p in packs {
-        let r = import_inner(game, &game.join("mods"), p, None, true, st, pr, PackImport::Setup)?;
+    for (p, m) in install_order {
+        let mode = if pack_fits(m, st).is_ok() {
+            PackImport::Setup
+        } else {
+            PackImport::SharedBaseSetup(&m.manifest_sha256)
+        };
+        let r = import_inner(game, &game.join("mods"), p, None, true, st, pr, mode)?;
         n += r.added.len() + r.replaced.len();
-        ms.push(read_pack(p)?);
     }
     if !packs.is_empty() {
         said.push(format!("{n} mods installed"));
         let mods = game.join("mods");
         // the whole set's order (base, then tools), so a split release loads like one full pack
-        let order: Vec<String> = { let mut v: Vec<String> = Vec::new(); for m in &ms { for id in m.setup_order() { if !v.contains(id) { v.push(id.clone()); } } } v };
+        let order = set_order(&set);
         let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
         save_order_in(&mods, &in_release_order(rows, &order))?;
-        let refs: Vec<&PackManifest> = ms.iter().collect();
+        let refs: Vec<&PackManifest> = set.iter().map(|(_, manifest)| manifest).collect();
         let gone = dropped_by_set(&mods, &refs);
         if !gone.is_empty() {
             crate::locked::forget_all();
@@ -2471,6 +2528,32 @@ mod order_tests {
         let set = release_set_from(&[base.clone(), old, tools.clone()], &public);
         assert_eq!(set.iter().map(|(file, _)| file).collect::<Vec<_>>(), [&base.0, &tools.0]);
         assert!(!base_needed_in(&set));
+    }
+
+    #[test]
+    fn staging_reuses_only_the_base_its_tools_declare() {
+        let mut staging = st();
+        staging.game = Some(&STAGING4);
+        let digest = "a".repeat(64);
+        let base = (PathBuf::from("shared.dtbase"), PackManifest {
+            name: "Dirt Town mods base".into(), salt: "signed".into(), manifest_sha256: digest.clone(),
+            game: PackGame { app_id: FULL.app_id, build: FULL.build, ..Default::default() },
+            ..Default::default()
+        });
+        let tools = (PathBuf::from("staging.dtpack"), PackManifest {
+            name: "Dirt Town mods staging Tools".into(), base_manifest_sha256: digest,
+            game: PackGame { app_id: STAGING4.app_id, build: STAGING4.build, ..Default::default() },
+            ..Default::default()
+        });
+        let mut different = base.clone();
+        different.1.manifest_sha256 = "b".repeat(64);
+        assert!(pack_fits(&base.1, &staging).is_err());
+        assert!(release_set_from(&[base.clone()], &staging).is_empty());
+        let mismatch = release_set_from(&[different, tools.clone()], &staging);
+        assert!(base_needed_in(&mismatch));
+        let matched = release_set_from(&[base.clone(), tools.clone()], &staging);
+        assert_eq!(matched.iter().map(|(path, _)| path).collect::<Vec<_>>(), [&base.0, &tools.0]);
+        assert!(!base_needed_in(&matched));
     }
 
     #[test]

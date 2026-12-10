@@ -400,6 +400,10 @@ pub struct ModToml {
     pub needs_patches: Vec<String>,
     #[serde(default)]
     pub depends: Vec<String>,
+    /// load this mod only when every mod named here is in the load order (1.5.7: dozer_blade_fix_bobble carries walk
+    /// files keyed to bobblehead's meshes; with bobblehead off they would point at the wrong mesh)
+    #[serde(default)]
+    pub only_with: Vec<String>,
     #[serde(default)]
     pub conflicts: Vec<String>,
     /// built-in code features this mod switches on (shown only; the switch itself is the mod's settings file)
@@ -754,6 +758,10 @@ unsafe fn init() {
         let (mt, card_ok) = mod_card(&mods_dir, id);
         if mt.excluded_builds.contains(&kb.id) {
             log(&format!("mods: {id} has no content for build {}, skipped", kb.id));
+            continue;
+        }
+        if let Some(w) = mt.only_with.iter().find(|w| !ids.contains(*w)) {
+            log(&format!("mods: {id} loads only with {w}, which is not in the load order; skipped"));
             continue;
         }
         if !card_ok {

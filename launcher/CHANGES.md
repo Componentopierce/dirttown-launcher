@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.11
+- The launcher has its own icon, a DT badge in Dirt Town's colours, in Explorer, the taskbar and the title bar.
+
 ## 1.5.10
 - Online: joining a game (or being joined) no longer crashes the game. The radio asked Steam for its networking before Steam was ready.
 

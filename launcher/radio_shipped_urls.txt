@@ -14,3 +14,9 @@ https://listen.181fm.com/181-yachtrock_128k.mp3
 https://ssl.rockhost.com/proxy/gdradiov2?mp=%2Fstream
 https://stations.radio-host.com/proxy/thegratefuldeadlive/stream
 https://us2.maindigitalstream.com/ssl/7713
+http://tuner.country108.com/;
+https://ice5.somafm.com/bootliquor-320-mp3
+https://stream3.megarockradio.net:80/
+https://digitalaudiobroadcasting.net:1045/stream
+http://icy.unitedradio.it/VirginRock70.mp3
+https://stream.rockantenne.de/heavy-metal/stream/mp3

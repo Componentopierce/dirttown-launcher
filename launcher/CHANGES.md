@@ -1,6 +1,8 @@
 # What's new
 
 ## 1.5.14
+- Fixed a crash when spawning a second machine of a model the map already has (e.g. the Volvo L90 high-tip on Emberfall).
+- Radio: the default stations moved to streams that don't play an advert each time you tune in.
 - Radio: updating keeps your favourite stations, your hearing range and the stations you pasted in. Before, an update wiped them.
 
 ## 1.5.13

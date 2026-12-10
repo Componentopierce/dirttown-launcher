@@ -1,6 +1,6 @@
 # What's new
 
-## 1.5.9
+## 1.5.10
 - The launcher has its own icon, a DT badge in Dirt Town's colours, in Explorer, the taskbar and the title bar.
 
 ## 1.5.7

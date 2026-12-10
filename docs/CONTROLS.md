@@ -237,20 +237,20 @@ The portable radio (mods/dt_tools): on foot anywhere on any map, online too.
 | Flip through your starred stations only (on / off) | Home |  |
 | Star / unstar the station on the dial | End |  |
 | Next / previous track (TAPE) | . / , | Hold Y, press A / X |
-| Tune to a stream url you copied | / |  |
+| Tune to a stream url you copied (kept in your favourites) | / |  |
 | Hearing range: 10, 20, 30, 50, 90 m, whole map | ' | Hold Y, press B |
 | Station browser (near the radio): open / close | `\` | Hold Y, press the right stick |
 | In the browser: play / favourite / back | Enter / F / Backspace | A / X / B |
 
 The dial holds 39 stations by genre (country, rock, pop, hip hop and R&B, oldies, blues and jazz, electronic and world, classical), then TAPE, your own music (mp3, ogg, wav or flac files in mods/dt_tools/radio_music). Flip fast: a station connects once the dial rests for a moment, and static plays while it turns.
 
-Add stations in mods/dt_tools/radio_stations.toml, or copy a stream url and press /: the radio tunes to it and keeps it.
+Your own stations: copy a stream url and press /. The radio tunes to it and keeps it in your favourites (do not edit radio_stations.toml: online play compares it).
 
 The station browser lists the internet radio directory (Radio Browser): pick a station to play it for everybody online, and F keeps it in your favourites.
 
 The radio is also in the spawner (MACHINES tab). It gets quieter the further you walk from it and is silent past its hearing range (starts at 70 m; the range key changes it). Volume goes up to 300%. It sounds muffled behind walls and far away, and echoes in big spaces.
 
-Online, the host's radio is everyone's: everybody hears the same station, or the same track at the same place, at the same volume, and anyone can carry it, tune it or turn it up. Each player streams the station for themselves.
+Online, only the host controls the radio (guests can still carry it). Only the host streams the station, and everyone hears it in sync.
 
 The controller chords work on foot. The keys are set in mods/dt_tools/dt_radio.toml.
 

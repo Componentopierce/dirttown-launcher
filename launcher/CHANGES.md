@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.12
+- Updating removes mods from older releases that the new one no longer has, also ones installed before the launcher kept a record of them. Mods you added yourself are never touched.
+- Problems: REMOVE LEFTOVER MODS FROM OLD VERSIONS lists any such mods and asks before removing them.
+
 ## 1.5.10
 - Online: joining a game (or being joined) no longer crashes the game. The radio asked Steam for its networking before Steam was ready.
 

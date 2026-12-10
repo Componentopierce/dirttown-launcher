@@ -1615,40 +1615,111 @@ pub struct ImportReport {
 /// written before 1.3.8 with this name came from a release.
 pub const RELEASE_NAME: &str = "Dirt Town mods";
 
-/// The mods a release pack (SET UP MODS, UPDATE) takes away: those an earlier release put in (their file list in
-/// mods\.installed says `release = true`, or, written before 1.3.8, names a release pack) that this one no longer
-/// carries. The player's own mods and mods from packs opened on the Packs page are never in it.
+/// Every mod id a GitHub release pack has carried (shipped_ids.txt, written by shipped_ids.py from the packs'
+/// pack.toml files). A folder with one of these ids came from us, whether or not a file list in mods\.installed
+/// says so: launchers before 1.3.8 wrote none, and from 1.5.2 the public update packs were not taken for releases.
+const SHIPPED_IDS: &str = include_str!("../shipped_ids.txt");
+pub(crate) fn shipped_ids() -> std::collections::BTreeSet<&'static str> {
+    SHIPPED_IDS.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+
+/// One of our release packs: a "Dirt Town mods" release, or (1.5.2 on) a "Dirt Town 1.5.x public game update".
+pub(crate) fn official(m: &PackManifest) -> bool {
+    is_release(m) || public_tools_update(m)
+}
+
+/// The mods a release pack (SET UP MODS, UPDATE) takes away: those an earlier release put in (their id is one we
+/// shipped, or their file list in mods\.installed says `release = true` or names a release pack) that this one no
+/// longer carries. The player's own mods and mods from packs opened on the Packs page are never in it.
 fn dropped_by(mods: &Path, m: &PackManifest) -> Vec<String> {
     dropped_by_set(mods, &[m])
 }
 /// The same over a release's whole set of packs (1.4.1: the base pack and the tools pack): a mod is dropped only when
 /// none of them carries it, so moving a mod from one pack to the other takes nothing away.
 fn dropped_by_set(mods: &Path, set: &[&PackManifest]) -> Vec<String> {
-    let mut out = Vec::new();
-    if set.is_empty() || !set.iter().all(|m| is_release(m)) {
-        return out;
-    }
-    let carried: std::collections::BTreeSet<&str> = set.iter().flat_map(|m| m.mods.iter().map(|md| md.id.as_str())).collect();
-    for e in fs::read_dir(mods.join(".installed")).into_iter().flatten().flatten() {
-        let p = e.path();
-        let Some(id) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
-        if p.extension().map_or(true, |x| x != "toml") || !valid_id(&id) || carried.contains(id.as_str()) {
-            continue;
-        }
-        let text = fs::read_to_string(&p).unwrap_or_default();
-        let release = text.lines().any(|l| l.trim() == "release = true")
-            || text.lines().find_map(|l| l.trim().strip_prefix("pack = \"")).map_or(false, |n| n.starts_with(RELEASE_NAME));
-        if release && mods.join(&id).is_dir() {
-            out.push(id);
-        }
-    }
-    out.sort();
+    let out = leftovers_in(mods, set, &shipped_ids());
     // a release drops a mod or two; one that would take away more than a quarter of what it carries is not the
     // next release of these mods, so nothing goes
+    let carried: std::collections::BTreeSet<&str> = set.iter().flat_map(|m| m.mods.iter().map(|md| md.id.as_str())).collect();
     if out.len() * 4 > carried.len() {
         return Vec::new();
     }
     out
+}
+/// The leftovers in a mods folder against a release set, with no limit on how many: every folder with a mod.toml
+/// whose id we shipped (or whose file list marks it a release mod) that no pack of the set carries. Nothing when
+/// the set is not ours, or is a tools pack without the base it goes with (its carried list would be a tenth of the
+/// release).
+fn leftovers_in(mods: &Path, set: &[&PackManifest], shipped: &std::collections::BTreeSet<&str>) -> Vec<String> {
+    let mut out = Vec::new();
+    if set.is_empty() || !set.iter().all(|m| official(m)) {
+        return out;
+    }
+    let has_tools = set.iter().any(|m| public_tools_update(m) || m.name.to_ascii_lowercase().contains("tools"));
+    if has_tools && set.len() < 2 {
+        return out;
+    }
+    let carried: std::collections::BTreeSet<&str> = set.iter().flat_map(|m| m.mods.iter().map(|md| md.id.as_str())).collect();
+    for e in fs::read_dir(mods).into_iter().flatten().flatten() {
+        let p = e.path();
+        let id = e.file_name().to_string_lossy().to_string();
+        if !valid_id(&id) || id == crate::spawns::SPAWN_MOD || carried.contains(id.as_str()) || !p.is_dir() {
+            continue;
+        }
+        let text = fs::read_to_string(mods.join(".installed").join(format!("{id}.toml"))).unwrap_or_default();
+        let release = text.lines().any(|l| l.trim() == "release = true")
+            || text.lines().find_map(|l| l.trim().strip_prefix("pack = \"")).map_or(false, |n| n.starts_with(RELEASE_NAME));
+        if release || (shipped.contains(id.as_str()) && p.join("mod.toml").is_file()) {
+            out.push(id);
+        }
+    }
+    out.sort();
+    out
+}
+/// Mods from older releases that the release set beside the launcher no longer has (Problems, REMOVE LEFTOVER MODS):
+/// listed first, removed only when the player says so.
+pub fn leftover_mods(game: &Path, st: &GameState) -> Res<Vec<String>> {
+    let set = release_set(st);
+    let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
+    if ms.is_empty() || !ms.iter().all(|m| official(m)) {
+        return Err("No release pack of these mods is beside the launcher, so there is nothing to compare the mods folder with.".into());
+    }
+    if base_needed_in(&set) {
+        return Err("The release's base pack is not beside the launcher yet (SET UP MODS fetches it), so the check waits for it.".into());
+    }
+    Ok(leftovers_in(&game.join("mods"), &ms, &shipped_ids()))
+}
+/// Takes these mods out of the mods folder: their folders, file lists, load order rows, and the machines the Maps
+/// page put on maps from them. Returns what it did.
+pub fn remove_leftovers(game: &Path, ids: &[String]) -> Res<String> {
+    need_closed(game)?;
+    let mods = game.join("mods");
+    crate::locked::forget_all();
+    let mut rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+    let mut done = Vec::new();
+    let mut failed = Vec::new();
+    for id in ids.iter().filter(|id| valid_id(id) && id.as_str() != crate::spawns::SPAWN_MOD) {
+        if mods.join(id).is_dir() && fs::remove_dir_all(mods.join(id)).is_err() {
+            failed.push(id.clone());
+            continue;
+        }
+        fs::remove_file(mods.join(".installed").join(format!("{id}.toml"))).ok();
+        rows.retain(|r| &r.0 != id);
+        done.push(id.clone());
+    }
+    save_order_in(&mods, &rows)?;
+    let mut said = if done.is_empty() { "Nothing was removed.".to_string() } else { format!("Removed {} (older releases had {}; this one does not).", done.join(", "), if done.len() == 1 { "it" } else { "them" }) };
+    if !failed.is_empty() {
+        said.push_str(&format!(" Could not remove {} (a file in use?).", failed.join(", ")));
+    }
+    if !done.is_empty() && !crate::spawns::read_spawns(game).is_empty() {
+        match crate::spawns::drop_missing(game) {
+            Ok(d) if !d.is_empty() => said.push_str(&format!(" Taken off your maps: {}.", d.join(", "))),
+            Ok(_) => {}
+            Err(x) => said.push_str(&format!(" The machines you added to maps could not be written again ({x}).")),
+        }
+    }
+    Ok(said)
 }
 
 /// The pack is a release of the official mods: protected and named as one. SET UP MODS takes any pack beside the
@@ -1864,7 +1935,7 @@ pub fn tidy_dropped(game: &Path, st: &GameState) -> Option<String> {
     let mods = game.join("mods");
     let set = release_set(st);
     let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
-    if ms.is_empty() || !ms.iter().all(|m| is_release(m)) || !ms.iter().all(|m| m.mods.iter().all(|x| mods.join(&x.id).join("mod.toml").is_file())) {
+    if ms.is_empty() || !ms.iter().all(|m| official(m)) || !ms.iter().all(|m| m.mods.iter().all(|x| mods.join(&x.id).join("mod.toml").is_file())) {
         return None;
     }
     let gone = dropped_by_set(&mods, &ms);
@@ -2528,6 +2599,106 @@ mod order_tests {
     }
     fn loadorder(g: &Path) -> String {
         fs::read_to_string(g.join("mods").join("loadorder.toml")).unwrap()
+    }
+
+    fn carrying(name: &str, salt: &str, ids: &[&str]) -> PackManifest {
+        PackManifest {
+            name: name.into(), salt: salt.into(),
+            game: PackGame { name: FULL.name.into(), app_id: FULL.app_id, build: FULL.build,
+                exe_sha256: FULL.exe_sha256.into(), pack_sha256: FULL.pack_sha256.into() },
+            mods: ids.iter().map(|id| PackMod { id: id.to_string(), ..Default::default() }).collect(),
+            ..Default::default()
+        }
+    }
+    /// mods: a, b (carried), old_one (shipped before, no file list), rec_old (a file list marks it a release mod),
+    /// liebherr_r9400 (the player's own), my_spawns, and no_card (a shipped id with no mod.toml)
+    fn leftover_game(root: &Path) -> PathBuf {
+        let g = game(root, "left", &["a", "b", "old_one", "rec_old", "liebherr_r9400", "my_spawns"]);
+        fs::create_dir_all(g.join("mods").join("no_card")).unwrap();
+        fs::create_dir_all(g.join("mods").join(".installed")).unwrap();
+        fs::write(g.join("mods").join(".installed").join("rec_old.toml"), "pack = \"x\"
+release = true
+").unwrap();
+        g
+    }
+
+    #[test]
+    fn leftovers_are_shipped_ids_the_release_set_no_longer_carries() {
+        let root = std::env::temp_dir().join(format!("dtl_left_a_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = leftover_game(root.as_path());
+        let mods = g.join("mods");
+        let shipped: std::collections::BTreeSet<&str> = ["a", "b", "old_one", "no_card"].into_iter().collect();
+        let base = carrying("Dirt Town mods (full game), base 1.4.5", "signed", &["a"]);
+        let public = carrying("Dirt Town 1.5.10 public game update", "", &["b"]);
+        // the 1.5.x public update pack counts as ours (it did not before, so nothing was dropped from 1.5.2 on)
+        assert_eq!(leftovers_in(&mods, &[&base, &public], &shipped), ["old_one", "rec_old"]);
+        let tools = carrying("Dirt Town mods (full game), tools 1.4.8", "signed", &["b"]);
+        assert_eq!(leftovers_in(&mods, &[&base, &tools], &shipped), ["old_one", "rec_old"]);
+        // a tools pack without its base carries a tenth of the release: nothing is a leftover against it
+        assert!(leftovers_in(&mods, &[&public], &shipped).is_empty());
+        assert!(leftovers_in(&mods, &[&tools], &shipped).is_empty());
+        // a player's own pack, or a set with one in it, is never a release
+        let friend = carrying("My machines", "", &["a", "b"]);
+        assert!(leftovers_in(&mods, &[&friend], &shipped).is_empty());
+        assert!(leftovers_in(&mods, &[&base, &friend], &shipped).is_empty());
+        // a full release carrying everything leaves nothing
+        let full = carrying("Dirt Town mods (full game), 1.4.1", "signed", &["a", "b", "old_one", "rec_old"]);
+        assert!(leftovers_in(&mods, &[&full], &shipped).is_empty());
+    }
+
+    #[test]
+    fn shipped_ids_hold_old_release_mods_and_no_player_mods() {
+        let ids = shipped_ids();
+        assert!(ids.len() >= 90, "{}", ids.len());
+        for id in ["mixer", "players8", "trainer", "wilson_creek_gorge", "dt_tools", "emberfall_valley"] {
+            assert!(ids.contains(id), "{id}");
+        }
+        for id in ["liebherr_r9400", "my_spawns", "hitachi_zx350", "screening_bucket"] {
+            assert!(!ids.contains(id), "{id}");
+        }
+        assert!(ids.iter().all(|id| valid_id(id)));
+    }
+
+    #[test]
+    fn update_drops_old_shipped_mods_without_file_lists_but_not_the_players() {
+        let root = std::env::temp_dir().join(format!("dtl_left_b_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = root.as_path().join("g");
+        let mut ids: Vec<String> = (0..20).map(|i| format!("m{i}")).collect();
+        ids.extend(["mixer", "players8", "liebherr_r9400"].map(String::from));
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let g2 = game(root.as_path(), "g", &refs);
+        assert_eq!(g, g2);
+        let carried: Vec<&str> = refs[..20].to_vec();
+        let base = carrying("Dirt Town mods (full game), base 1.4.5", "signed", &carried[..15]);
+        let public = carrying("Dirt Town 1.5.10 public game update", "", &carried[15..]);
+        // mixer and players8 came from 1.3.x and 1.5.1 (in shipped_ids.txt), with no file list
+        assert_eq!(dropped_by_set(&g.join("mods"), &[&base, &public]), ["mixer", "players8"]);
+        // the quarter limit still stands for the automatic step
+        let small = carrying("Dirt Town mods (full game), base 1.4.5", "signed", &carried[..3]);
+        let small_pub = carrying("Dirt Town 1.5.10 public game update", "", &carried[3..4]);
+        assert!(dropped_by_set(&g.join("mods"), &[&small, &small_pub]).is_empty());
+    }
+
+    #[test]
+    fn remove_leftovers_takes_folders_lists_and_rows_and_keeps_the_rest() {
+        let root = std::env::temp_dir().join(format!("dtl_left_c_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let g = leftover_game(root.as_path());
+        let said = remove_leftovers(&g, &["old_one".to_string(), "rec_old".to_string(), "my_spawns".to_string(), "..".to_string()]).unwrap();
+        assert!(said.starts_with("Removed old_one, rec_old"), "{said}");
+        let mods = g.join("mods");
+        assert!(!mods.join("old_one").exists() && !mods.join("rec_old").exists());
+        assert!(!mods.join(".installed").join("rec_old.toml").exists());
+        for keep in ["a", "b", "liebherr_r9400", "my_spawns"] {
+            assert!(mods.join(keep).join("mod.toml").is_file(), "{keep}");
+        }
+        let lo = loadorder(&g);
+        assert!(!lo.contains("old_one") && !lo.contains("rec_old") && lo.contains("liebherr_r9400"), "{lo}");
     }
 
     #[test]

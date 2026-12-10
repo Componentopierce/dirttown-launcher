@@ -109,6 +109,8 @@ struct Job {
 enum Confirm {
     None,
     RemoveMod(String),
+    /// Problems, REMOVE LEFTOVER MODS: mods from older releases that the one beside the launcher no longer has
+    Leftovers(Vec<String>),
     Restore,
     /// switching this mod off leaves these on without files they need: (mod, files)
     TurnOff(String, Vec<(String, Vec<String>)>),
@@ -2550,6 +2552,16 @@ no game folder picked
             self.say(reset_duplicate_mod_folders(&game));
             self.reload_mods();
         }
+        let left = ui.add_enabled(self.job.is_none(), egui::Button::new("REMOVE LEFTOVER MODS FROM OLD VERSIONS"))
+            .on_hover_text("Lists the mods older releases put in that this release no longer has, then asks before removing them. Your own mods are never on the list.");
+        if left.clicked() {
+            let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(&game));
+            match leftover_mods(&game, &st) {
+                Ok(ids) if ids.is_empty() => self.toast = ("No leftover mods from old versions: the mods folder matches this release.".to_string(), false),
+                Ok(ids) => self.confirm = Confirm::Leftovers(ids),
+                Err(x) => self.toast = (x, true),
+            }
+        }
         ui.add_space(4.0);
         let probs = self.problems();
         let Some(d) = &self.data else { return };
@@ -2771,6 +2783,30 @@ no game folder picked
                                 r.1 = false;
                             }
                             self.save_rows(rows);
+                            close = true;
+                        }
+                    });
+                });
+            }
+            Confirm::Leftovers(ids) => {
+                let ids = ids.clone();
+                egui::Window::new("Remove leftover mods?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                    ui.label(format!("{} {} from older releases of these mods, and this release no longer has {}:", ids.len(), if ids.len() == 1 { "mod is" } else { "mods are" }, if ids.len() == 1 { "it" } else { "them" }));
+                    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                        for id in &ids {
+                            ui.label(format!("mods\\{id}"));
+                        }
+                    });
+                    ui.label(RichText::new("Their folders are deleted, and machines you put on maps from them are taken off. Your own mods stay. This cannot be undone here.").color(MUTED));
+                    ui.horizontal(|ui| {
+                        if ui.button(RichText::new(format!("Remove {}", ids.len())).color(RED)).clicked() {
+                            let r = remove_leftovers(&game, &ids);
+                            self.say(r);
+                            self.picked = None;
+                            self.reload_mods();
+                            close = true;
+                        }
+                        if ui.button("Cancel").clicked() {
                             close = true;
                         }
                     });

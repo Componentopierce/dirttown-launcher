@@ -3,8 +3,8 @@
 ## 1.5.14
 - Fixed a crash when spawning a second machine of a kind the map already has (e.g. an L90 high-tip on Emberfall).
 - Radio stations swapped to ad-free streams (no more repeating commercial); ad-playing stations are listed last in the browser.
-- Spawner: by default only the host can spawn online. A host can allow guests with guests = true in mods/dt_tools/dt_spawner.toml (an update resets it).
-- Radio: updating keeps your favourite stations, your hearing range and the stations you pasted in. Before, an update wiped them.
+- Spawner: only the host can spawn online. Allowing guests needs guests = true in mods/dt_tools/dt_spawner.toml on every player's game (an update resets it).
+- Radio: updating keeps your favourite stations and hearing range. Stations you pasted in move to Favourites in the station browser. (A pasted station stops you joining online games; if you paste one again, press FIX MY INSTALL before joining.)
 
 ## 1.5.13
 - FIX MY INSTALL (Start and Problems): one button sets a game to the release. It lists what changes first: leftover mods from old versions out, missing or damaged release mods put back from the release packs (only those), the launcher's own version.dll, every release mod on in the release's order. Your own mods are kept and switched off unless you tick "Keep my own mods on". Saves are not touched.

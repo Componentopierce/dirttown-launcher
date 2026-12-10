@@ -1884,18 +1884,16 @@ fn import_inner(game: &Path, mods: &Path, path: &Path, only: Option<&[String]>, 
             rep.added.push(md.id.clone());
         }
         fs::rename(incoming.join(&md.id), &dst).map_err(e("moving a mod into place"))?;
-        let merged = carried.and_then(|c| crate::radio_keep::carry_in(&dst, c));
+        if let Some(c) = carried {
+            crate::radio_keep::carry_in(&dst, c);
+        }
         let mut t = format!("# The files of {} as the pack \"{}\" listed them. Written by the launcher at import; the sideloader checks names and sizes at start.\npack = {}\n", md.id, m.name, toml::Value::String(m.name.clone()));
         if release {
             // a later release that no longer carries this mod takes it away (dropped_by)
             t.push_str("release = true\n");
         }
         for f in &md.files {
-            let (size, sha256) = match &merged {
-                Some((s, h)) if f.path == crate::radio_keep::STATIONS => (*s, h),
-                _ => (f.size, &f.sha256),
-            };
-            t.push_str(&format!("\n[[file]]\npath = {}\nsize = {}\nsha256 = \"{}\"\n", toml::Value::String(f.path.clone()), size, sha256));
+            t.push_str(&format!("\n[[file]]\npath = {}\nsize = {}\nsha256 = \"{}\"\n", toml::Value::String(f.path.clone()), f.size, f.sha256));
         }
         fs::write(mods.join(".installed").join(format!("{}.toml", md.id)), t).map_err(e("writing the file list"))?;
     }
@@ -2706,7 +2704,6 @@ pub fn mod_files_match(dir: &Path, files: &[PackFile]) -> bool {
     files.iter().all(|f| {
         let p = dir.join(&f.path);
         fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() == f.size) && sha_file(&p).is_ok_and(|h| h.eq_ignore_ascii_case(&f.sha256))
-            || f.path == crate::radio_keep::STATIONS && crate::radio_keep::starts_with_shipped(&p, f.size, &f.sha256)
     })
 }
 
@@ -2894,8 +2891,6 @@ pub fn mod_stamp(game: &Path, st: &GameState, pr: &Progress) -> String {
                 v.into_iter().map(|(r, _)| r).filter(|r| !is_run_output(r)).collect()
             }
         };
-        // the player's pasted stations are appended to this one: no game data, so no part of the stamp
-        files.retain(|f| id != "dt_tools" || f != crate::radio_keep::STATIONS);
         files.sort();
         let mut h = Sha256::new();
         for f in &files {

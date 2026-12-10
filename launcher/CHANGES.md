@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.10
+- Online: joining a game (or being joined) no longer crashes the game. The radio asked Steam for its networking before Steam was ready.
+
 ## 1.5.9
 - Komatsu D355A top speed set to 1.5x stock; push power unchanged.
 

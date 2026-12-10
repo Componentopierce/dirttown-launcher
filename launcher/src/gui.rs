@@ -197,6 +197,8 @@ struct App {
     keep_own_on: bool,
     host_stamp: String,
     stamp_result: Option<String>,
+    /// what dirttown.log said about the game's own data stamp, read when the card first shows after a refresh
+    game_stamps: Option<(PathBuf, GameStamps)>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     restart: Arc<std::sync::atomic::AtomicBool>,
     /// show this version's notes once on the Start page (an update happened since the last start)
@@ -281,6 +283,7 @@ pub fn run(o: Opts) -> Res<()> {
         keep_own_on: false,
         host_stamp: String::new(),
         stamp_result: None,
+        game_stamps: None,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         whats_new: false,
@@ -945,6 +948,15 @@ impl App {
     /// FIX MY INSTALL and the stamp, on the Start page and the Problems page (1.5.13).
     fn fix_card(&mut self, ui: &mut egui::Ui, game: &PathBuf) {
         let busy = self.job.is_some();
+        if self.game_stamps.as_ref().map_or(true, |g| &g.0 != game) {
+            self.game_stamps = Some((game.clone(), game_stamps(game)));
+        }
+        let logged = self.game_stamps.as_ref().map(|g| g.1.clone()).unwrap_or_default();
+        if let Some((theirs, ours)) = &logged.turned_away {
+            ui.label(bold("A FRIEND WAS TURNED AWAY", 14.0).color(RED));
+            ui.add(egui::Label::new(type_(format!("The game turned a friend away because your game data differs: their stamp {theirs}, yours {ours}. Both of you press FIX MY INSTALL, then compare stamps below."), 13.0).color(INK)).wrap());
+            ui.add_space(4.0);
+        }
         ui.label(type_("Friend can't join, or mods act up? One button sets this game to the release: old leftover mods out, damaged or missing release mods put back, the launcher's own version.dll, every release mod on in the release's order. It lists what changes first. Your saves are not touched.", 13.0).color(MUTED));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -966,8 +978,15 @@ impl App {
                 ui.label(type_(summary, 13.5).color(INK));
                 let short = stamp.split_whitespace().nth(1).unwrap_or("");
                 ui.label(RichText::new(format!("Your stamp: {short}")).monospace().size(14.0).color(INK));
+                if let Some(h) = &logged.hosted {
+                    ui.label(RichText::new(format!("Game stamp from your last hosted session: {h}")).monospace().size(12.5).color(MUTED))
+                        .on_hover_text("What the game itself worked out when you last made a lobby. It can be older than a fix: host again to see the new one.");
+                }
             }
             None => {
+                if let Some(h) = &logged.hosted {
+                    ui.label(RichText::new(format!("Game stamp from your last hosted session: {h}")).monospace().size(12.5).color(MUTED));
+                }
                 ui.label(type_("Compare with a friend: both press MAKE MY STAMP (or FIX MY INSTALL), the host copies theirs, the other pastes it below.", 12.5).color(MUTED));
             }
         }
@@ -1116,6 +1135,7 @@ impl App {
     }
     fn refresh(&mut self) {
         let Some(game) = self.game.clone() else { return };
+        self.game_stamps = None;
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             // an older sideloader an UPDATE's old launcher put in is replaced before the state is read

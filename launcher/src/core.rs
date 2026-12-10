@@ -2806,6 +2806,58 @@ fn fix_install_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)]
     Ok(said.join(" "))
 }
 
+/// What the game itself logged about its data stamp (dirttown.log): the last stamp it worked out when a lobby was
+/// made ("data stamp: bd2ac13a94b895fe over ... in 24493 ms"), and the last join it turned away for another stamp
+/// ("net: a joiner's data stamps 43413b68dd6f3f94 and this tree's bd2ac13a94b895fe, turned away"): (theirs, ours).
+/// Only the hex stamps are kept: nothing else from the log (no Steam ids) is shown.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GameStamps {
+    pub hosted: Option<String>,
+    pub turned_away: Option<(String, String)>,
+}
+fn hex_word(w: Option<&str>) -> Option<String> {
+    let w = w?.trim_matches(|c: char| !c.is_ascii_hexdigit());
+    (w.len() >= 8 && w.len() <= 64 && w.bytes().all(|b| b.is_ascii_hexdigit())).then(|| w.to_ascii_lowercase())
+}
+/// The same from a log's text; later lines win.
+pub fn parse_game_stamps(text: &str, into: &mut GameStamps) {
+    for line in text.lines() {
+        if let Some(rest) = line.split_once("data stamp: ").map(|x| x.1) {
+            if let Some(h) = hex_word(rest.split_whitespace().next()) {
+                into.hosted = Some(h);
+            }
+        }
+        if line.contains("turned away") {
+            if let Some(rest) = line.split_once("data stamps ").map(|x| x.1) {
+                let theirs = hex_word(rest.split_whitespace().next());
+                let ours = rest.split_once("tree's ").and_then(|x| hex_word(x.1.split_whitespace().next()));
+                if let (Some(t), Some(o)) = (theirs, ours) {
+                    into.turned_away = Some((t, o));
+                }
+            }
+        }
+    }
+}
+/// The game's log folder: %APPDATA%\<title> for the full game (its dirttown.log and dirttown.prev.log), the game's
+/// out\home for the demo.
+pub fn game_stamps(game: &Path) -> GameStamps {
+    let dirs: Vec<PathBuf> = if game.join("steam_appid.txt").is_file() {
+        vec![game.join("out").join("home"), game.to_path_buf()]
+    } else {
+        let title = guess_game(game).map(|g| g.0.name).unwrap_or("Dirt Town");
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(title)).into_iter().chain([game.to_path_buf()]).collect()
+    };
+    let mut out = GameStamps::default();
+    for d in dirs {
+        for f in ["dirttown.prev.log", "dirttown.log"] {
+            if let Ok(t) = fs::read(d.join(f)) {
+                parse_game_stamps(&String::from_utf8_lossy(&t), &mut out);
+            }
+        }
+    }
+    out
+}
+
 /// The "Ready for online" line: the enabled mods in load order with a short hash of each one's files, and one stamp
 /// over all of it and the Steam build. Two players with the same stamp load the same mod files in the same order.
 /// A release mod's hash covers the files its pack lists (plug-ins' own settings files beside them are left out); a
@@ -3175,6 +3227,17 @@ id = \"liebherr_r9400\"
         let mut friend = set.clone();
         friend[0].1.salt.clear();
         assert!(fix_plan_with(&g, &st(), &friend, &shipped, &pr).is_err());
+    }
+
+    #[test]
+    fn game_stamps_come_from_the_log_without_anything_else() {
+        let mut g = GameStamps::default();
+        parse_game_stamps("12:00 data stamp: 0000000011111111 over D:\\x\\Dirt Town/data in 20000 ms\n12:05 net: a joiner's data stamps 43413b68dd6f3f94 and this tree's bd2ac13a94b895fe, turned away\n12:09 data stamp: BD2AC13A94B895FE over D:\\x/data in 24493 ms\n", &mut g);
+        assert_eq!(g.hosted.as_deref(), Some("bd2ac13a94b895fe"));
+        assert_eq!(g.turned_away, Some(("43413b68dd6f3f94".to_string(), "bd2ac13a94b895fe".to_string())));
+        let mut none = GameStamps::default();
+        parse_game_stamps("net: joined lobby 76561190000000000\ndata stamp: nothex over x\n", &mut none);
+        assert_eq!(none, GameStamps::default());
     }
 
     #[test]

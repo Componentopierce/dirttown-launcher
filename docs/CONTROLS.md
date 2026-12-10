@@ -30,6 +30,21 @@ The spawner brings any machine, attachment or trailer free (tabs MACHINES, ATTAC
 
 The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own.
 
+## Rigging (tow chains between machines)
+
+Any machine with tow eyes to any other: dozers, excavators, loaders, trucks, haulers, graders, the crusher, helicopters.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Rig the nearest machine (chain eye to eye), or take your rig off | Insert | Hold Y, press right stick click |
+| Chain shorter (takes up slack; taut, it tensions) | Numpad - | Hold Y, press Start |
+| Chain longer | Numpad + | - |
+| On foot: the game's own tow chain from the belt / put it away | 2 / T | Tool belt / Back |
+
+Sit in the machine that pulls (or stand by it) and press Insert: a chain goes from its nearest tow eye to the nearest eye of the closest other machine within 15 m, a little slack in it. Drive off and the chain pulls: a dozer drags a stuck truck out of a ditch with what its own tracks grip, and a chain pulled past the game's limit breaks. Press Insert again in the same machine to take the chain off.
+
+It is the game's own tow chain, so everyone online sees the same chain and the host decides it. Settings: mods/dt_tools/dt_rigging.toml (keys, reach_m, slack_m, step_m). Dirt bikes and the snowmobile have no tow eyes yet. The rollers have five: both drum corners and three on the rear frame.
+
 ## Excavators
 
 Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 220X, Cat M314.

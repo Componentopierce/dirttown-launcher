@@ -19,6 +19,16 @@ pub const SPAWN_MOD: &str = "my_spawns";
 const MARK: &str = "Made by the Dirt Town launcher's Maps page";
 /// The machine classes a site can place (the longest first, so "medium_loader_x" is not read as "medium" + ...).
 const CLASSES: [&str; 12] = ["medium_loader", "large_loader", "snowmobile", "excavator", "compactor", "dirtbike", "bandvagn", "hooklift", "tractor", "hauler", "dozer", "truck"];
+/// Loose pieces you lift on a chain or a hook (2026-12-10, mods/liftables: concrete pipes, barriers, curbs ...): a mod's
+/// `machines/flatrack_<kind>.toml` or `machines/pipe_<kind>.toml`. A site places one as `[[attachment]]` with
+/// `kind = "<class>"` and the variant's `file` (the row reader 0x1404CC550 keeps it); the plug-in's liftables.rs reads
+/// that file when the piece is built. Only a mod's variants are listed, not the game's own flatrack and creek pipe.
+const LIFT_CLASSES: [&str; 2] = ["flatrack", "pipe"];
+
+/// The site table a class's rows go in: a liftable piece is an `[[attachment]]` row.
+fn table_of(class: &str) -> &str {
+    if LIFT_CLASSES.contains(&class) { "attachment" } else { class }
+}
 
 #[derive(Clone, Debug)]
 pub struct Machine {
@@ -158,14 +168,16 @@ fn color3(v: Option<&toml::Value>) -> Option<[f32; 3]> {
 /// A machine config's mesh file name and paint.
 fn config_look(text: &str) -> (String, Option<([f32; 3], [f32; 3])>) {
     let Ok(t) = text.parse::<toml::Table>() else { return (String::new(), None) };
-    let mesh = t.get("mesh").and_then(|m| m.get("file")).and_then(|f| f.as_str()).unwrap_or("").to_string();
+    // a liftable pipe's own model is [pipe] mesh (the game draws it at the 400 mm pipe's scale)
+    let mesh = t.get("mesh").and_then(|m| m.get("file")).or_else(|| t.get("pipe").and_then(|p| p.get("mesh")))
+        .and_then(|f| f.as_str()).unwrap_or("").to_string();
     let body = t.get("body");
     let paint = body.and_then(|b| color3(b.get("color"))).map(|c| (c, body.and_then(|b| color3(b.get("trim"))).unwrap_or([0.25, 0.25, 0.27])));
     (mesh, paint)
 }
 
 fn class_of(stem: &str) -> Option<(&'static str, String)> {
-    CLASSES.iter().find_map(|c| stem.strip_prefix(c).and_then(|r| r.strip_prefix('_')).filter(|k| !k.is_empty()).map(|k| (*c, k.to_string())))
+    CLASSES.iter().chain(LIFT_CLASSES.iter()).find_map(|c| stem.strip_prefix(c).and_then(|r| r.strip_prefix('_')).filter(|k| !k.is_empty()).map(|k| (*c, k.to_string())))
 }
 
 /// The site files the game would load: its own (data.pack) and every loaded mod's, the winning one each.
@@ -652,8 +664,21 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
     for m in &v {
         *per_mod.entry(m.from.clone()).or_default() += 1;
     }
+    // a liftable piece's name: the in-game spawner's [names] row for its file ("Name | TAG", the name part), so both
+    // lists say the same; else its kind ("Concrete 1200 (pipe)")
+    let spawner_names: toml::Table = find_file(game, on, "dt_spawner.toml").and_then(|b| String::from_utf8_lossy(&b.0).parse::<toml::Table>().ok())
+        .and_then(|t| t.get("names").and_then(|n| n.as_table()).cloned()).unwrap_or_default();
     for m in v.iter_mut() {
         let cls = pretty(&m.class);
+        if LIFT_CLASSES.contains(&m.class.as_str()) {
+            let stem = format!("{}_{}", m.class, m.kind);
+            m.name = spawner_names.get(&stem).and_then(|n| n.as_str()).map(|n| n.split('|').next().unwrap_or(n).trim().to_string())
+                .filter(|n| !n.is_empty() && n != "-").unwrap_or_else(|| format!("{} ({})", pretty(&m.kind), m.class));
+            if m.mesh.is_empty() {
+                m.mesh = format!("{}.mesh", m.class);
+            }
+            continue;
+        }
         m.name = if m.from.is_empty() {
             if m.kind.is_empty() { format!("The game's {}", cls.to_lowercase()) } else { format!("{} ({})", pretty(&m.kind), cls.to_lowercase()) }
         } else if per_mod.get(&m.from) == Some(&1) {
@@ -843,13 +868,14 @@ fn add_rows(text: &str, list: &[&Spawn]) -> Res<String> {
     let mut kept: BTreeSet<String> = BTreeSet::new();
     let mut want: BTreeMap<String, usize> = BTreeMap::new();
     for s in list {
-        if let Some(toml::Value::Table(_)) = before.get(&s.class) {
-            let head = format!("[{}]", s.class);
-            let lines: Vec<String> = text.lines().map(|l| if l.trim() == head { format!("[[{}]]", s.class) } else { l.to_string() }).collect();
+        let table = table_of(&s.class);
+        if let Some(toml::Value::Table(_)) = before.get(table) {
+            let head = format!("[{table}]");
+            let lines: Vec<String> = text.lines().map(|l| if l.trim() == head { format!("[[{table}]]") } else { l.to_string() }).collect();
             text = lines.join("\n");
             text.push('\n');
         }
-        if before.get(&s.class).is_none() && !kept.contains(&s.class) {
+        if table == s.class && before.get(&s.class).is_none() && !kept.contains(&s.class) {
             if let Some((x, z, yaw)) = spawns_here.get(&s.class).or_else(|| spawns_here.get(&format!("machine:{}", s.class))) {
                 text.push_str(&format!("\n# {SPAWN_MOD}: the map's own {} on its spawn row, so the added one does not take its place\n[[{}]]\nx = {}\nz = {}\nyaw_deg = {}\n",
                     s.class, s.class, num(*x), num(*z), num(*yaw)));
@@ -858,12 +884,12 @@ fn add_rows(text: &str, list: &[&Spawn]) -> Res<String> {
             }
         }
         text.push_str(&row_text(s));
-        let had = match before.get(&s.class) {
+        let had = match before.get(table) {
             Some(toml::Value::Array(a)) => a.len(),
             Some(toml::Value::Table(_)) => 1,
             _ => 0,
         };
-        *want.entry(s.class.clone()).or_insert(had) += 1;
+        *want.entry(table.to_string()).or_insert(had) += 1;
     }
     let after: toml::Table = text.parse().map_err(|x| format!("the rows could not be added ({x})"))?;
     for (c, n) in &want {
@@ -876,8 +902,11 @@ fn add_rows(text: &str, list: &[&Spawn]) -> Res<String> {
 }
 
 fn row_text(s: &Spawn) -> String {
-    let mut t = format!("\n# {SPAWN_MOD}: {}, added on the launcher's Maps page\n[[{}]]\nx = {}\nz = {}\nyaw_deg = {}\n", if s.name.is_empty() { &s.class } else { &s.name }, s.class, num(s.x), num(s.z), num(s.yaw_deg));
-    if !s.kind.is_empty() {
+    let mut t = format!("\n# {SPAWN_MOD}: {}, added on the launcher's Maps page\n[[{}]]\nx = {}\nz = {}\nyaw_deg = {}\n", if s.name.is_empty() { &s.class } else { &s.name }, table_of(&s.class), num(s.x), num(s.z), num(s.yaw_deg));
+    if LIFT_CLASSES.contains(&s.class.as_str()) {
+        // an [[attachment]] row's kind is the class; the variant is its file
+        t.push_str(&format!("kind = {}\n", toml::Value::String(s.class.clone())));
+    } else if !s.kind.is_empty() {
         t.push_str(&format!("kind = {}\n", toml::Value::String(s.kind.clone())));
     }
     if !s.file.is_empty() {
@@ -941,9 +970,10 @@ pub fn save_spawns(game: &Path, spawns: &[Spawn], machines: &[Machine]) -> Res<S
         for s in list {
             // a class written as one table ([truck]) becomes the first of a list ([[truck]]): TOML reads what
             // follows it ([truck.x]) as that first row's, as before
-            if let Some(toml::Value::Table(_)) = before.get(&s.class) {
-                let head = format!("[{}]", s.class);
-                let lines: Vec<String> = text.lines().map(|l| if l.trim() == head { format!("[[{}]]", s.class) } else { l.to_string() }).collect();
+            let table = table_of(&s.class);
+            if let Some(toml::Value::Table(_)) = before.get(table) {
+                let head = format!("[{table}]");
+                let lines: Vec<String> = text.lines().map(|l| if l.trim() == head { format!("[[{table}]]") } else { l.to_string() }).collect();
                 text = lines.join("\n");
                 text.push('\n');
             }
@@ -958,7 +988,7 @@ pub fn save_spawns(game: &Path, spawns: &[Spawn], machines: &[Machine]) -> Res<S
             // (seen 2026-12-06: an added D4 stood where Valley's own dozer stands, an added SK480 went to Valley's
             // excavator spot, far from the start). So the map's own machine gets a plain first table on its spawn
             // row, and the added one stands where it was put.
-            if before.get(&s.class).is_none() && !kept.contains(&s.class) {
+            if table == s.class && before.get(&s.class).is_none() && !kept.contains(&s.class) {
                 if let Some((x, z, yaw)) = spawns_here.get(&s.class).or_else(|| spawns_here.get(&format!("machine:{}", s.class))) {
                     text.push_str(&format!("
 # {SPAWN_MOD}: the map's own {} on its spawn row, so the added one does not take its place
@@ -984,12 +1014,12 @@ yaw_deg = {}
                 }
             }
             text.push_str(&row_text(s));
-            let had = match before.get(&s.class) {
+            let had = match before.get(table) {
                 Some(toml::Value::Array(a)) => a.len(),
                 Some(toml::Value::Table(_)) => 1,
                 _ => 0,
             };
-            *want.entry(s.class.clone()).or_insert(had) += 1;
+            *want.entry(table.to_string()).or_insert(had) += 1;
             if !s.kind.is_empty() {
                 variants = true;
             }

@@ -141,6 +141,8 @@ pub const PACK_FORMAT: u32 = 1;
 /// carries the pack master key.
 pub const PACK_FORMAT_LOCKED: u32 = 2;
 /// The About lines (side bar; `--help` on the command line).
+/// Who made the launcher (1.5.13, the user's wish): a small line on the start page and in the About lines.
+pub const MADE_BY: &str = "Made by mrniceguy";
 pub const ABOUT_SHORT: &str = "Code: MIT licence. Mods: all rights reserved, no re-upload to the Workshop or elsewhere.";
 pub const ABOUT_LICENCE: &str = "The launcher and sideloader source code is open source under the MIT licence (LICENSE in the GitHub repository). The mod packs and everything in them (maps, models, textures, shaders, sounds, plug-ins) are all rights reserved: play them through the launcher, but do not extract, copy or re-upload them to the Steam Workshop or anywhere else. Some mods are converted from other people's work; the Library shows each one's source.";
 pub const ABOUT_BUILD: &str = if dtcrypt::HAVE_KEY { "official build: opens protected packs" } else { "public source build: plain mods only, protected packs need the official launcher" };

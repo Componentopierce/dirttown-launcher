@@ -1270,6 +1270,7 @@ impl App {
                 ui.label(type_(format!("launcher {} / sideloader {SIDELOADER_VERSION} / {build}", env!("CARGO_PKG_VERSION")), 11.0).color(SIDE_MUTED));
                 // About (2026-12-06): the licence line, and whether this build opens locked packs
                 ui.label(type_(crate::core::ABOUT_BUILD, 11.0).color(SIDE_MUTED)).on_hover_text(crate::core::ABOUT_LICENCE);
+                ui.label(type_(crate::core::MADE_BY, 11.0).color(SIDE_MUTED));
                 ui.add(egui::Label::new(type_(crate::core::ABOUT_SHORT, 11.0).color(SIDE_MUTED)).wrap()).on_hover_text(crate::core::ABOUT_LICENCE);
             });
         });
@@ -1510,6 +1511,8 @@ impl App {
                     self.fix_card(ui, &game);
                 });
             }
+            ui.add_space(12.0);
+            ui.label(type_(crate::core::MADE_BY, 11.0).color(MUTED));
         });
     }
 

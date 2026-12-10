@@ -3,6 +3,12 @@
 ## 1.5.15
 - Radio: 39 stations by genre. Flip through them quickly (a station connects once the dial rests), jump a genre with Shift + ] / [, use the mouse wheel at the radio, star a station with End and flip through only your stars with Home.
 - Radio: changing stations is fixed.
+- Helicopter: other players now see the cable, hook and straps under your helicopter, and you see theirs.
+- Helicopter: the hook picks up rocks on big maps again (Emberfall, Valley).
+- Fixed a crash for other players when a helicopter hooked a standing tree.
+- Player names with emoji or letters the game's font lacks now show readable text instead of ??.
+- Spawner: the host now allows guest spawning with guests = true in their own dt_spawner_user.toml (beside settings.machine.toml), so updates and FIX MY INSTALL no longer reset it. The old line in dt_spawner.toml is gone.
+- Spawner: a loader is no longer delivered without its bucket when the map is at its bucket limit; you get a message instead.
 
 ## 1.5.14
 - Fixed a crash when spawning a second machine of a kind the map already has (e.g. an L90 high-tip on Emberfall).

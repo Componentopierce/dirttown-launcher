@@ -538,6 +538,24 @@ fn auto_setup_applies(installed: &[&str], tools_only: bool, release_pack: bool) 
     installed.is_empty() || tools_only || (release_pack && installed.contains(&"dt_tools"))
 }
 
+/// The release a pack comes from ("v1.5.7-packs") is newer than the installed Tools version.
+fn pack_is_newer(pack_tag: &str, installed: Option<(u32, u32, u32)>) -> bool {
+    match (crate::updater::parse_version(pack_tag), installed) {
+        (Some(p), Some(i)) => p > i,
+        (Some(_), None) => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn only_newer_packs_go_in_by_themselves() {
+    assert!(pack_is_newer("v1.5.7-packs", Some((1, 5, 4))));
+    assert!(!pack_is_newer("v1.5.4-packs", Some((1, 5, 7))));
+    assert!(!pack_is_newer("v1.5.7-packs", Some((1, 5, 7))));
+    assert!(pack_is_newer("v1.5.7-packs", None));
+}
+
 #[cfg(test)]
 #[test]
 fn auto_setup_follows_official_releases_only() {
@@ -926,7 +944,9 @@ impl App {
         let tools_only = same_family(build.build, FULL.build)
             && d.mods.iter().any(|m| m.id == "dt_tools")
             && d.mods.iter().all(|m| matches!(m.id.as_str(), "dt_tools" | "responsive_ground"));
-        let release_pack = self.update.as_ref().is_some_and(|r| r.pack.is_some());
+        // a newer official pack than the installed Tools (never an older one: a local test's packs can be newer than GitHub's)
+        let tools_v = d.mods.iter().find(|m| m.id == "dt_tools").and_then(|m| crate::updater::parse_version(&m.card.version));
+        let release_pack = self.update.as_ref().is_some_and(|r| r.pack.is_some() && pack_is_newer(&r.pack_tag, tools_v));
         let ids: Vec<&str> = d.mods.iter().map(|m| m.id.as_str()).collect();
         if !auto_setup_applies(&ids, tools_only, release_pack) {
             return;

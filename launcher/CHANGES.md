@@ -3,7 +3,8 @@
 ## 1.5.7
 - Download DirtTownLauncher.exe and open it: it sets everything up. An existing launcher updates itself when Dirt Town is closed and now installs the new mod packs on its own too.
 - Mod packs leave out log files and crash dumps.
-- New map: Emberfall Valley (public builds), with two new missions.
+- New map: Emberfall Valley, with two new missions (light version: one machine per crew bay, far fewer props). Public builds and the 27267753 staging build.
+- Komatsu D355A: now the strongest dozer: more power and pushing force, faster, wider tracks for soft ground.
 - Spawner: online, every player can spawn and put away now; machines spawn in front of you; teleport to another player from the spawner (pick with [ ], press T, on foot).
 - Portable radio: carry it, play your own music from mods/dt_tools/radio_music, synced online. Keys are on the Controls page.
 - The D8T cab screens are live: grade, speed and rpm (with the bobblehead models on, public builds).

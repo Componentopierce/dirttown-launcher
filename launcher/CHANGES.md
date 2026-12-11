@@ -1,5 +1,8 @@
 # What's new
 
+## 1.5.18
+- Fixed a crash when the radio powered on, on the new Dirt Town update (build 27290801).
+
 ## 1.5.17
 - Works on the new Dirt Town update (build 27290801). The launcher updates the sideloader (2.2.7) and the mods on its own.
 - Excavators on 27290801 use the configs staging players already have (the new build reads tiltrotator boxes more strictly), and mod haulers get the game's new hauler rig.

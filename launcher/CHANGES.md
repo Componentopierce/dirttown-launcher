@@ -5,6 +5,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.24
+### Fixed
+- The Hitachi ZX870LC's 870xl, 870n and giant buckets now look and dig at their own size
+- The Machine Tuner no longer slows the game: it does far less each frame, and nothing while closed
+
 ## 1.5.23
 ### Fixed
 - An old start note no longer counts as a problem after an update

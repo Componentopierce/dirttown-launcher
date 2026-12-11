@@ -6,7 +6,7 @@
 - FIX MY INSTALL lists game mods left in the game's mods folder and moves the ones you tick to the data folder. Nothing is deleted, and a mod whose name is already there is left where it is.
 - Ready for online and the stamp count the data folder's game mods too, and COMPARE names the game mods only one of you has (the game's own join check compares them).
 - Mod Library: the data folder's game mods are listed with a GAME MOD tag. A game mod still in the game's mods folder is marked to move with FIX MY INSTALL.
-- Settings: Classic excavator keys. Turn it on to get the excavator keyboard from before the December 10 Dirt Town update: Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper. Off brings the new keys back. Only the excavator's keyboard keys change, and friends online can have different keys.
+- Settings: Classic excavator keys. Turn it on and the game's Controls page shows the excavator keys from before the December 10 Dirt Town update as the defaults: Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper. You can still change any key there, and off brings the new keys back. Friends online can have it either way.
 
 ## 1.5.18
 - Fixed a crash when the radio powered on, on the new Dirt Town update (build 27290801).

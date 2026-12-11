@@ -1423,8 +1423,66 @@ pub struct StartIssue {
     #[serde(default)]
     pub text: String,
 }
+/// What the last start found (mods\last_start.toml, written by the sideloader at each game start). 1.5.23: a "files of
+/// the pack are missing or of another size" item is checked again against the files as they are now, and left out
+/// when they all match: an update or import since that start put the pack's files back (a player's 1.5.22 launcher
+/// showed PROBLEMS 1 for a file the update had already replaced, until the game was started again).
 pub fn last_start(game: &Path) -> Option<LastStart> {
-    toml::from_str(&fs::read_to_string(game.join("mods").join("last_start.toml")).ok()?).ok()
+    let mut l: LastStart = toml::from_str(&fs::read_to_string(game.join("mods").join("last_start.toml")).ok()?).ok()?;
+    l.issue.retain(|i| !(i.text.contains(PACK_FILES_ISSUE) && pack_files_match(&game.join("mods"), &i.mod_id) == Some(true)));
+    Some(l)
+}
+/// The words of the sideloader's pack-files item (loader lib.rs: "{gone} file(s) of the pack are missing and ...").
+const PACK_FILES_ISSUE: &str = "file(s) of the pack are missing and";
+
+/// Whether every file in a mod's file list (mods\.installed\<id>.toml, mod.toml aside) is there at its listed size:
+/// the sideloader's own check at a start. None without a readable list.
+pub fn pack_files_match(mods: &Path, id: &str) -> Option<bool> {
+    if id.is_empty() || id.contains(['/', '\\', '.']) {
+        return None;
+    }
+    let t: toml::Value = toml::from_str(&fs::read_to_string(mods.join(".installed").join(format!("{id}.toml"))).ok()?).ok()?;
+    let dir = mods.join(id);
+    for f in t.get("file")?.as_array()? {
+        let path = f.get("path")?.as_str()?;
+        if path == "mod.toml" {
+            continue;
+        }
+        let size = f.get("size")?.as_integer()? as u64;
+        if fs::metadata(dir.join(path)).map(|m| m.len()).ok() != Some(size) {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+#[cfg(test)]
+#[test]
+fn a_pack_files_item_from_before_a_fix_is_left_out() {
+    let g = std::env::temp_dir().join(format!("dtl_stale_{}", std::process::id()));
+    let mods = g.join("mods");
+    fs::create_dir_all(mods.join(".installed")).unwrap();
+    fs::create_dir_all(mods.join("dt_tools")).unwrap();
+    let list = ["pack = \"p\"", "[[file]]", "path = \"mod.toml\"", "size = 1", "sha256 = \"x\"", "[[file]]", "path = \"a.dll\"", "size = 3", "sha256 = \"x\""];
+    fs::write(mods.join(".installed/dt_tools.toml"), list.join("\n")).unwrap();
+    let start = [
+        "sideloader = \"2.2.8\"",
+        "[[issue]]", "mod = \"dt_tools\"", "text = \"0 file(s) of the pack are missing and 1 have another size (first: a.dll); import the pack again\"",
+        "[[issue]]", "mod = \"other\"", "text = \"something else\"",
+    ];
+    fs::write(mods.join("last_start.toml"), start.join("\n")).unwrap();
+    // the file still of another size: the item stays
+    fs::write(mods.join("dt_tools/a.dll"), "abcd").unwrap();
+    assert_eq!(last_start(&g).unwrap().issue.len(), 2);
+    // put right since that start: it goes, the other item stays
+    fs::write(mods.join("dt_tools/a.dll"), "abc").unwrap();
+    let l = last_start(&g).unwrap();
+    assert_eq!(l.issue.len(), 1);
+    assert_eq!(l.issue[0].mod_id, "other");
+    // without a file list nothing is left out
+    fs::remove_file(mods.join(".installed/dt_tools.toml")).unwrap();
+    assert_eq!(last_start(&g).unwrap().issue.len(), 2);
+    fs::remove_dir_all(&g).ok();
 }
 
 /// Problems the launcher can see without starting the game: the build, the sideloader, needs between mods.

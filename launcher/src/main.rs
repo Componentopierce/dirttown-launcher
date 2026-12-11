@@ -45,6 +45,7 @@ mod core;
 mod gui;
 mod home_mods;
 mod locked;
+mod news;
 mod radio_keep;
 mod report_compare;
 mod servers;

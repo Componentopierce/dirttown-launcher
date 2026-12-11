@@ -359,7 +359,7 @@ pub const OLD_ROUTE_FILES: [&str; 6] = ["dt_breaker.dll", "dt_breaker.wav", "dt_
 /// Files the sideloader and its code features write in the game's folder.
 pub const OUR_LOGS: [&str; 4] = ["dirttown_loader.log", "dt_scraper.log", "dt_blower.log", "dt_wings.log"];
 
-fn e<T: std::fmt::Display>(what: &str) -> impl Fn(T) -> String + '_ {
+pub(crate) fn e<T: std::fmt::Display>(what: &str) -> impl Fn(T) -> String + '_ {
     move |err| format!("{what}: {err}")
 }
 pub fn hex(b: &[u8]) -> String {
@@ -2479,6 +2479,10 @@ pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress)
             }
         }
     }
+    // a release's game mods go to the data home on the builds that load them only there (1.5.20, home_mods.rs)
+    if let Some(s) = crate::home_mods::sync(game) {
+        said.push(s);
+    }
     if said.is_empty() {
         return Ok("Nothing to do: everything is set up.".into());
     }
@@ -3086,6 +3090,9 @@ fn fix_install_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)]
     let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
     let rows = fix_rows(&rows, &plan.release, keep_own_on);
     save_order_in(&mods, &rows)?;
+    if mods == game.join("mods") {
+        said.extend(crate::home_mods::sync(game));
+    }
     Ok(said.join(" "))
 }
 

@@ -43,6 +43,7 @@ mod controls;
 mod deps;
 mod core;
 mod gui;
+mod home_mods;
 mod locked;
 mod radio_keep;
 mod report_compare;
@@ -308,6 +309,7 @@ fn cli(args: &[String]) -> Res<()> {
             // the start's tidy-up (core::refresh_sideloader, tidy_dropped, spawns::refresh_versions), for tests
             cli_start(&game, &pr)?;
             println!("{}", tidy_dropped(&game, &game_state(&game)).unwrap_or_else(|| "Nothing to tidy.".into()));
+            println!("{}", crate::home_mods::sync(&game).unwrap_or_else(|| "No game mod to put in the data home.".into()));
             println!("{}", spawns::refresh_versions(&game).unwrap_or_else(|| "my_spawns is up to date.".into()));
         }
         "leftovers" => {

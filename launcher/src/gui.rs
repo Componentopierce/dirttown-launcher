@@ -1151,7 +1151,7 @@ impl App {
             // an older sideloader an UPDATE's old launcher put in is replaced before the state is read
             let side = refresh_sideloader(&game);
             let state = game_state(&game);
-            let said: Vec<String> = [side, tidy_dropped(&game, &state), crate::spawns::refresh_versions(&game)].into_iter().flatten().collect();
+            let said: Vec<String> = [side, tidy_dropped(&game, &state), crate::spawns::refresh_versions(&game), crate::home_mods::sync(&game)].into_iter().flatten().collect();
             let tidied = (!said.is_empty()).then(|| said.join(" "));
             let mods = list_mods(&game);
             let deps = crate::deps::needs(&game, &mods);

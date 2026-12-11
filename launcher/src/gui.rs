@@ -2070,9 +2070,9 @@ no game folder picked
         });
     }
 
-    /// Classic excavator keys (1.5.19, classic_keys.rs): the excavator keyboard from before the December 10 update
-    /// (build 27184849), written into the player's own bindings file in every account's data home. Outside the data
-    /// stamp, so friends may differ.
+    /// Classic excavator keys (1.5.19, classic_keys.rs + the plug-in's classic_keys.rs on build 27290801): the
+    /// excavator keyboard from before the December 10 update as the game's default keys, per player (a switch file in
+    /// every account's data home, outside the data stamp, so friends may differ).
     fn classic_keys_card(&mut self, ui: &mut egui::Ui) {
         let Some(game) = self.game.clone() else { return };
         let homes = crate::spawns::homes_all(&game);
@@ -2080,26 +2080,43 @@ no game folder picked
             return;
         }
         let was = homes.iter().all(|h| crate::classic_keys::is_on(h));
+        let own: usize = homes.iter().map(|h| crate::classic_keys::own_excavator_keys(h).len()).sum();
         let mut said = None;
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("CLASSIC EXCAVATOR KEYS").size(12.0).color(MUTED));
             let mut on = was;
             if ui.checkbox(&mut on, "Classic excavator keys (before the Dec 10 update)").changed() {
-                if crate::core::game_running(&game) {
-                    said = Some(Err("Close the game first: it keeps its keys while it runs.".to_string()));
-                } else {
+                let mut r = Ok(String::new());
+                for h in &homes {
+                    r = crate::classic_keys::set(h, on);
+                    if r.is_err() {
+                        break;
+                    }
+                }
+                said = Some(r);
+            }
+            ui.label(type_("On: the game's Controls page shows these as the excavator's default keys. Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper; W A S D still slew and work the stick. You can still change any key there. Works from the next start of the game, with the launcher's mods set up. Only on this PC: friends can have theirs different.", 12.5).color(MUTED));
+            if own > 0 {
+                ui.add_space(4.0);
+                ui.label(type_(format!("You changed {own} excavator key(s) yourself in the game. Your own keys always win over the defaults."), 12.5).color(INK));
+                if ui.button("CLEAR MY EXCAVATOR KEYS (the file is backed up)").clicked() {
                     let mut r = Ok(String::new());
-                    for h in &homes {
-                        r = if on { crate::classic_keys::turn_on(h) } else { crate::classic_keys::turn_off(h) };
-                        if r.is_err() {
-                            break;
+                    let running = crate::core::game_running(&game);
+                    if running {
+                        r = Err("Close the game first: it writes its keys back while it runs.".to_string());
+                    }
+                    for h in homes.iter().filter(|_| !running) {
+                        if !crate::classic_keys::own_excavator_keys(h).is_empty() {
+                            r = crate::classic_keys::clear_own_excavator_keys(h);
+                            if r.is_err() {
+                                break;
+                            }
                         }
                     }
                     said = Some(r);
                 }
             }
-            ui.label(type_("On: Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper. W A S D still slew and work the stick. Only the excavator's keyboard keys change; the controller and other machines keep theirs. Only on this PC: friends can have theirs different.", 12.5).color(MUTED));
         });
         if let Some(r) = said {
             self.say(r);

@@ -1,7 +1,7 @@
 # What's new
 
 ## 1.5.19
-- Settings: Classic excavator keys. Turn it on to get the excavator keyboard from before the December 10 Dirt Town update: Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper. Off brings the new keys back. Only the excavator's keyboard keys change, and friends online can have different keys.
+- Settings: Classic excavator keys. Turn it on and the game's Controls page shows the excavator keys from before the December 10 Dirt Town update as the defaults: Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper. You can still change any key there, and off brings the new keys back. Friends online can have it either way.
 
 ## 1.5.18
 - Fixed a crash when the radio powered on, on the new Dirt Town update (build 27290801).

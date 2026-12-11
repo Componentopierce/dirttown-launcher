@@ -1,6 +1,11 @@
 # What's new
 
 ## 1.5.19
+- Fixed: the game's black creek pipes could freeze the graphics card and crash the game, and saves with them crashed on load. Those saves load again (build 27290801). Pipes work as before; the drawn ground cut and water at their mouths are gone for now.
+- Fixed: excavators spawn on the starter map again.
+- Fixed: on foot, the radio's \ menu and World map open again on build 27290801 and staging 27267753 (the spawner, helicopter, drone and rigging read the same thing).
+- Fixed: the SK480 and KX080 control ramp, compact dozer curl, skid-steer turn, boat controls and helicopter hauler hold act on the machine you are sitting in, whichever it is.
+- The MD 500E and Skycrane now have pictures in the spawner.
 - Game mods (the game's own format 2, like Workshop mods) on build 27290801: the game now loads these only from its data folder (%APPDATA%\Dirt Town\<your number>\mods), not from the game's mods folder.
 - A mod .zip holding a game mod puts it in the data folder on that build. Our own mods still go in the game's mods folder. On older builds nothing changes.
 - FIX MY INSTALL lists game mods left in the game's mods folder and moves the ones you tick to the data folder. Nothing is deleted, and a mod whose name is already there is left where it is.

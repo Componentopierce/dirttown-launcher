@@ -3,6 +3,10 @@
 ## 1.5.21
 - New: a News box on the Start page, under the Play ticket. It shows short news about the launcher and the mods, read from GitHub when the launcher starts and every few minutes while it is open. It is text only, and it is hidden when there is no news or you are offline. Turning off update checks in Settings turns it off too.
 - The Mod Library, the sidebar and the Maps page fit small windows again: nothing overlaps or is cut off on the right.
+- New radio look: a paper now-playing card with key hints at the radio, and \ opens the World map straight away (Search and Favourites are buttons on it). Picking a station is easier: dots stacked on one spot play and step through them. The radio's keys work only at the radio, and next, previous and paste are off the . , / keys the game uses to hold the blade. While the map is open the game's keys and the pad are held back.
+- Spawner: the game's own machines, attachments and trailers come first on each tab, always open, with the mods' models after them.
+- Spawner: pictures for every entry that had none: the Lowe boat and its trailers, the Hitachi ZX870LC and its buckets, the Cat 6090, the culverts, pipes, curb, guard rail and barriers, and the game's own wheel loader and front loader buckets, forks, flipper and plow.
+- Helicopters (MD 500E, Skycrane, Huey) and the Leitwolf snow groomer no longer sound the reverse beeper. Dozers, graders, loaders and haulers still do.
 
 ## 1.5.20
 - New: the Cat 6090 FS mining excavator, by blake, shared with permission (build 27290801). It is a game mod, so the launcher puts it in your game data folder (%APPDATA%\Dirt Town\<your number>\mods); if you already had your own copy there, it is moved to mods_backup beside it, not deleted. It is in the spawner too.

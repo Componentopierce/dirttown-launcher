@@ -6,6 +6,8 @@
 - Fixed: on foot, the radio's \ menu and World map open again on build 27290801 and staging 27267753 (the spawner, helicopter, drone and rigging read the same thing).
 - Fixed: the SK480 and KX080 control ramp, compact dozer curl, skid-steer turn, boat controls and helicopter hauler hold act on the machine you are sitting in, whichever it is.
 - The MD 500E and Skycrane now have pictures in the spawner.
+- New: the Hitachi ZX870LC excavator (about 85 t) with its two buckets, by gabri, shared with permission. It comes from the spawner bare; couple a bucket with the quick coupler.
+- Fixed: the KX080's thumb no longer sits inside the curled bucket (build 27290801); the bucket now stops against the thumb.
 - Game mods (the game's own format 2, like Workshop mods) on build 27290801: the game now loads these only from its data folder (%APPDATA%\Dirt Town\<your number>\mods), not from the game's mods folder.
 - A mod .zip holding a game mod puts it in the data folder on that build. Our own mods still go in the game's mods folder. On older builds nothing changes.
 - FIX MY INSTALL lists game mods left in the game's mods folder and moves the ones you tick to the data folder. Nothing is deleted, and a mod whose name is already there is left where it is.

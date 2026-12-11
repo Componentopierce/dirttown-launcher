@@ -446,6 +446,7 @@ fn cli(args: &[String]) -> Res<()> {
                 let found = scan_mod_zip(&game, &src)?;
                 for m in &found {
                     let was = m.existing.as_ref().map_or(String::new(), |(v, b)| format!(", installed: {v} {}", mb(*b)));
+                    let was = if m.to_home { format!("{was}, game mod: goes to the game data folder") } else { was };
                     println!("{:22} {} {} ({} files, {}){was}{}", m.id, m.name, m.version, m.files, mb(m.bytes), if m.source.is_empty() { String::new() } else { format!("
 {:22} source: {}", "", m.source) });
                 }

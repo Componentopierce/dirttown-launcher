@@ -1,5 +1,12 @@
 # What's new
 
+## 1.5.19
+- Game mods (the game's own format 2, like Workshop mods) on build 27290801: the game now loads these only from its data folder (%APPDATA%\Dirt Town\<your number>\mods), not from the game's mods folder.
+- A mod .zip holding a game mod puts it in the data folder on that build. Our own mods still go in the game's mods folder. On older builds nothing changes.
+- FIX MY INSTALL lists game mods left in the game's mods folder and moves the ones you tick to the data folder. Nothing is deleted, and a mod whose name is already there is left where it is.
+- Ready for online and the stamp count the data folder's game mods too, and COMPARE names the game mods only one of you has (the game's own join check compares them).
+- Mod Library: the data folder's game mods are listed with a GAME MOD tag. A game mod still in the game's mods folder is marked to move with FIX MY INSTALL.
+
 ## 1.5.18
 - Fixed a crash when the radio powered on, on the new Dirt Town update (build 27290801).
 

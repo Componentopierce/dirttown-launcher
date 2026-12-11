@@ -2515,6 +2515,181 @@ pub fn add_own_folder(game: &Path, src: &Path) -> Res<String> {
     Ok(id)
 }
 
+// ------------------------------------------------------------------ game mods in the data home (1.5.18)
+// From Steam build 27290801 (public, 2026-12-10) the game loads its own format-2 mods (mod.toml with `format = 2`
+// and [[item]] rows, the Workshop's kind) only from its data home, <home>\mods (%APPDATA%\Dirt Town\<account>\mods),
+// and no longer from <game>\mods; the sideloader stops serving them from there on that build. Our own mods (our
+// mod.toml) stay in <game>\mods. The game's join check compares the data home's mods by name ("They do not have:
+// Liebherr R9400"), so the stamp carries them too.
+
+/// The first Steam build whose game loads format-2 mods only from the data home.
+pub const NATIVE_HOME_BUILD: u64 = 27290801;
+
+/// A mod.toml in the game's own format: `format = 2`, or [[item]] rows.
+pub fn native_card(card: &toml::Table) -> bool {
+    card.get("format").and_then(|v| v.as_integer()) == Some(2) || card.contains_key("item")
+}
+/// A mod folder whose mod.toml is in the game's own format.
+pub fn native_mod_dir(dir: &Path) -> bool {
+    fs::read_to_string(dir.join("mod.toml")).is_ok_and(|t| native_card(&card_of(&t)))
+}
+
+/// The folder's build without hashing anything: Steam's manifest, else the build of the game the folder seems to hold.
+pub fn quick_build(game: &Path) -> Option<u64> {
+    let (g, _) = guess_game(game)?;
+    steam_build_of(game, g).or(Some(g.build))
+}
+/// The build to go by for a game whose state was read: Steam's, else the known game's.
+pub fn state_build(st: &GameState) -> Option<u64> {
+    st.steam_build.or(st.game.map(|g| g.build))
+}
+
+/// Where the game's data homes are for this game folder: %APPDATA%\<title>, or <game>\out\home for a copy that has
+/// steam_appid.txt (as spawns::homes).
+fn home_roots(game: &Path) -> Vec<PathBuf> {
+    if game.join("steam_appid.txt").is_file() {
+        vec![game.join("out").join("home")]
+    } else {
+        let title = guess_game(game).map(|g| g.0.name).unwrap_or("Dirt Town");
+        std::env::var_os("APPDATA").map(|a| vec![PathBuf::from(a).join(title)]).unwrap_or_default()
+    }
+}
+/// The data home under one root, picked as the game does: the only numeric (Steam account) folder, else the one whose
+/// saves changed last (the folder itself when it has no saves folder).
+pub fn data_home_in(root: &Path) -> Option<PathBuf> {
+    let mut v: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(root).ok()?.flatten()
+        .filter(|d| d.path().is_dir() && { let n = d.file_name().to_string_lossy().to_string(); !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) })
+        .map(|d| {
+            let p = d.path();
+            let saves = p.join("saves");
+            let t = fs::metadata(if saves.is_dir() { &saves } else { &p }).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            (t, p)
+        }).collect();
+    v.sort();
+    v.pop().map(|x| x.1)
+}
+/// The game's data home for this game folder, if the game made one (it does on its first start).
+pub fn data_home(game: &Path) -> Option<PathBuf> {
+    home_roots(game).iter().find_map(|r| data_home_in(r))
+}
+
+/// Where a game mod (format 2) goes for this game.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NativeTo {
+    /// an older build: <game>\mods, as every mod
+    Install,
+    /// build 27290801 and later: <home>\mods
+    Home(PathBuf),
+    /// build 27290801 and later, but the game has not made its data home yet
+    NoHome,
+}
+pub fn native_to_for(game: &Path, build: Option<u64>) -> NativeTo {
+    if !build.is_some_and(|b| b >= NATIVE_HOME_BUILD) {
+        return NativeTo::Install;
+    }
+    data_home(game).map_or(NativeTo::NoHome, NativeTo::Home)
+}
+pub fn native_to(game: &Path) -> NativeTo {
+    native_to_for(game, quick_build(game))
+}
+const NO_HOME: &str = "On this build the game loads game mods (format 2) only from its data folder, %APPDATA%\\Dirt Town\\<your number>\\mods, which the game makes on its first start. Start the game once and close it, then try again.";
+
+/// A game mod in the data home's mods folder (the Library shows them, the stamp counts them).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GameMod {
+    /// the folder's name
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub files: usize,
+    pub bytes: u64,
+}
+/// The game mods in a data home: each folder of <home>\mods holding a mod.toml, by name.
+pub fn game_mods_in(home: &Path) -> Vec<GameMod> {
+    let mods = home.join("mods");
+    mod_folders(&mods).into_iter().filter(|id| mods.join(id).join("mod.toml").is_file()).map(|id| {
+        let dir = mods.join(&id);
+        let card = card_of(&fs::read_to_string(dir.join("mod.toml")).unwrap_or_default());
+        let s = |k: &str| card.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let mut fl = Vec::new();
+        walk(&dir, "", &mut fl);
+        let bytes = fl.iter().map(|(_, p)| fs::metadata(p).map_or(0, |m| m.len())).sum();
+        let name = if s("name").is_empty() { pretty(&id) } else { s("name") };
+        let version = card.get("version").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+        GameMod { id, name, version, files: fl.len(), bytes }
+    }).collect()
+}
+/// The game mods for this game folder (none when there is no data home).
+pub fn game_mods(game: &Path) -> Vec<GameMod> {
+    data_home(game).map(|h| game_mods_in(&h)).unwrap_or_default()
+}
+/// Game mods (format 2) sitting in <game>\mods, which build 27290801 and later no longer loads from there.
+pub fn native_in_install(game: &Path) -> Vec<String> {
+    let mods = game.join("mods");
+    mod_folders(&mods).into_iter().filter(|id| native_mod_dir(&mods.join(id))).collect()
+}
+
+/// A folder moved whole: a rename, else (another drive) a copy checked file by file, then the source removed.
+fn move_dir(src: &Path, dst: &Path) -> Res<()> {
+    if fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    let mut fl = Vec::new();
+    walk(src, "", &mut fl);
+    let r = (|| -> Res<()> {
+        for (rel, p) in &fl {
+            let to = dst.join(rel);
+            fs::create_dir_all(to.parent().unwrap()).map_err(e("making a folder"))?;
+            fs::copy(p, &to).map_err(e(rel))?;
+            if fs::metadata(&to).map(|m| m.len()).ok() != fs::metadata(p).map(|m| m.len()).ok() {
+                return Err(format!("{rel} did not copy whole"));
+            }
+        }
+        Ok(())
+    })();
+    if let Err(x) = r {
+        fs::remove_dir_all(dst).ok();
+        return Err(format!("Could not move {}: {x}. It was left where it was.", src.display()));
+    }
+    fs::remove_dir_all(src).map_err(e(&format!("removing {} after copying it", src.display())))
+}
+
+/// Moves game mods (format 2) from <game>\mods to <home>\mods, where build 27290801 and later loads them. Nothing is
+/// deleted or written over: a mod whose name is already in the data home is left where it is, and said so. Folders
+/// that are not game mods are never moved. Their install records and load-order rows go with them.
+pub fn move_native_mods(game: &Path, home: &Path, ids: &[String]) -> Res<String> {
+    need_closed(game)?;
+    let mods = game.join("mods");
+    let to = home.join("mods");
+    fs::create_dir_all(&to).map_err(e("making the data folder's mods folder"))?;
+    let (mut moved, mut kept) = (Vec::new(), Vec::new());
+    for id in ids {
+        let src = mods.join(id);
+        if !valid_id(id) || !src.is_dir() || !native_mod_dir(&src) {
+            continue;
+        }
+        if to.join(id).exists() {
+            kept.push(id.clone());
+            continue;
+        }
+        move_dir(&src, &to.join(id))?;
+        fs::remove_file(mods.join(".installed").join(format!("{id}.toml"))).ok();
+        moved.push(id.clone());
+    }
+    if !moved.is_empty() {
+        let rows: Vec<(String, bool)> = list_mods_in(&mods).into_iter().map(|x| (x.id, x.on)).collect();
+        save_order_in(&mods, &rows)?;
+    }
+    let mut said = Vec::new();
+    if !moved.is_empty() {
+        said.push(format!("Moved the game {} {} to your game data folder, where the game loads {}.", if moved.len() == 1 { "mod" } else { "mods" }, moved.join(", "), if moved.len() == 1 { "it" } else { "them" }));
+    }
+    if !kept.is_empty() {
+        said.push(format!("Left {} in the game's mods folder: your game data folder already has a mod of that name (compare the two and remove one yourself).", kept.join(", ")));
+    }
+    Ok(said.join(" "))
+}
+
 /// One mod found in a .zip a player shared (1.5.12): read from the zip's file list, nothing unpacked yet.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct ZipMod {
@@ -2527,8 +2702,12 @@ pub struct ZipMod {
     pub source: String,
     pub files: usize,
     pub bytes: u64,
-    /// a folder with this id is already in mods: its version and size
+    /// a folder with this id is already where it goes: its version and size
     pub existing: Option<(String, u64)>,
+    /// a game mod (format 2)
+    pub native: bool,
+    /// it goes to the data home's mods folder (a game mod on build 27290801 and later)
+    pub to_home: bool,
 }
 
 /// The most a mod .zip may unpack to, all mods in it together.
@@ -2549,6 +2728,10 @@ fn card_of(text: &str) -> toml::Table {
 /// the game's own format = 2) at the top, one folder down, or inside one wrapper folder. Refuses a zip with unsafe
 /// paths, program files, more than ZIP_MAX_BYTES, or no mod at all.
 pub fn scan_mod_zip(game: &Path, zip_path: &Path) -> Res<Vec<ZipMod>> {
+    scan_mod_zip_to(game, zip_path, &native_to(game))
+}
+/// The same, with where game mods (format 2) go.
+pub fn scan_mod_zip_to(game: &Path, zip_path: &Path, to: &NativeTo) -> Res<Vec<ZipMod>> {
     let mut z = zip::ZipArchive::new(File::open(zip_path).map_err(e(&zip_path.display().to_string()))?)
         .map_err(|_| format!("{} is not a zip file (or it is damaged)", zip_path.display()))?;
     let mut names = Vec::new();
@@ -2611,7 +2794,15 @@ pub fn scan_mod_zip(game: &Path, zip_path: &Path) -> Res<Vec<ZipMod>> {
             return Err(format!("This zip holds two mods named {id}. Nothing was added."));
         }
         let (files, bytes) = names.iter().filter(|(n, _)| n.starts_with(&prefix)).fold((0, 0), |(f, b), (_, sz)| (f + 1, b + sz));
-        let dir = game.join("mods").join(&id);
+        let native = native_card(&card);
+        let to_home = native && matches!(to, NativeTo::Home(_));
+        if native && *to == NativeTo::NoHome {
+            return Err(format!("{id} is a game mod (format 2). {NO_HOME} Nothing was added."));
+        }
+        let dir = match to {
+            NativeTo::Home(h) if to_home => h.join("mods").join(&id),
+            _ => game.join("mods").join(&id),
+        };
         let existing = dir.is_dir().then(|| {
             let v = card_of(&fs::read_to_string(dir.join("mod.toml")).unwrap_or_default()).get("version").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
             let mut fl = Vec::new();
@@ -2620,7 +2811,7 @@ pub fn scan_mod_zip(game: &Path, zip_path: &Path) -> Res<Vec<ZipMod>> {
         });
         let version = card.get("version").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
         let name = if s("name").is_empty() { id.clone() } else { s("name") };
-        out.push(ZipMod { prefix, id, name, version, source: s("source"), files, bytes, existing });
+        out.push(ZipMod { prefix, id, name, version, source: s("source"), files, bytes, existing, native, to_home });
     }
     Ok(out)
 }
@@ -2628,15 +2819,28 @@ pub fn scan_mod_zip(game: &Path, zip_path: &Path) -> Res<Vec<ZipMod>> {
 /// Installs the mods `scan_mod_zip` found: each mod's files unpacked (paths checked again, sizes held to what the zip
 /// says) into mods\.incoming_zip, then put in mods\<id> so mod.toml sits directly in it. A mod already there is
 /// replaced only when its id is in `replace`, else skipped. Added mods are switched on, at the end of the load order.
+/// A game mod (format 2) on build 27290801 and later goes to the data home's mods folder instead (1.5.18): the game
+/// loads it from there itself, so it has no install record and no load-order row.
 pub fn install_mod_zip(game: &Path, zip_path: &Path, replace: &BTreeSet<String>) -> Res<String> {
+    install_mod_zip_to(game, zip_path, replace, &native_to(game))
+}
+pub fn install_mod_zip_to(game: &Path, zip_path: &Path, replace: &BTreeSet<String>, to: &NativeTo) -> Res<String> {
     need_closed(game)?;
-    let found = scan_mod_zip(game, zip_path)?;
+    let found = scan_mod_zip_to(game, zip_path, to)?;
     let mut z = zip::ZipArchive::new(File::open(zip_path).map_err(e(&zip_path.display().to_string()))?).map_err(|x| format!("the zip is damaged ({x})"))?;
     let tmp = game.join("mods").join(".incoming_zip");
-    if tmp.exists() {
-        fs::remove_dir_all(&tmp).map_err(e("clearing mods\\.incoming_zip"))?;
+    let home_mods = match to {
+        NativeTo::Home(h) => Some(h.join("mods")),
+        _ => None,
+    };
+    let home_tmp = home_mods.as_ref().map(|m| m.join(".incoming_zip"));
+    for t in [Some(&tmp), home_tmp.as_ref()].into_iter().flatten() {
+        if t.exists() {
+            fs::remove_dir_all(t).map_err(e("clearing .incoming_zip"))?;
+        }
     }
     let mut added = Vec::new();
+    let mut added_home = Vec::new();
     let mut skipped = Vec::new();
     let r = (|| -> Res<()> {
         for m in &found {
@@ -2644,8 +2848,11 @@ pub fn install_mod_zip(game: &Path, zip_path: &Path, replace: &BTreeSet<String>)
                 skipped.push(m.id.clone());
                 continue;
             }
-            let dst = tmp.join(&m.id);
-            fs::create_dir_all(&dst).map_err(e("making mods\\.incoming_zip"))?;
+            let dst = match (&home_tmp, m.to_home) {
+                (Some(t), true) => t.join(&m.id),
+                _ => tmp.join(&m.id),
+            };
+            fs::create_dir_all(&dst).map_err(e("making .incoming_zip"))?;
             for i in 0..z.len() {
                 let mut f = z.by_index(i).map_err(|x| format!("the zip is damaged ({x})"))?;
                 let name = f.name().replace('\\', "/");
@@ -2665,15 +2872,27 @@ pub fn install_mod_zip(game: &Path, zip_path: &Path, replace: &BTreeSet<String>)
                     return Err(format!("{name} is not the size the zip says; the zip is damaged. Nothing was added."));
                 }
             }
-            added.push(m.id.clone());
+            if m.to_home { added_home.push(m.id.clone()) } else { added.push(m.id.clone()) }
         }
         crate::locked::forget_all();
         for id in &added {
             add_folder(game, &tmp.join(id), id, &BTreeMap::new())?;
         }
+        if let (Some(hm), Some(ht)) = (&home_mods, &home_tmp) {
+            for id in &added_home {
+                let target = hm.join(id);
+                if target.exists() {
+                    fs::remove_dir_all(&target).map_err(e(&format!("replacing {id} in your game data folder")))?;
+                }
+                fs::rename(ht.join(id), &target).map_err(e(&format!("putting {id} in your game data folder")))?;
+            }
+        }
         Ok(())
     })();
     fs::remove_dir_all(&tmp).ok();
+    if let Some(t) = &home_tmp {
+        fs::remove_dir_all(t).ok();
+    }
     r?;
     // on, and last in the load order (my_spawns stays after everything)
     let mut rows: Vec<(String, bool)> = list_mods(game).into_iter().map(|x| (x.id, x.on)).filter(|r| !added.contains(&r.0)).collect();
@@ -2682,7 +2901,13 @@ pub fn install_mod_zip(game: &Path, zip_path: &Path, replace: &BTreeSet<String>)
         rows.insert(at + k, (id.clone(), true));
     }
     save_order(game, &rows)?;
-    let mut said = if added.is_empty() { "Nothing was added.".to_string() } else { format!("Added {} and switched {} on. {} load the next time the game starts.", added.join(", "), if added.len() == 1 { "it" } else { "them" }, if added.len() == 1 { "It" } else { "They" }) };
+    let mut said = if added.is_empty() && added_home.is_empty() { "Nothing was added.".to_string() } else if added.is_empty() { String::new() } else { format!("Added {} and switched {} on. {} load the next time the game starts.", added.join(", "), if added.len() == 1 { "it" } else { "them" }, if added.len() == 1 { "It" } else { "They" }) };
+    if !added_home.is_empty() {
+        if !said.is_empty() {
+            said.push(' ');
+        }
+        said.push_str(&format!("Put the game {} {} in your game data folder (%APPDATA%\\Dirt Town\\<your number>\\mods), where the game loads {} on this build.", if added_home.len() == 1 { "mod" } else { "mods" }, added_home.join(", "), if added_home.len() == 1 { "it" } else { "them" }));
+    }
     if !skipped.is_empty() {
         said.push_str(&format!(" Kept the installed {}.", skipped.join(", ")));
     }
@@ -2710,6 +2935,12 @@ pub struct FixPlan {
     pub own: Vec<String>,
     /// release mods that are off now
     pub release_off: Vec<String>,
+    /// game mods (format 2) in <game>\mods, which build 27290801 and later no longer loads from there: moved to the
+    /// data home's mods folder (`native_home`) when the player ticks them in the list
+    pub move_native: Vec<String>,
+    pub native_home: Option<PathBuf>,
+    /// the same when the game has no data home yet: only named
+    pub native_no_home: Vec<String>,
 }
 impl FixPlan {
     pub fn repairs(&self) -> Vec<String> {
@@ -2742,14 +2973,14 @@ pub fn fix_plan(game: &Path, st: &GameState, pr: &Progress) -> Res<FixPlan> {
     if let Some(e) = unsupported_build(st) {
         return Err(e);
     }
-    fix_plan_with(game, st, &release_set(st), &shipped_ids(), pr)
+    fix_plan_with(game, st, &release_set(st), &shipped_ids(), &native_to_for(game, state_build(st)), pr)
 }
 /// The game updated to a build no release of the mods supports (2026-12-10): no release pack fits it, so the checks
 /// that compare against one say so, instead of asking for packs or an UPDATE that cannot help yet.
 pub fn unsupported_build(st: &GameState) -> Option<String> {
     st.updated_to().map(|b| format!("The game updated to build {b}, which no release of these mods supports yet, so there is nothing to check the mods against. Updating the launcher does not help until a release for build {b} is out (UPDATE says when one is). You can still play without mods."))
 }
-fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], shipped: &BTreeSet<&str>, pr: &Progress) -> Res<FixPlan> {
+fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], shipped: &BTreeSet<&str>, to: &NativeTo, pr: &Progress) -> Res<FixPlan> {
     let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
     if ms.is_empty() || !ms.iter().all(|m| official(m)) {
         return Err("No release pack of these mods is beside the launcher. Put the launcher back in the folder it came in (with its .dtbase and .dtpublic or .dtpack files), or press UPDATE first.".into());
@@ -2783,7 +3014,19 @@ fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], s
     plan.release = release.iter().filter(|id| files.contains_key(*id)).cloned().collect();
     plan.release.extend(files.keys().filter(|id| !release.contains(id)).cloned());
     plan.release_off = rows.iter().filter(|r| !r.1 && files.contains_key(&r.0)).map(|r| r.0.clone()).collect();
-    plan.own = rows.iter().map(|r| &r.0).filter(|id| !files.contains_key(*id) && !plan.leftovers.contains(id) && id.as_str() != crate::spawns::SPAWN_MOD).cloned().collect();
+    let natives: Vec<String> = match to {
+        NativeTo::Install => Vec::new(),
+        _ => native_in_install(game).into_iter().filter(|id| !files.contains_key(id) && !plan.leftovers.contains(id)).collect(),
+    };
+    plan.own = rows.iter().map(|r| &r.0).filter(|id| !files.contains_key(*id) && !plan.leftovers.contains(id) && !natives.contains(id) && id.as_str() != crate::spawns::SPAWN_MOD).cloned().collect();
+    match to {
+        NativeTo::Home(h) => {
+            plan.move_native = natives;
+            plan.native_home = Some(h.clone());
+        }
+        NativeTo::NoHome => plan.native_no_home = natives,
+        NativeTo::Install => {}
+    }
     Ok(plan)
 }
 
@@ -2802,15 +3045,21 @@ pub fn fix_rows(rows: &[(String, bool)], release: &[String], keep_own_on: bool) 
 
 /// FIX MY INSTALL, step two, after the player saw the plan: leftovers out, missing or changed release mods put in
 /// again from the release packs (only those), the launcher's own version.dll, every release mod on in the release's
-/// order, the player's own mods kept (off unless `keep_own_on`). Saves are not touched. Returns the summary.
-pub fn fix_install(game: &Path, st: &GameState, plan: &FixPlan, keep_own_on: bool, pr: &Progress) -> Res<String> {
+/// order, the player's own mods kept (off unless `keep_own_on`), the game mods in `move_ids` (of plan.move_native,
+/// the ones the player ticked) moved to the data home. Saves are not touched. Returns the summary.
+pub fn fix_install(game: &Path, st: &GameState, plan: &FixPlan, keep_own_on: bool, move_ids: &[String], pr: &Progress) -> Res<String> {
     let set: Vec<(PathBuf, PackManifest)> = plan.packs.iter().map(|(p, _)| Ok((p.clone(), read_pack(p)?))).collect::<Res<_>>()?;
-    fix_install_with(game, st, &set, plan, keep_own_on, pr)
+    fix_install_with(game, st, &set, plan, keep_own_on, move_ids, pr)
 }
-fn fix_install_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], plan: &FixPlan, keep_own_on: bool, pr: &Progress) -> Res<String> {
+fn fix_install_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], plan: &FixPlan, keep_own_on: bool, move_ids: &[String], pr: &Progress) -> Res<String> {
     need_closed(game)?;
     let mods = game.join("mods");
     let mut said = Vec::new();
+    let moving: Vec<String> = move_ids.iter().filter(|id| plan.move_native.contains(id)).cloned().collect();
+    if let (Some(home), false) = (&plan.native_home, moving.is_empty()) {
+        pr.say("moving game mods to your game data folder");
+        said.push(move_native_mods(game, home, &moving)?);
+    }
     if !plan.leftovers.is_empty() {
         pr.say("removing leftover mods");
         said.push(remove_leftovers(game, &plan.leftovers)?);
@@ -2897,6 +3146,10 @@ pub fn game_stamps(game: &Path) -> GameStamps {
 /// A release mod's hash covers the files its pack lists (plug-ins' own settings files beside them are left out); a
 /// player's own mod's covers all its files but logs and run output.
 pub fn mod_stamp(game: &Path, st: &GameState, pr: &Progress) -> String {
+    mod_stamp_with(game, st, data_home(game).as_deref(), pr)
+}
+/// The same with the data home whose game mods it adds ("game id=hash,...").
+pub fn mod_stamp_with(game: &Path, st: &GameState, home: Option<&Path>, pr: &Progress) -> String {
     let mods = game.join("mods");
     let lists: BTreeMap<String, Vec<String>> = fs::read_dir(mods.join(".installed")).into_iter().flatten().flatten().filter_map(|e| {
         let id = e.path().file_stem()?.to_string_lossy().to_string();
@@ -2910,7 +3163,7 @@ pub fn mod_stamp(game: &Path, st: &GameState, pr: &Progress) -> String {
         pr.say(&format!("stamping {id}"));
         pr.done.store(k as u64, Ordering::Relaxed);
         let dir = mods.join(id);
-        let mut files: Vec<String> = match lists.get(id) {
+        let files: Vec<String> = match lists.get(id) {
             Some(l) => l.clone(),
             None => {
                 let mut v = Vec::new();
@@ -2918,17 +3171,35 @@ pub fn mod_stamp(game: &Path, st: &GameState, pr: &Progress) -> String {
                 v.into_iter().map(|(r, _)| r).filter(|r| !is_run_output(r)).collect()
             }
         };
-        files.sort();
-        let mut h = Sha256::new();
-        for f in &files {
-            let p = dir.join(f);
-            h.update(format!("{f}\t{}\t{}\n", fs::metadata(&p).map_or(0, |m| m.len()), sha_file(&p).unwrap_or_default()).as_bytes());
-        }
-        parts.push(format!("{id}={}", &hex(&h.finalize())[..8]));
+        parts.push(format!("{id}={}", files_hash8(&dir, files)));
     }
     let build = st.steam_build.map_or("?".to_string(), |b| b.to_string());
-    let body = format!("build {build} mods {}", parts.join(","));
+    let mut body = format!("build {build} mods {}", parts.join(","));
+    // the game's own mods in the data home (1.5.18), by folder; left out when there are none, so stamps without any
+    // stay as they were
+    let game_parts: Vec<String> = home.map(|h| game_mods_in(h)).unwrap_or_default().into_iter().map(|m| {
+        let dir = h_mods(home.unwrap()).join(&m.id);
+        let mut v = Vec::new();
+        walk(&dir, "", &mut v);
+        format!("{}={}", m.id, files_hash8(&dir, v.into_iter().map(|(r, _)| r).filter(|r| !is_run_output(r)).collect()))
+    }).collect();
+    if !game_parts.is_empty() {
+        body.push_str(&format!(" game {}", game_parts.join(",")));
+    }
     format!("DT-STAMP {} {body}", &sha_bytes(body.as_bytes())[..12])
+}
+fn h_mods(home: &Path) -> PathBuf {
+    home.join("mods")
+}
+/// A short hash of some files of a folder: path, size and SHA-256 of each, sorted by path.
+fn files_hash8(dir: &Path, mut files: Vec<String>) -> String {
+    files.sort();
+    let mut h = Sha256::new();
+    for f in &files {
+        let p = dir.join(f);
+        h.update(format!("{f}\t{}\t{}\n", fs::metadata(&p).map_or(0, |m| m.len()), sha_file(&p).unwrap_or_default()).as_bytes());
+    }
+    hex(&h.finalize())[..8].to_string()
 }
 
 #[cfg(test)]
@@ -3234,7 +3505,7 @@ id = \"liebherr_r9400\"
         fs::create_dir_all(mods.join("mine")).unwrap();
         fs::write(mods.join("mine").join("mod.toml"), "id = \"mine\"\n").unwrap();
         save_order(&g, &[("mine".into(), true), ("t1".into(), true), ("b".into(), false), ("c".into(), true), ("players8".into(), true)]).unwrap();
-        let plan = fix_plan_with(&g, &st(), &set, &shipped, &pr).unwrap();
+        let plan = fix_plan_with(&g, &st(), &set, &shipped, &NativeTo::Install, &pr).unwrap();
         assert_eq!(plan.leftovers, ["players8"]);
         assert_eq!(plan.missing, ["a"]);
         assert_eq!(plan.changed, ["c"], "t1's extra settings file is not damage");
@@ -3243,7 +3514,7 @@ id = \"liebherr_r9400\"
         assert_eq!(plan.own, ["mine"]);
         assert!(!plan.sideloader);
         let c_before = fs::metadata(mods.join("b").join("mod.toml")).unwrap().modified().unwrap();
-        fix_install_with(&g, &st(), &set, &plan, false, &pr).unwrap();
+        fix_install_with(&g, &st(), &set, &plan, false, &[], &pr).unwrap();
         assert!(!mods.join("players8").exists());
         assert!(mods.join("a").join("mod.toml").is_file());
         assert_eq!(fs::read_to_string(mods.join("c").join("mod.toml")).unwrap(), "name = \"c\"\n");
@@ -3253,14 +3524,188 @@ id = \"liebherr_r9400\"
         let rows: Vec<(String, bool)> = list_mods(&g).into_iter().map(|m| (m.id, m.on)).collect();
         assert_eq!(rows, [("a".to_string(), true), ("b".into(), true), ("c".into(), true), ("t1".into(), true), ("mine".into(), false)]);
         // a second check finds nothing to do
-        let again = fix_plan_with(&g, &st(), &set, &shipped, &pr).unwrap();
+        let again = fix_plan_with(&g, &st(), &set, &shipped, &NativeTo::Install, &pr).unwrap();
         assert!(again.leftovers.is_empty() && again.repairs().is_empty() && again.release_off.is_empty(), "{again:?}");
         // a tools pack alone (no base beside it) is refused, not half fixed
-        assert!(fix_plan_with(&g, &st(), &set[1..], &shipped, &pr).unwrap_err().contains("base pack"));
+        assert!(fix_plan_with(&g, &st(), &set[1..], &shipped, &NativeTo::Install, &pr).unwrap_err().contains("base pack"));
         // a player's own pack is not a release
         let mut friend = set.clone();
         friend[0].1.salt.clear();
-        assert!(fix_plan_with(&g, &st(), &friend, &shipped, &pr).is_err());
+        assert!(fix_plan_with(&g, &st(), &friend, &shipped, &NativeTo::Install, &pr).is_err());
+    }
+
+    // ---------------------------------------------------------------- game mods in the data home (1.5.18)
+
+    const R9400: &str = "format = 2\nid = \"liebherr_r9400\"\nname = \"Liebherr R9400\"\nversion = \"3\"\n\n[[item]]\nid = \"liebherr_r9400\"\nfile = \"r9400.toml\"\n";
+
+    fn native_root(n: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("dtl_native_{n}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+    fn put_mod(dir: &Path, card: &str) {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(dir.join("mod.toml"), card).unwrap();
+    }
+
+    #[test]
+    fn data_home_is_the_only_or_the_last_played_account_folder() {
+        let root = native_root("home");
+        assert_eq!(data_home_in(&root), None);
+        fs::create_dir_all(root.join("logs")).unwrap();
+        fs::create_dir_all(root.join("123").join("saves")).unwrap();
+        assert_eq!(data_home_in(&root), Some(root.join("123")), "the only numeric folder");
+        fs::create_dir_all(root.join("456").join("saves")).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        let set = |dir: &Path, t: std::time::SystemTime| {
+            // a folder's time: set through a handle that may open folders (FILE_FLAG_BACKUP_SEMANTICS on Windows)
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                let f = fs::OpenOptions::new().write(true).custom_flags(0x0200_0000).open(dir).unwrap();
+                f.set_modified(t).unwrap();
+            }
+            #[cfg(not(windows))]
+            {
+                let f = File::open(dir).unwrap();
+                f.set_modified(t).unwrap();
+            }
+        };
+        set(&root.join("456").join("saves"), old);
+        set(&root.join("123").join("saves"), std::time::SystemTime::now());
+        assert_eq!(data_home_in(&root), Some(root.join("123")), "the one whose saves changed last");
+        set(&root.join("456").join("saves"), std::time::SystemTime::now() + std::time::Duration::from_secs(60));
+        assert_eq!(data_home_in(&root), Some(root.join("456")));
+        // a test copy (steam_appid.txt) keeps its homes in out\home
+        let g = game(&root, "g", &[]);
+        fs::create_dir_all(g.join("out").join("home").join("789")).unwrap();
+        assert_eq!(data_home(&g), Some(g.join("out").join("home").join("789")));
+        // only build 27290801 and later sends game mods there
+        assert_eq!(native_to_for(&g, Some(27267753)), NativeTo::Install);
+        assert_eq!(native_to_for(&g, None), NativeTo::Install);
+        assert_eq!(native_to_for(&g, Some(NATIVE_HOME_BUILD)), NativeTo::Home(g.join("out").join("home").join("789")));
+        let g2 = game(&root, "g2", &[]);
+        assert_eq!(native_to_for(&g2, Some(NATIVE_HOME_BUILD)), NativeTo::NoHome);
+    }
+
+    #[test]
+    fn zip_game_mods_go_to_the_data_home_on_the_new_build_and_ours_stay() {
+        let root = native_root("zip");
+        let g = game(&root, "g", &["a", "my_spawns"]);
+        let home = root.join("home").join("123");
+        fs::create_dir_all(&home).unwrap();
+        let to = NativeTo::Home(home.clone());
+        let z = mod_zip(&root, "two.zip", &[
+            ("D11/mod.toml", "id = \"cat_d11\"\nname = \"Cat D11\"\n"),
+            ("R9400/mod.toml", R9400),
+            ("R9400/r9400.toml", "y = 2\n"),
+        ]);
+        let found = scan_mod_zip_to(&g, &z, &to).unwrap();
+        assert_eq!(found.iter().map(|m| (m.id.as_str(), m.native, m.to_home)).collect::<Vec<_>>(), [("cat_d11", false, false), ("liebherr_r9400", true, true)]);
+        let said = install_mod_zip_to(&g, &z, &BTreeSet::new(), &to).unwrap();
+        assert!(said.contains("Added cat_d11") && said.contains("game mod liebherr_r9400 in your game data folder"), "{said}");
+        assert!(home.join("mods/liebherr_r9400/r9400.toml").is_file() && !g.join("mods/liebherr_r9400").exists());
+        assert!(g.join("mods/cat_d11/mod.toml").is_file() && !home.join("mods/cat_d11").exists());
+        assert_eq!(order(&g), ["a", "cat_d11", "my_spawns"], "a game mod gets no load-order row");
+        assert!(!g.join("mods/.installed/liebherr_r9400.toml").exists());
+        assert!(!home.join("mods/.incoming_zip").exists() && !g.join("mods/.incoming_zip").exists());
+        // already in the data home: asked, kept or replaced there
+        let z2 = mod_zip(&root, "r2.zip", &[("mod.toml", &R9400.replace("version = \"3\"", "version = \"4\"")), ("new.toml", "z = 1\n")]);
+        let found = scan_mod_zip_to(&g, &z2, &to).unwrap();
+        assert_eq!(found[0].existing.as_ref().map(|e| e.0.as_str()), Some("3"));
+        let kept = install_mod_zip_to(&g, &z2, &BTreeSet::new(), &to).unwrap();
+        assert!(kept.contains("Kept the installed liebherr_r9400"), "{kept}");
+        install_mod_zip_to(&g, &z2, &["liebherr_r9400".to_string()].into_iter().collect(), &to).unwrap();
+        assert!(fs::read_to_string(home.join("mods/liebherr_r9400/mod.toml")).unwrap().contains("version = \"4\""));
+        assert!(!home.join("mods/liebherr_r9400/r9400.toml").exists() && home.join("mods/liebherr_r9400/new.toml").is_file());
+        // an older build: as before, into the game's mods folder
+        let g_old = game(&root, "g_old", &["a"]);
+        install_mod_zip_to(&g_old, &z, &BTreeSet::new(), &NativeTo::Install).unwrap();
+        assert!(g_old.join("mods/liebherr_r9400/r9400.toml").is_file());
+        // the new build with no data home yet: refused, nothing added
+        let g_new = game(&root, "g_new", &["a"]);
+        let x = install_mod_zip_to(&g_new, &z, &BTreeSet::new(), &NativeTo::NoHome).unwrap_err();
+        assert!(x.contains("liebherr_r9400 is a game mod") && x.contains("Start the game once"), "{x}");
+        assert!(!g_new.join("mods/cat_d11").exists() && !g_new.join("mods/liebherr_r9400").exists());
+        // a zip of our own mods only is fine without a data home
+        let ours = mod_zip(&root, "ours.zip", &[("mod.toml", "id = \"d8\"\n")]);
+        install_mod_zip_to(&g_new, &ours, &BTreeSet::new(), &NativeTo::NoHome).unwrap();
+        assert!(g_new.join("mods/d8/mod.toml").is_file());
+    }
+
+    #[test]
+    fn fix_my_install_moves_ticked_game_mods_and_never_overwrites() {
+        let root = native_root("fix");
+        std::env::set_var("DT_LAUNCHER_CONFIG", root.join("launcher_config.toml"));
+        let packs = root.join("packs");
+        fs::create_dir_all(&packs).unwrap();
+        let base = pack(&packs, "dirttown_base_2.dtbase", "Dirt Town mods (full game), base 2", 100, &["a", "b"]);
+        let pr = Progress::default();
+        let g = game(&root, "g", &[]);
+        easy_setup(&g, &[base.clone()], &st(), &pr).unwrap();
+        let mut m = read_pack(&base).unwrap();
+        m.salt = "signed".into();
+        let set = vec![(base.clone(), m)];
+        let shipped: BTreeSet<&str> = ["a", "b"].into_iter().collect();
+        let mods = g.join("mods");
+        put_mod(&mods.join("liebherr_r9400"), R9400);
+        fs::write(mods.join("liebherr_r9400").join("r9400.toml"), "y = 2\n").unwrap();
+        put_mod(&mods.join("hitachi"), "format = 2\nname = \"Hitachi\"\n");
+        put_mod(&mods.join("left_alone"), "[[item]]\nid = \"x\"\n");
+        put_mod(&mods.join("mine"), "id = \"mine\"\n");
+        save_order(&g, &[("a".into(), true), ("b".into(), true), ("liebherr_r9400".into(), true), ("hitachi".into(), true), ("left_alone".into(), true), ("mine".into(), true)]).unwrap();
+        let home = root.join("home").join("123");
+        put_mod(&home.join("mods").join("hitachi"), "format = 2\nname = \"Hitachi (the data home's)\"\n");
+        // an older build: nothing to move, game mods are the player's own
+        let old = fix_plan_with(&g, &st(), &set, &shipped, &NativeTo::Install, &pr).unwrap();
+        assert!(old.move_native.is_empty() && old.native_no_home.is_empty());
+        assert_eq!(old.own, ["liebherr_r9400", "hitachi", "left_alone", "mine"]);
+        // the new build, no data home yet: named only
+        let none = fix_plan_with(&g, &st(), &set, &shipped, &NativeTo::NoHome, &pr).unwrap();
+        assert_eq!(none.native_no_home, ["hitachi", "left_alone", "liebherr_r9400"]);
+        assert!(none.move_native.is_empty());
+        let plan = fix_plan_with(&g, &st(), &set, &shipped, &NativeTo::Home(home.clone()), &pr).unwrap();
+        assert_eq!(plan.move_native, ["hitachi", "left_alone", "liebherr_r9400"]);
+        assert_eq!(plan.own, ["mine"], "our own format stays in the game's mods folder");
+        // the player ticked two of them; left_alone stays where it is
+        let said = fix_install_with(&g, &st(), &set, &plan, true, &["liebherr_r9400".to_string(), "hitachi".to_string(), "mine".to_string()], &pr).unwrap();
+        assert!(said.contains("Moved the game mod liebherr_r9400") && said.contains("Left hitachi"), "{said}");
+        assert!(home.join("mods/liebherr_r9400/r9400.toml").is_file() && !mods.join("liebherr_r9400").exists());
+        assert!(mods.join("hitachi/mod.toml").is_file(), "a name already in the data home is not moved");
+        assert!(fs::read_to_string(home.join("mods/hitachi/mod.toml")).unwrap().contains("data home's"), "and not written over");
+        assert!(mods.join("left_alone/mod.toml").is_file(), "unticked");
+        assert!(mods.join("mine/mod.toml").is_file() && !home.join("mods/mine").exists(), "never our own, even if asked");
+        let rows: Vec<String> = list_mods(&g).into_iter().map(|m| m.id).collect();
+        assert!(!rows.contains(&"liebherr_r9400".to_string()) && rows.contains(&"left_alone".to_string()), "{rows:?}");
+        // the data home lists both game mods now
+        let gm = game_mods_in(&home);
+        assert_eq!(gm.iter().map(|m| (m.id.as_str(), m.name.as_str(), m.version.as_str())).collect::<Vec<_>>(), [("hitachi", "Hitachi (the data home's)", ""), ("liebherr_r9400", "Liebherr R9400", "3")]);
+        assert_eq!(gm[1].files, 2);
+        assert_eq!(native_in_install(&g), ["hitachi", "left_alone"]);
+    }
+
+    #[test]
+    fn stamp_carries_the_data_homes_game_mods() {
+        let root = native_root("stamp");
+        let g = game(&root, "g", &["a"]);
+        let pr = Progress::default();
+        let home = root.join("home").join("123");
+        let plain = mod_stamp_with(&g, &st(), Some(&home), &pr);
+        assert_eq!(plain, mod_stamp(&g, &st(), &pr), "no game mods: the stamp is as before");
+        assert!(!plain.contains(" game "), "{plain}");
+        put_mod(&home.join("mods").join("liebherr_r9400"), R9400);
+        fs::create_dir_all(home.join("mods").join("empty_folder")).unwrap();
+        let with = mod_stamp_with(&g, &st(), Some(&home), &pr);
+        assert!(with.contains(" mods a=") && with.contains(" game liebherr_r9400="), "{with}");
+        assert!(!with.contains("empty_folder"));
+        assert_ne!(plain, with);
+        fs::write(home.join("mods/liebherr_r9400/r9400.toml"), "y = 3\n").unwrap();
+        let changed = mod_stamp_with(&g, &st(), Some(&home), &pr);
+        assert_ne!(with, changed, "a game mod's files");
+        let r = crate::report_compare::compare_stamps(&with, &plain).unwrap();
+        assert!(r.contains("Game mods only the host has: liebherr_r9400."), "{r}");
+        assert!(crate::report_compare::compare_stamps(&with, &changed).unwrap().contains("Different game mod files: liebherr_r9400."));
     }
 
     #[test]

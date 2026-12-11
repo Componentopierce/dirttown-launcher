@@ -92,6 +92,10 @@ struct Loaded {
     deps: std::collections::BTreeMap<String, Vec<crate::deps::Need>>,
     /// what the start's tidy-up did (core::tidy_dropped: mods the new release dropped, after an UPDATE)
     tidied: Option<String>,
+    /// build 27290801 and later (1.5.18): game mods (format 2) still in <game>\mods, which the game no longer loads
+    native_here: Vec<String>,
+    /// the data home and the game mods in its mods folder
+    home_mods: Option<(PathBuf, Vec<GameMod>)>,
 }
 struct Job {
     title: String,
@@ -104,8 +108,9 @@ enum Confirm {
     RemoveMod(String),
     /// Problems, REMOVE LEFTOVER MODS: mods from older releases that the one beside the launcher no longer has
     Leftovers(Vec<String>),
-    /// FIX MY INSTALL: what it will change, shown before anything happens
-    Fix(FixPlan),
+    /// FIX MY INSTALL: what it will change, shown before anything happens, and for each game mod to move (1.5.18)
+    /// whether the player ticked it
+    Fix(FixPlan, Vec<bool>),
     /// a mod .zip (1.5.12): its file, the mods it holds, and for each one already installed whether to replace it
     ZipMods(PathBuf, Vec<ZipMod>, Vec<bool>),
     Restore,
@@ -920,6 +925,11 @@ fn ready_summary(game: &std::path::Path, release_name: &str, release: &[String],
     if own.len() > own_on {
         s.push_str(&format!(", {} of your own off", own.len() - own_on));
     }
+    // the game's own mods in the data home (1.5.18): the game's join check compares them too
+    let gm = game_mods(game);
+    if !gm.is_empty() {
+        s.push_str(&format!(", {} game {} ({})", gm.len(), if gm.len() == 1 { "mod" } else { "mods" }, gm.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
+    }
     (s, mod_stamp(game, &st, pr))
 }
 
@@ -931,7 +941,10 @@ impl App {
         }
         let plan = self.fix_slot.lock().ok().and_then(|mut s| s.take());
         match plan {
-            Some(Ok(p)) => self.confirm = Confirm::Fix(p),
+            Some(Ok(p)) => {
+                let n = p.move_native.len();
+                self.confirm = Confirm::Fix(p, vec![true; n]);
+            }
             Some(Err(x)) => self.toast = (x, true),
             None => {}
         }
@@ -1142,7 +1155,9 @@ impl App {
             let tidied = (!said.is_empty()).then(|| said.join(" "));
             let mods = list_mods(&game);
             let deps = crate::deps::needs(&game, &mods);
-            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied });
+            let native_here = if native_to_for(&game, state_build(&state)) == NativeTo::Install { Vec::new() } else { native_in_install(&game) };
+            let home_mods = data_home(&game).map(|h| { let m = game_mods_in(&h); (h, m) });
+            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied, native_here, home_mods });
         });
         self.loading = Some(rx);
     }
@@ -1608,6 +1623,8 @@ impl App {
             return;
         };
         let mods = d.mods.clone();
+        let native_here = d.native_here.clone();
+        let home_mods = d.home_mods.clone();
         let loaded: Option<Vec<String>> = d.last.as_ref().map(|l| l.loaded.clone());
         let probs = self.problems();
         // 2026-12-06: the whole library is one sheet of paper, like the game's site register: a ruled list on the
@@ -1773,6 +1790,9 @@ impl App {
                                     if trouble {
                                         chip(ui, "PROBLEM", RED);
                                     }
+                                    if native_here.contains(&m.id) {
+                                        chip(ui, "GAME MOD: MOVE WITH FIX MY INSTALL", AMBER).on_hover_text("This game build loads game mods (format 2) only from your game data folder. FIX MY INSTALL moves it there after asking.");
+                                    }
                                     if let Some(x) = &m.locked {
                                         // a locked mod (official pack); a public build cannot read it
                                         match x {
@@ -1806,6 +1826,35 @@ impl App {
                             ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
                             if pick_this {
                                 self.picked = Some(m.id.clone());
+                            }
+                        }
+                        // the game's own mods in the data home (1.5.18): the game loads them itself, so they are shown
+                        // here read only, with no tick box and no place in the load order
+                        if let Some((home, gm)) = home_mods.as_ref().filter(|h| !h.1.is_empty()) {
+                            ui.add_space(10.0);
+                            ui.horizontal(|ui| {
+                                ui.label(bold("GAME MODS IN YOUR GAME DATA FOLDER", 14.0).color(INK));
+                                if ui.small_button("OPEN FOLDER").clicked() {
+                                    open_in_explorer(&home.join("mods"));
+                                }
+                            });
+                            ui.label(type_("The game loads these itself. Friends need the same ones to join.", 12.0).color(MUTED));
+                            for g in gm {
+                                if !needle.is_empty() && !g.name.to_lowercase().contains(&needle) && !g.id.contains(&needle) {
+                                    continue;
+                                }
+                                let resp = egui::Frame::none().inner_margin(egui::Margin::symmetric(6.0, 3.0)).show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.horizontal(|ui| {
+                                        ui.label(bold(g.name.to_uppercase(), 15.0).color(INK));
+                                        chip(ui, "GAME MOD", MUTED).on_hover_text(format!("<your number>\\mods\\{}, {} files, {}", g.id, g.files, mb(g.bytes)));
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            ui.label(type_(&g.version, 11.5).color(MUTED));
+                                        });
+                                    });
+                                }).response;
+                                let y = resp.rect.bottom();
+                                ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
                             }
                         }
                     });
@@ -2990,8 +3039,8 @@ no game folder picked
                     });
                 });
             }
-            Confirm::Fix(plan) => {
-                let plan = plan.clone();
+            Confirm::Fix(plan, moves) => {
+                let (plan, mut moves) = (plan.clone(), moves.clone());
                 let mut go = false;
                 egui::Window::new("Fix my install?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
                     ui.label(format!("Sets this game to the release ({}). What changes:", plan.packs.last().map_or("", |p| p.1.as_str())));
@@ -3018,8 +3067,21 @@ no game folder picked
                             row(ui, if self.keep_own_on { "Your own mods: kept as they are" } else { "Your own mods: kept, switched off" }, &plan.own);
                             ui.checkbox(&mut self.keep_own_on, "Keep my own mods on (your friends need them too)");
                         }
+                        if !plan.move_native.is_empty() {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(format!("Game mods in the game's mods folder ({})", plan.move_native.len())).strong());
+                            ui.add(egui::Label::new(RichText::new("This game build loads game mods (format 2) only from your game data folder (%APPDATA%\\Dirt Town\\<your number>\\mods). Ticked ones are moved there, not deleted. A mod whose name is already there stays where it is.").size(12.5).color(MUTED)).wrap());
+                            for (i, id) in plan.move_native.iter().enumerate() {
+                                ui.checkbox(&mut moves[i], format!("Move {id}"));
+                            }
+                            ui.add_space(4.0);
+                        }
+                        if !plan.native_no_home.is_empty() {
+                            ui.add_space(4.0);
+                            ui.add(egui::Label::new(RichText::new(format!("Game mods the game no longer loads from its mods folder: {}. Your game data folder does not exist yet: start the game once and close it, then FIX MY INSTALL again to move them.", plan.native_no_home.join(", "))).size(12.5).color(AMBER)).wrap());
+                        }
                     });
-                    ui.label(RichText::new("Your saves are not touched. Nothing is deleted but the leftover mods listed above.").size(12.0).color(MUTED));
+                    ui.label(RichText::new("Your saves are not touched. Nothing is deleted but the leftover mods listed above. The game must be closed.").size(12.0).color(MUTED));
                     ui.horizontal(|ui| {
                         if ui.button(RichText::new("FIX MY INSTALL").color(RED)).clicked() {
                             go = true;
@@ -3029,11 +3091,15 @@ no game folder picked
                         }
                     });
                 });
+                if !go && !close {
+                    self.confirm = Confirm::Fix(plan.clone(), moves.clone());
+                }
                 if go {
                     let (g, keep, slot) = (game.clone(), self.keep_own_on, self.ready_slot.clone());
                     let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(&game));
+                    let move_ids: Vec<String> = plan.move_native.iter().zip(&moves).filter(|(_, m)| **m).map(|(id, _)| id.clone()).collect();
                     self.run_job("Fixing your install", move |pr| {
-                        let said = fix_install(&g, &st, &plan, keep, pr)?;
+                        let said = fix_install(&g, &st, &plan, keep, &move_ids, pr)?;
                         let name = plan.packs.last().map_or(String::new(), |p| p.1.clone());
                         *slot.lock().unwrap() = Some(ready_summary(&g, &name, &plan.release, pr));
                         Ok(if said.is_empty() { "Your install already matched the release; the load order is the release's.".to_string() } else { said })
@@ -3053,7 +3119,8 @@ no game folder picked
                             card(ui, |ui| {
                                 ui.set_min_width(440.0);
                                 ui.label(RichText::new(format!("{}  {}", m.name, m.version)).strong());
-                                ui.label(RichText::new(format!("mods\\{}, {} files, {}", m.id, m.files, mb(m.bytes))).size(12.0).color(MUTED));
+                                let place = if m.to_home { format!("game mod, goes to your game data folder: <your number>\\mods\\{}", m.id) } else { format!("mods\\{}", m.id) };
+                                ui.label(RichText::new(format!("{place}, {} files, {}", m.files, mb(m.bytes))).size(12.0).color(MUTED));
                                 if !m.source.is_empty() {
                                     ui.add(egui::Label::new(RichText::new(format!("Source: {}", m.source)).size(12.0).color(MUTED)).wrap());
                                 }

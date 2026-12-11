@@ -6,6 +6,28 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
 ## 1.5.22
+### New
+- **Machine Tuner** for the host: `F6` (pad `Back` + `RS`), build 27290801
+  - Pick one machine and slide its top speed, power, pull and torque
+  - Excavators: swing, boom, stick, bucket, arm force and response each have a slider
+  - Changes are live, per machine, with a reset to stock; nothing is saved
+  - Dozers, excavators, haulers, loaders, trucks, tractors and the bandvagn so far
+### Radio
+- **Now-playing card** sits top middle, moved aside only for the station list or the SOUND panel
+- The card's hide key shows on it as a chip (`Pause` x); hidden, a small RADIO tab stays in its place
+  - Pad: `Y` + `RT` on foot hides or shows it
+  - The card takes no mouse clicks: it never gets in the way of the game
+- **World map** in the same look as the SOUND panel and the card: blue heads, solid rows, key chips
+### Spawner
+- **Hitachi ZX870LC** arrives with its 870xl rock bucket (the size under the giant)
+- **FIT** on the ZX870LC takes its 870 buckets, the giant one too
+  - Other excavators no longer take the 870 buckets: the panel says which machine a bucket is for
+- The giant bucket's row reads "Giant bucket 870 (ZX870LC, 4.4 m)"
+### Online
+- **Guest spawning switch** for the host, in the spawner: the Guests row (CAN SPAWN / OFF), `G` or pad `Back`
+  - Works at once and is remembered in the host's own settings; joins are not affected
+  - Guests see the host's choice; SPAWN and PUT AWAY are greyed while it is off
+  - The radio stays the host's only, either way
 ### Launcher
 - **Release notes** read quicker: short bullets in groups, keys drawn as key caps
 - This version opens on its own card; earlier versions fold into one list

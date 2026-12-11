@@ -1,11 +1,10 @@
-# Launcher 1.5.21 is out
+# Launcher 1.5.22 is out
 Dec 11, 2026
-- New map Las Medulas, the Can-Am ATV, a giant Hitachi bucket, diesel smoke and a new radio card.
+- New: Machine Tuner for the host (F6), and a chainsaw in your hands (slot 9).
+- New: host switch for guest spawning, a top-middle radio card, and the Hitachi arrives with its bucket.
 - Everyone in an online game should update: close Dirt Town and open the launcher.
 
 # Coming next
-- Chainsaw in your hands, to cut trees
-- Work bots: record a machine, then it repeats the job on its own
 - A much bigger rock crusher you can tow
-- Host switch for guest spawning
+- Tuner for more machines and the pad
 - Las Medulas farm buildings

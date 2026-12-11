@@ -46,7 +46,9 @@ fn main() {
     println!("cargo:rustc-env=DT_SIDELOADER_VERSION_BUILT={version}");
     println!("cargo:warning=sideloader carried: {} ({} bytes, version {version})", dll.display(), bytes.len());
 
-    // the exe's own icon (1.5.8): the DT badge in Dirt Town's colours, 16 to 256 px, shown by Explorer and the taskbar
+    // the exe's own icon (1.5.8): the DT badge in Dirt Town's colours, 16 to 256 px, shown by Explorer and the taskbar;
+    // 1.5.22: the 16, 24 and 32 px frames are drawn for their size (icons/make_small.py), so DT reads in lists and the
+    // title bar
     let ico = root.join("icons").join("launcher.ico");
     println!("cargo:rerun-if-changed={}", ico.display());
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {

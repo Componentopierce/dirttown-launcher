@@ -488,6 +488,7 @@ dependencies = [
  "eframe",
  "flate2",
  "png 0.17.16",
+ "raw-window-handle 0.6.2",
  "rfd",
  "serde",
  "serde_json",

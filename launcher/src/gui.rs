@@ -210,6 +210,8 @@ struct App {
     whats_new: bool,
     /// frames counted for the DT_LAUNCHER_CLICKS test switch
     click_frame: u32,
+    /// the exe's icon frames put on the window (1.5.22), once
+    icon_set: bool,
     /// the after-update step waits for the first refresh (the sideloader put right first), then runs once
     after_update: bool,
 }
@@ -302,6 +304,7 @@ pub fn run(o: Opts) -> Res<()> {
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         whats_new: false,
         click_frame: 0,
+        icon_set: false,
         after_update: o.after_update,
     };
     // what's new: shown once after an update; a first install only remembers the version
@@ -357,6 +360,34 @@ pub fn run(o: Opts) -> Res<()> {
         Ok(Box::new(app))
     })).map_err(|x| format!("the window could not be opened: {x}"))
 }
+
+/// The window's title-bar and taskbar icons from the exe's own icon (1.5.22): Windows picks the frame drawn for each
+/// size (the hand-made 16 px one in the title bar) instead of shrinking the 256 px badge. The badge set with
+/// `with_icon` stays as the fallback when this fails.
+#[cfg(windows)]
+fn exe_icon_on_window(frame: &eframe::Frame) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, SM_CXICON, SM_CXSMICON, WM_SETICON,
+    };
+    let Ok(h) = frame.window_handle() else { return };
+    let RawWindowHandle::Win32(w) = h.as_raw() else { return };
+    let hwnd = w.hwnd.get() as windows_sys::Win32::Foundation::HWND;
+    unsafe {
+        let module = GetModuleHandleW(std::ptr::null());
+        for (which, metric) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+            let px = GetSystemMetrics(metric);
+            // the icon winresource puts in the exe has the id 1
+            let icon = LoadImageW(module, 1 as _, IMAGE_ICON, px, px, LR_DEFAULTCOLOR);
+            if !icon.is_null() {
+                SendMessageW(hwnd, WM_SETICON, which as usize, icon as isize);
+            }
+        }
+    }
+}
+#[cfg(not(windows))]
+fn exe_icon_on_window(_frame: &eframe::Frame) {}
 
 /// The game's look. Fonts and the logo come out of the player's own data.pack (`game`); without it, Bahnschrift
 /// (every Windows 10/11 has it) stands in, then egui's own font. Returns the logo as a texture, if the game had one.
@@ -3614,7 +3645,11 @@ impl eframe::App for App {
         }
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if !self.icon_set {
+            self.icon_set = true;
+            exe_icon_on_window(frame);
+        }
         // results from the worker threads
         self.poll_fix();
         self.poll_news(ctx);

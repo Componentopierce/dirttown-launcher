@@ -2133,9 +2133,9 @@ no game folder picked
         let mut said = None;
         card(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("CLASSIC EXCAVATOR KEYS").size(12.0).color(MUTED));
+            ui.label(RichText::new("OLD EXCAVATOR KEYS").size(12.0).color(MUTED));
             let mut on = was;
-            if ui.checkbox(&mut on, "Classic excavator keys (before the Dec 10 update)").changed() {
+            if ui.checkbox(&mut on, "Old excavator keys (before the Dec 10 update)").changed() {
                 let mut r = Ok(String::new());
                 for h in &homes {
                     r = crate::classic_keys::set(h, on);
@@ -2145,7 +2145,7 @@ no game folder picked
                 }
                 said = Some(r);
             }
-            ui.label(type_("On: the game's Controls page shows these as the excavator's default keys. Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper; W A S D still slew and work the stick. You can still change any key there. Works from the next start of the game, with the launcher's mods set up. Only on this PC: friends can have theirs different.", 12.5).color(MUTED));
+            ui.label(type_("On: the game's Controls page shows these as the excavator's default keys. Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper; W A S D still slew and work the stick. You can still change any key there. Works from the next start of the game, with the launcher's mods set up; in the game, F2 flips old / new at once. Only on this PC: friends can have theirs different.", 12.5).color(MUTED));
             if own > 0 {
                 ui.add_space(4.0);
                 ui.label(type_(format!("You changed {own} excavator key(s) yourself in the game. Your own keys always win over the defaults."), 12.5).color(INK));
@@ -2474,6 +2474,8 @@ no game folder picked
             });
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
             ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
+            ui.add_space(4.0);
+            self.classic_keys_card(ui); // also on Settings; here so players find it where the keys are
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 for (i, s) in sheets.iter().enumerate() {

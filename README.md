@@ -110,3 +110,7 @@ Workshop or anywhere else.
 Official packs are locked: each mod's files are encrypted in one `mod.dtenc` container and only the official launcher
 can open them. The key isn't in this repository. A launcher you build from this source runs the game and plain mods,
 and tells you that a locked pack needs the official launcher.
+
+## Support
+
+If you like these mods, you can [buy me a coffee on Ko-fi](https://ko-fi.com/mrniceguy412).

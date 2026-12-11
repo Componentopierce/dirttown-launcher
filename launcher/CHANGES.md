@@ -1,5 +1,10 @@
 # What's new
 
+## 1.5.17
+- Works on the new Dirt Town update (build 27290801). The launcher updates the sideloader (2.2.7) and the mods on its own.
+- Excavators on 27290801 use the configs staging players already have (the new build reads tiltrotator boxes more strictly), and mod haulers get the game's new hauler rig.
+- Fixed a crash when spawning a machine while seated (27290801 and staging 27267753).
+
 ## 1.5.16
 - World Radio: press \ at a radio and pick World map. A globe of about 23,000 stations, with genre filters, search, Random and favourites. Online, only the host can tune.
 - Smoother play with many machines: removed per-tick disk checks and per-machine work that caused frame hitches (frames over 20 ms down 75 to 99% in tests).

@@ -27,7 +27,7 @@ Installed Files > Verify integrity of game files**.
 After a Steam update, the mods switch themselves off and the game runs without them until a new release comes out.
 
 **Which build do I have?** The Problems page shows your Steam build. The full collection works on
-27140130, 27184849 and 27212622. Build 27236198 uses its own smaller pack. If you switched to staging
+27290801 (the normal branch since 2026-12-10), 27140130, 27184849 and 27212622. Build 27236198 uses its own smaller pack. If you switched to staging
 with mods already installed, turn off any mods the launcher lists as incompatible, then press **Set Up Mods**.
 For multiplayer, everyone should use the same Steam build and enabled mod order.
 

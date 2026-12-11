@@ -37,6 +37,7 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 - **Release notes** read quicker: short bullets in groups, keys drawn as key caps
 - This version opens on its own card; earlier versions fold into one list
   - Click a version to open it, or OPEN ALL
+- **Icon:** the exe and window icon read clearly at small sizes
 
 ## 1.5.21 (2026-12-11)
 ### New

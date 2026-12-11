@@ -5,6 +5,10 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.23
+### Fixed
+- An old start note no longer counts as a problem after an update
+
 ## 1.5.22
 ### New
 - **Machine Tuner** for the host: `F6` (pad `Back` + `RS`), build 27290801

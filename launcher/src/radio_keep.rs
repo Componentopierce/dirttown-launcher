@@ -12,7 +12,8 @@ use std::path::Path;
 
 pub const STATIONS: &str = "radio_stations.toml";
 const FAVOURITES: &str = "dt_radio_favourites.txt";
-const KEPT: [&str; 2] = [FAVOURITES, "dt_radio_radius.txt"];
+/// 1.5.21: also the radio card's choices and hide key, and the SOUND panel (per player, no part of the stamp)
+const KEPT: [&str; 4] = [FAVOURITES, "dt_radio_radius.txt", "dt_radio_card.txt", "dt_radio_sound.txt"];
 /// Every stream url any release has shipped in radio_stations.toml: a station with one of these is ours, not theirs.
 const SHIPPED_URLS: &str = include_str!("../radio_shipped_urls.txt");
 
@@ -141,6 +142,8 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(FAVOURITES), "a station\thttp://x/y\n").unwrap();
         fs::write(dir.join("dt_radio_radius.txt"), "120\n").unwrap();
+        fs::write(dir.join("dt_radio_card.txt"), "shown = false\nkey_hide = \"scrolllock\"\n").unwrap();
+        fs::write(dir.join("dt_radio_sound.txt"), "preset = heavy\n").unwrap();
         fs::write(dir.join(STATIONS), format!("{OLD_SHIPPED}\n{MINE}")).unwrap();
         let kept = carry_out(&dir);
         fs::remove_dir_all(&dir).unwrap();
@@ -150,6 +153,8 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join(STATIONS)).unwrap(), NEW, "the shipped file, to the byte");
         assert_eq!(fs::read_to_string(dir.join(FAVOURITES)).unwrap(), format!("a station\thttp://x/y\n{LINE}"));
         assert_eq!(fs::read_to_string(dir.join("dt_radio_radius.txt")).unwrap(), "120\n");
+        assert_eq!(fs::read_to_string(dir.join("dt_radio_card.txt")).unwrap(), "shown = false\nkey_hide = \"scrolllock\"\n");
+        assert_eq!(fs::read_to_string(dir.join("dt_radio_sound.txt")).unwrap(), "preset = heavy\n");
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -2,11 +2,12 @@
 
 ## 1.5.20
 - New: the Cat 6090 FS mining excavator, by blake, shared with permission (build 27290801). It is a game mod, so the launcher puts it in your game data folder (%APPDATA%\Dirt Town\<your number>\mods); if you already had your own copy there, it is moved to mods_backup beside it, not deleted. It is in the spawner too.
+- Fixed: the SK480 and R924 buckets sit right on the quick coupler again (build 27290801): they release and lock on the ground, dig, swing loaded without tipping, and unlock in the air.
 
 ## 1.5.19
 - Fixed: the game's black creek pipes could freeze the graphics card and crash the game, and saves with them crashed on load. Those saves load again (build 27290801). Pipes work as before, water in them too; only the ground cut drawn at their mouths is gone for now.
 - Fixed: excavators spawn on the starter map again.
-- Fixed: on foot, the radio's \ menu and World map open again on build 27290801 (the spawner, helicopter, drone and rigging read the same thing). The same fix went in for staging 27267753 but was not proven there: in our staging test the \ key opened no menu.
+- Fixed: on foot, the radio's \ menu and World map open again on build 27290801 (the spawner, helicopter, drone and rigging read the same thing). Staging 27267753 has the same fix (checked after the release: the \ menu and World map open there too).
 - Fixed: the SK480 and KX080 control ramp, compact dozer curl, skid-steer turn, boat controls and helicopter hauler hold act on the machine you are sitting in, whichever it is.
 - The MD 500E and Skycrane now have pictures in the spawner.
 - New: the Hitachi ZX870LC excavator (about 85 t) with its two buckets, by gabri, shared with permission. It comes from the spawner bare; couple a bucket with the quick coupler.

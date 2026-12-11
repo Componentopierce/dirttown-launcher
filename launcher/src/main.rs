@@ -41,7 +41,6 @@
 mod classic_keys;
 mod controls;
 mod deps;
-mod feedback;
 mod core;
 mod gui;
 mod home_mods;

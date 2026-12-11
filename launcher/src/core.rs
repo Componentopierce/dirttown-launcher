@@ -3130,18 +3130,15 @@ pub fn parse_game_stamps(text: &str, into: &mut GameStamps) {
 }
 /// The game's log folder: %APPDATA%\<title> for the full game (its dirttown.log and dirttown.prev.log), the game's
 /// out\home for the demo.
-pub fn game_log_dirs(game: &Path) -> Vec<PathBuf> {
-    if game.join("steam_appid.txt").is_file() {
+pub fn game_stamps(game: &Path) -> GameStamps {
+    let dirs: Vec<PathBuf> = if game.join("steam_appid.txt").is_file() {
         vec![game.join("out").join("home"), game.to_path_buf()]
     } else {
         let title = guess_game(game).map(|g| g.0.name).unwrap_or("Dirt Town");
         std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(title)).into_iter().chain([game.to_path_buf()]).collect()
-    }
-}
-/// What dirttown.log (and the log before it) said about the game's data stamp.
-pub fn game_stamps(game: &Path) -> GameStamps {
+    };
     let mut out = GameStamps::default();
-    for d in game_log_dirs(game) {
+    for d in dirs {
         for f in ["dirttown.prev.log", "dirttown.log"] {
             if let Ok(t) = fs::read(d.join(f)) {
                 parse_game_stamps(&String::from_utf8_lossy(&t), &mut out);

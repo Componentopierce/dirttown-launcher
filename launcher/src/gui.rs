@@ -188,6 +188,8 @@ struct App {
     news_rx: Option<Receiver<Option<String>>>,
     news_at: Option<std::time::Instant>,
     news_more: bool,
+    /// the Release notes page (1.5.22): the versions shown open; None until the page first shows (then the newest)
+    notes_open: Option<BTreeSet<String>>,
     auto_setup_attempted: bool,
     auto_setup_retry_at: Option<std::time::Instant>,
     launcher_path: Option<PathBuf>,
@@ -284,6 +286,7 @@ pub fn run(o: Opts) -> Res<()> {
         news_rx: None,
         news_at: None,
         news_more: false,
+        notes_open: None,
         auto_setup_attempted: false,
         auto_setup_retry_at: None,
         launcher_path: std::env::current_exe().ok(),
@@ -556,33 +559,6 @@ fn beeper_home(game: &std::path::Path) -> Option<std::path::PathBuf> {
         .max_by_key(|h| std::fs::metadata(h.join("settings.machine.toml")).and_then(|m| m.modified()).ok())
 }
 
-/// Every version's notes in the bundled CHANGES.md, newest first, up to this launcher's own version (a section for a
-/// version not out yet is left out): (version, its "- " lines).
-fn all_changes() -> Vec<(String, Vec<String>)> {
-    let me = crate::updater::own_version();
-    let mut out: Vec<((u32, u32, u32), String, Vec<String>)> = Vec::new();
-    for part in include_str!("../CHANGES.md").replace('\r', "").split("\n## ").skip(1) {
-        let mut lines = part.lines();
-        let v = lines.next().unwrap_or("").trim().to_string();
-        let Some(n) = crate::updater::parse_version(&v) else { continue };
-        if n > me {
-            continue;
-        }
-        out.push((n, v, lines.filter_map(|l| l.trim_end().strip_prefix("- ").map(String::from)).collect()));
-    }
-    out.sort_by(|a, b| b.0.cmp(&a.0));
-    out.into_iter().map(|(_, v, l)| (v, l)).collect()
-}
-
-/// This version's lines of the bundled CHANGES.md.
-fn changes_for(v: &str) -> String {
-    let all = include_str!("../CHANGES.md");
-    let head = format!("## {v}");
-    let Some(a) = all.find(&head) else { return String::new() };
-    let rest = &all[a + head.len()..];
-    rest[..rest.find("\n## ").unwrap_or(rest.len())].to_string()
-}
-
 /// Whether the start page sets mods up by itself: a fresh install, a public Tools-only install (1.5.4), or (1.5.7) an
 /// install of the official mods when a newer official pack is out, so one exe keeps everything current. A game with
 /// only someone's own mods is left alone.
@@ -622,8 +598,9 @@ fn auto_setup_follows_official_releases_only() {
 #[test]
 fn bundled_notes_cover_the_current_version() {
     let version = env!("CARGO_PKG_VERSION");
-    assert!(changes_for(version).lines().any(|line| line.starts_with("- ")));
-    assert!(all_changes().iter().any(|(tag, notes)| tag == version && !notes.is_empty()));
+    assert!(crate::notes::bundled(version).is_some_and(|v| v.bullet_count() > 0));
+    let me = crate::updater::parse_version(version).unwrap();
+    assert_eq!(crate::notes::bundled_upto(me).first().map(|v| v.version.as_str()), Some(version));
 }
 
 /// Personal bits out of a report: the Windows user's folder becomes %USERPROFILE%, the user name <user>, a 17-digit
@@ -781,6 +758,152 @@ fn news_card(ui: &mut egui::Ui, news: &Option<Vec<crate::news::Line>>, more: &mu
     });
     ui.add_space(16.0);
 }
+/// A version's heading on the Release notes page (1.5.22): the number in bold, its date in typewriter, THIS LAUNCHER
+/// in red pen. `open` None: the heading of the open card, over a ruled ink line. Some: a line of the earlier versions'
+/// register, clickable, with a + or - and, while closed, a one-line taste of what is in it.
+fn notes_head(ui: &mut egui::Ui, v: &crate::notes::Version, mine: bool, open: Option<bool>) -> egui::Response {
+    let w = ui.available_width();
+    let big = open.is_none();
+    let h = if big { 32.0 } else if open == Some(false) { 42.0 } else { 28.0 };
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), if big { egui::Sense::hover() } else { egui::Sense::click() });
+    let resp = if big { resp } else { resp.on_hover_cursor(egui::CursorIcon::PointingHand) };
+    let p = ui.painter();
+    if !big {
+        if resp.hovered() {
+            p.rect_filled(rect.expand2(Vec2::new(6.0, 0.0)), Rounding::same(2.0), CARD_HI);
+        }
+        p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, LINE));
+    }
+    let cy = rect.top() + 13.0;
+    let x = rect.left() + if big { 0.0 } else { 22.0 };
+    let num = p.text(egui::pos2(x, cy), egui::Align2::LEFT_CENTER, &v.version, egui::FontId::new(if big { 22.0 } else { 17.0 }, egui::FontFamily::Name(BOLD.into())), INK);
+    let mut right = num.right() + 12.0;
+    if !v.date.is_empty() {
+        let d = p.text(egui::pos2(right, cy + 1.0), egui::Align2::LEFT_CENTER, v.date.to_uppercase(), egui::FontId::new(12.5, egui::FontFamily::Monospace), MUTED);
+        right = d.right() + 12.0;
+    }
+    if mine {
+        let g = p.layout_no_wrap("THIS LAUNCHER".into(), egui::FontId::new(12.0, egui::FontFamily::Monospace), RED);
+        let r = egui::Rect::from_min_size(egui::pos2(right, cy - g.size().y / 2.0 - 1.0), g.size() + Vec2::new(12.0, 2.0));
+        p.rect_stroke(r, Rounding::same(1.0), Stroke::new(1.3, RED));
+        p.galley(r.min + Vec2::new(6.0, 1.0), g, RED);
+    }
+    match open {
+        None => {
+            let n = v.bullet_count();
+            p.text(egui::pos2(rect.right(), cy), egui::Align2::RIGHT_CENTER, format!("{n} CHANGE{}", if n == 1 { "" } else { "S" }), egui::FontId::new(12.5, egui::FontFamily::Monospace), MUTED);
+            p.line_segment([egui::pos2(rect.left(), rect.bottom() - 4.0), egui::pos2(rect.right(), rect.bottom() - 4.0)], Stroke::new(2.0, INK));
+        }
+        Some(o) => {
+            // a + or - box at the left, in ink
+            let b = egui::Rect::from_center_size(egui::pos2(rect.left() + 7.0, cy), Vec2::splat(12.0));
+            p.rect_stroke(b, Rounding::same(1.0), Stroke::new(1.3, INK));
+            p.line_segment([b.center() - Vec2::new(3.5, 0.0), b.center() + Vec2::new(3.5, 0.0)], Stroke::new(1.5, INK));
+            if !o {
+                p.line_segment([b.center() - Vec2::new(0.0, 3.5), b.center() + Vec2::new(0.0, 3.5)], Stroke::new(1.5, INK));
+                // what is in it: the bold leads, or the first bullets
+                let mut taste: Vec<String> = Vec::new();
+                for g in &v.groups {
+                    for bl in &g.bullets {
+                        let lead = crate::notes::spans(&bl.text).into_iter().find_map(|s| match s { crate::notes::Span::Bold(b) => Some(b), _ => None });
+                        let t = lead.unwrap_or_else(|| plain_text(&bl.text));
+                        taste.push(t.trim().trim_end_matches([':', ',']).to_string());
+                    }
+                }
+                let mut job = egui::text::LayoutJob::single_section(taste.join("  \u{00b7}  "), egui::TextFormat::simple(egui::FontId::proportional(13.0), MUTED));
+                job.wrap = egui::text::TextWrapping { max_width: (rect.right() - x).max(40.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+                let g = p.layout_job(job);
+                p.galley(egui::pos2(x, cy + 11.0), g, MUTED);
+            }
+            let n = v.bullet_count();
+            p.text(egui::pos2(rect.right(), cy), egui::Align2::RIGHT_CENTER, format!("{n} CHANGE{}", if n == 1 { "" } else { "S" }), egui::FontId::new(12.0, egui::FontFamily::Monospace), MUTED);
+        }
+    }
+    resp
+}
+
+/// A bullet's text with the markers taken out.
+fn plain_text(t: &str) -> String {
+    crate::notes::spans(t).into_iter().map(|s| match s {
+        crate::notes::Span::Plain(x) | crate::notes::Span::Bold(x) | crate::notes::Span::Key(x) => x,
+    }).collect()
+}
+
+/// A version's notes (1.5.22, compact): each group under a small amber heading, one line per bullet with a hanging
+/// indent, and a bullet's details run together on one muted line under it.
+fn notes_body(ui: &mut egui::Ui, v: &crate::notes::Version) {
+    for (i, g) in v.groups.iter().enumerate() {
+        if !g.title.is_empty() {
+            ui.add_space(if i == 0 { 2.0 } else { 8.0 });
+            ui.label(type_(g.title.to_uppercase(), 12.0).color(AMBER));
+        }
+        for b in &g.bullets {
+            note_line(ui, false, &b.text);
+            if !b.sub.is_empty() {
+                note_line(ui, true, &b.sub.join("  \u{00b7}  "));
+            }
+        }
+    }
+}
+
+/// One bullet (or a bullet's details): a small ink dot, then the text with a hanging indent, **bold** leads in bold,
+/// `keys` as flat key caps. Details have no dot, a smaller muted text, and sit under the bullet's text.
+fn note_line(ui: &mut egui::Ui, sub: bool, text: &str) {
+    use crate::notes::Span;
+    let w = ui.available_width();
+    let gap = 14.0;
+    let size = if sub { 12.5 } else { 14.0 };
+    let colour = if sub { MUTED } else { INK };
+    let mut job = egui::text::LayoutJob::default();
+    let mut keys: Vec<u32> = Vec::new();
+    for s in crate::notes::spans(text) {
+        match s {
+            Span::Plain(t) => job.append(&t, 0.0, egui::TextFormat::simple(egui::FontId::proportional(size), colour)),
+            Span::Bold(t) => job.append(&t, 0.0, egui::TextFormat::simple(egui::FontId::new(size, egui::FontFamily::Name(BOLD.into())), colour)),
+            Span::Key(t) => {
+                keys.push(job.sections.len() as u32);
+                // no-break spaces, so a key cap is never split over two lines
+                job.append(&format!("\u{a0}{}\u{a0}", t.replace(' ', "\u{a0}")), 0.0, egui::TextFormat::simple(egui::FontId::monospace(size - 1.5), INK));
+            }
+        }
+    }
+    job.wrap.max_width = (w - gap).max(80.0);
+    let galley = ui.fonts(|f| f.layout_job(job));
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, galley.size().y + 1.0), egui::Sense::hover());
+    let p = ui.painter();
+    if !sub {
+        let first = galley.rows.first().map(|r| r.rect.height()).unwrap_or(size);
+        p.circle_filled(egui::pos2(rect.left() + 4.0, rect.top() + first / 2.0), 2.2, INK);
+    }
+    let origin = egui::pos2(rect.left() + gap, rect.top());
+    for row in &galley.rows {
+        let mut run: Option<(u32, f32, f32)> = None;
+        let mut caps: Vec<(f32, f32)> = Vec::new();
+        for gl in &row.glyphs {
+            let k = keys.contains(&gl.section_index).then_some(gl.section_index);
+            match (run, k) {
+                (Some((s, a, _)), Some(k)) if s == k => run = Some((s, a, gl.pos.x + gl.size.x)),
+                _ => {
+                    if let Some((_, a, b)) = run.take() {
+                        caps.push((a, b));
+                    }
+                    if let Some(k) = k {
+                        run = Some((k, gl.pos.x, gl.pos.x + gl.size.x));
+                    }
+                }
+            }
+        }
+        if let Some((_, a, b)) = run {
+            caps.push((a, b));
+        }
+        for (a, b) in caps {
+            let r = egui::Rect::from_min_max(egui::pos2(origin.x + a, origin.y + row.rect.top() + 1.0), egui::pos2(origin.x + b, origin.y + row.rect.bottom() - 1.0));
+            p.rect(r, Rounding::same(2.0), CARD_HI, Stroke::new(1.0, LINE));
+        }
+    }
+    p.galley(origin, galley, INK);
+}
+
 /// A sheet of paper with a soft shadow, as the game's register and tickets.
 fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     paper(ui, CARD, add)
@@ -2113,14 +2236,14 @@ impl App {
     fn start_notes(&mut self, ui: &mut egui::Ui) {
         let me = env!("CARGO_PKG_VERSION");
         if self.whats_new {
-            let notes = changes_for(me);
+            let notes = crate::notes::bundled(me);
             paper(ui, TICKET, |ui| {
                 ui.set_width(ui.available_width());
                 step_head(ui, "", &format!("What's new in {me}"), false);
-                for l in notes.lines().filter(|l| l.starts_with("- ")) {
-                    ui.add(egui::Label::new(RichText::new(format!("•  {}", &l[2..])).size(14.0).color(INK)).wrap());
+                if let Some(v) = &notes {
+                    notes_body(ui, v);
                 }
-                ui.add_space(6.0);
+                ui.add_space(10.0);
                 if ui.button("ALL RELEASE NOTES").clicked() {
                     self.page = Page::Notes;
                 }
@@ -2160,24 +2283,59 @@ impl App {
     }
 
     /// The Help page (1.3.6): what players asked most, short, in the launcher's look.
-    /// Every version's notes, newest first, from the CHANGES.md built into this launcher.
+    /// Every version's notes, newest first, from the CHANGES.md built into this launcher (1.5.22: grouped short
+    /// bullets; this launcher's version open on its own card, every earlier one a line of the register below it that
+    /// opens in place).
     fn notes_page(&mut self, ui: &mut egui::Ui) {
         banner_title(ui, "RELEASE NOTES");
         ui.add_space(6.0);
         let me = env!("CARGO_PKG_VERSION");
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for (v, lines) in all_changes() {
-                card(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let title = if v == me { format!("{v}   (this launcher)") } else { v.clone() };
-                    step_head(ui, "", &title, false);
-                    for l in &lines {
-                        ui.add(egui::Label::new(RichText::new(format!("\u{2022}  {l}")).size(14.5).color(INK)).wrap());
-                        ui.add_space(3.0);
-                    }
-                });
-                ui.add_space(12.0);
+        let all = crate::notes::bundled_upto(crate::updater::own_version());
+        let open = self.notes_open.get_or_insert_with(|| all.first().map(|v| v.version.clone()).into_iter().collect());
+        if std::env::var_os("DT_LAUNCHER_NOTES_OPEN").is_some_and(|v| v == "all") {
+            open.extend(all.iter().map(|v| v.version.clone()));
+        }
+        let mut area = egui::ScrollArea::vertical().id_source("notes").auto_shrink([false, false]);
+        if let Some(y) = std::env::var("DT_LAUNCHER_NOTES_SCROLL").ok().and_then(|v| v.parse::<f32>().ok()) {
+            area = area.vertical_scroll_offset(y); // a test switch, for shots of the earlier versions
+        }
+        area.show(ui, |ui| {
+            let Some((first, rest)) = all.split_first() else { return };
+            card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                notes_head(ui, first, first.version == me, None);
+                ui.add_space(2.0);
+                notes_body(ui, first);
+            });
+            ui.add_space(16.0);
+            if rest.is_empty() {
+                return;
             }
+            card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                // the title and OPEN ALL / CLOSE ALL on one row of the sheet's own width
+                let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), egui::Sense::hover());
+                ui.painter().text(row.left_center(), egui::Align2::LEFT_CENTER, "EARLIER VERSIONS", egui::FontId::new(18.0, egui::FontFamily::Name(BOLD.into())), INK);
+                let any_open = rest.iter().any(|v| open.contains(&v.version));
+                let b = egui::Rect::from_min_max(egui::pos2(row.right() - 112.0, row.top()), row.right_bottom());
+                if ui.put(b, egui::Button::new(if any_open { "CLOSE ALL" } else { "OPEN ALL" })).clicked() {
+                    for v in rest {
+                        if any_open { open.remove(&v.version); } else { open.insert(v.version.clone()); }
+                    }
+                }
+                ui.add_space(4.0);
+                for v in rest {
+                    let is_open = open.contains(&v.version);
+                    if notes_head(ui, v, v.version == me, Some(is_open)).clicked() {
+                        if is_open { open.remove(&v.version); } else { open.insert(v.version.clone()); }
+                    }
+                    if is_open {
+                        notes_body(ui, v);
+                        ui.add_space(10.0);
+                    }
+                }
+            });
+            ui.add_space(12.0);
         });
     }
 

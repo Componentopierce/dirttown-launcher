@@ -46,6 +46,7 @@ mod gui;
 mod home_mods;
 mod locked;
 mod news;
+mod notes;
 mod radio_keep;
 mod report_compare;
 mod servers;
@@ -136,6 +137,13 @@ fn cli(args: &[String]) -> Res<()> {
         }
     }
     let cmd = args[0].as_str();
+    if cmd == "release-notes" {
+        // the GitHub release text for a version, from the bundled CHANGES.md (1.5.22)
+        let v = pos.first().cloned().unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let n = notes::bundled(&v).ok_or_else(|| format!("CHANGES.md has no {v}"))?;
+        print!("{}", notes::github_body(&n));
+        return Ok(());
+    }
     if cmd == "inspect" {
         let m = read_pack(Path::new(pos.first().ok_or("inspect FILE")?))?;
         println!("pack \"{}\"{}, format {}, for {} build {}, {} mods:", m.name, if m.author.is_empty() { String::new() } else { format!(" by {}", m.author) }, m.format, m.game.name, m.game.build, m.mods.len());

@@ -38,6 +38,7 @@
 //! GET to GitHub at start unless switched off under Settings; mod packs download when UPDATE is pressed).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod classic_keys;
 mod controls;
 mod deps;
 mod core;

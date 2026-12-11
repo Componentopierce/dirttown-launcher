@@ -2119,6 +2119,42 @@ no game folder picked
         });
     }
 
+    /// Classic excavator keys (1.5.19, classic_keys.rs): the excavator keyboard from before the December 10 update
+    /// (build 27184849), written into the player's own bindings file in every account's data home. Outside the data
+    /// stamp, so friends may differ.
+    fn classic_keys_card(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.clone() else { return };
+        let homes = crate::spawns::homes_all(&game);
+        if homes.is_empty() {
+            return;
+        }
+        let was = homes.iter().all(|h| crate::classic_keys::is_on(h));
+        let mut said = None;
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("CLASSIC EXCAVATOR KEYS").size(12.0).color(MUTED));
+            let mut on = was;
+            if ui.checkbox(&mut on, "Classic excavator keys (before the Dec 10 update)").changed() {
+                if crate::core::game_running(&game) {
+                    said = Some(Err("Close the game first: it keeps its keys while it runs.".to_string()));
+                } else {
+                    let mut r = Ok(String::new());
+                    for h in &homes {
+                        r = if on { crate::classic_keys::turn_on(h) } else { crate::classic_keys::turn_off(h) };
+                        if r.is_err() {
+                            break;
+                        }
+                    }
+                    said = Some(r);
+                }
+            }
+            ui.label(type_("On: Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper. W A S D still slew and work the stick. Only the excavator's keyboard keys change; the controller and other machines keep theirs. Only on this PC: friends can have theirs different.", 12.5).color(MUTED));
+        });
+        if let Some(r) = said {
+            self.say(r);
+        }
+    }
+
     /// Asks for a model; read on a worker thread unless it is the one already shown or coming.
     fn want_model(&mut self, key: String, f: impl FnOnce(u64) -> Res<crate::viewer::Model> + Send + 'static) {
         if self.model_key == key {
@@ -2877,6 +2913,8 @@ no game folder picked
         self.saves_card(ui);
         ui.add_space(8.0);
         self.beeper_card(ui);
+        ui.add_space(8.0);
+        self.classic_keys_card(ui);
         ui.add_space(8.0);
         card(ui, |ui| {
             ui.set_width(ui.available_width());

@@ -1,7 +1,7 @@
 # What's new
 
 ## 1.5.19
-- Fixed: the game's black creek pipes could freeze the graphics card and crash the game, and saves with them crashed on load. Those saves load again (build 27290801). Pipes work as before; the drawn ground cut and water at their mouths are gone for now.
+- Fixed: the game's black creek pipes could freeze the graphics card and crash the game, and saves with them crashed on load. Those saves load again (build 27290801). Pipes work as before, water in them too; only the ground cut drawn at their mouths is gone for now.
 - Fixed: excavators spawn on the starter map again.
 - Fixed: on foot, the radio's \ menu and World map open again on build 27290801 and staging 27267753 (the spawner, helicopter, drone and rigging read the same thing).
 - Fixed: the SK480 and KX080 control ramp, compact dozer curl, skid-steer turn, boat controls and helicopter hauler hold act on the machine you are sitting in, whichever it is.

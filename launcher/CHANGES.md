@@ -7,6 +7,7 @@
 - Spawner: the game's own machines, attachments and trailers come first on each tab, always open, with the mods' models after them.
 - Spawner: pictures for every entry that had none: the Lowe boat and its trailers, the Hitachi ZX870LC and its buckets, the Cat 6090, the culverts, pipes, curb, guard rail and barriers, and the game's own wheel loader and front loader buckets, forks, flipper and plow.
 - New map: Las Medulas, a 1 km gold-claim site modelled on the Roman gold mines of El Bierzo, Spain (real elevation from AWS Terrain Tiles): red dirt pinnacles, three claims, a lake, reservoirs, a quarry and a truck load-out, with 11 jobs. Its farm buildings come in a later update.
+- New: a giant 4.4 m bucket for the Hitachi ZX870LC: gabri's 870xl rock bucket at twice the size (shared with permission). It holds 12 m3, so the ZX870LC can still lift it full. It is in the spawner and the shop beside the standard buckets, which are unchanged.
 - New: the 2022 Can-Am Outlander 1000 ATV, by MT_Militia and Canada FS, shared with permission (converted from their Farming Simulator 25 mod). It is in the spawner, and the driver rides it with an ATV pose.
 - Helicopters (MD 500E, Skycrane, Huey) and the Leitwolf snow groomer no longer sound the reverse beeper. Dozers, graders, loaders and haulers still do.
 

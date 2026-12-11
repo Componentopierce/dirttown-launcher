@@ -451,6 +451,45 @@ pub struct ModToml {
     pub native: bool,
 }
 
+/// The game's own mods folders, every account's that exists: <data home>\mods, the data home being
+/// %APPDATA%\Dirt Town\<account> for Steam's install and <game>\appdata\Dirt Town\<account> for a local run (a test
+/// copy). 27290801 reads game-format mods from there only.
+fn game_mod_dirs(game: &Path) -> Vec<PathBuf> {
+    let mut roots = vec![game.join("appdata").join("Dirt Town")];
+    if let Some(a) = std::env::var_os("APPDATA") {
+        roots.push(PathBuf::from(a).join("Dirt Town"));
+    }
+    let mut v: Vec<PathBuf> = roots.iter().flat_map(|r| std::fs::read_dir(r).into_iter().flatten().flatten())
+        .filter(|e| { let n = e.file_name().to_string_lossy().to_string(); !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) })
+        .map(|e| e.path().join("mods"))
+        .filter(|p| p.is_dir())
+        .collect();
+    v.sort();
+    v
+}
+
+/// The game's own copy of a game-format mod: a folder of that name in one of its mods folders, or one whose mod.toml
+/// has that id.
+fn game_copy_of(game: &Path, folder: &str, card_id: Option<&str>) -> Option<PathBuf> {
+    for d in game_mod_dirs(game) {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if !p.is_dir() {
+                continue;
+            }
+            if e.file_name().to_string_lossy().eq_ignore_ascii_case(folder) {
+                return Some(p);
+            }
+            let theirs = std::fs::read_to_string(p.join("mod.toml")).ok().and_then(|t| toml::from_str::<toml::Table>(&t).ok())
+                .and_then(|t| t.get("id").and_then(|v| v.as_str()).map(str::to_string));
+            if theirs.as_deref().is_some_and(|x| x == folder || Some(x) == card_id) {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
 /// mod.toml text as a card (2.2.6). Any text that is TOML gives a card: a version written as a number is that number
 /// as text, keys we do not know are left alone, and a key of ours with a value of another type is dropped (and named
 /// in the second value). Err only when the text is not TOML at all.
@@ -861,6 +900,25 @@ unsafe fn init() {
             if gone + resized > 0 {
                 issue(id, format!("{gone} file(s) of the pack are missing and {resized} have another size (first: {first}); import the pack again"));
             }
+        }
+        // a game-format mod (format = 2, [[item]] rows): from 27290801 the game reads those only from its own mods folder (
+        // "mod: loaded 'liebherr_r9400' 2 from <data home>/mods\liebherr_r9400", the data home %APPDATA%\Dirt Town\
+        // <account>), never from mods\ here. Its files are not served (as data files they would only sit at the data
+        // root); the log says whether the game has its own copy, and a mod the game cannot see is a problem.
+        if mt.native && kb.id >= BUILD_PUBLIC2 {
+            cards.push((id.clone(), mt.clone()));
+            let dirs = game_mod_dirs(&game);
+            log(&format!("mods: the game's own mods folders: {}", if dirs.is_empty() { "none yet".to_string() } else {
+                dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ") }));
+            let card_id = std::fs::read_to_string(dir.join("mod.toml")).ok().and_then(|t| toml::from_str::<toml::Table>(&t).ok())
+                .and_then(|t| t.get("id").and_then(|v| v.as_str()).map(str::to_string));
+            match game_copy_of(&game, id, card_id.as_deref()) {
+                Some(p) => log(&format!("mods: {id} {} (game format, {} files): the game loads its own copy from {}; this one in mods\\{id} is not used",
+                    mt.version, list.len(), p.display())),
+                None => issue(id, format!("{id} is a game-format mod (format = 2). The game reads those only from its own mods folder, \
+                    %APPDATA%\\Dirt Town\\<your Steam number>\\mods: move the folder {id} there. In this mods folder it does nothing.")),
+            }
+            continue;
         }
         for p in &mt.plugins {
             plugins.push((id.clone(), dir.join(p), mt.plugin_checks_build));

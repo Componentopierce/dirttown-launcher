@@ -12,6 +12,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
   - Excavators: swing, boom, stick, bucket, arm force and response each have a slider
   - Changes are live, per machine, with a reset to stock; nothing is saved
   - Dozers, excavators, haulers, loaders, trucks, tractors and the bandvagn so far
+- **Chainsaw** on foot: `9` on the tool belt, build 27290801
+  - Hold the left mouse button with the bar at a tree: it falls away from you
+  - Cut a fallen trunk again to break it into pieces, the game's own way
+  - Every player online gets one: held in the hands, with engine sound, chips and smoke
+  - Model: "Chainsaw" by Rescue3D Assets, CC BY 4.0
 ### Radio
 - **Now-playing card** sits top middle, moved aside only for the station list or the SOUND panel
 - The card's hide key shows on it as a chip (`Pause` x); hidden, a small RADIO tab stays in its place

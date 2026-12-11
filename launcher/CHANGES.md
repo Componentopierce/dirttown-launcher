@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.21
+- New: a News box on the Start page, under the Play ticket. It shows short news about the launcher and the mods, read from GitHub when the launcher starts and every few minutes while it is open. It is text only, and it is hidden when there is no news or you are offline. Turning off update checks in Settings turns it off too.
+- The Mod Library, the sidebar and the Maps page fit small windows again: nothing overlaps or is cut off on the right.
+
 ## 1.5.20
 - New: the Cat 6090 FS mining excavator, by blake, shared with permission (build 27290801). It is a game mod, so the launcher puts it in your game data folder (%APPDATA%\Dirt Town\<your number>\mods); if you already had your own copy there, it is moved to mods_backup beside it, not deleted. It is in the spawner too.
 - Fixed: the SK480 and R924 buckets sit right on the quick coupler again (build 27290801): they release and lock on the ground, dig, swing loaded without tipping, and unlock in the air.

@@ -3,7 +3,7 @@
 //! driving. Players asked for the keys from before that update (build 27184849) back, with an on/off switch, shown in
 //! the game's own SETTINGS > Controls as the excavator's DEFAULT keys.
 //!
-//! How: this switch writes `on = true` / `on = false` into dt_classic_keys_user.toml in each data home
+//! In the game F2 flips the same switch file and the live keys (the plug-in). How: this switch writes `on = true` / `on = false` into dt_classic_keys_user.toml in each data home
 //! (%APPDATA%\Dirt Town\<account>). The plug-in (dt_breaker classic_keys.rs, build 27290801) reads it when the game
 //! loads its key defaults and, when on, gives the game classic_bindings_27290801.toml (27290801's data/bindings.toml
 //! with 27184849's excavator keyboard rows) as the defaults. So the Controls page shows the classic keys as defaults,

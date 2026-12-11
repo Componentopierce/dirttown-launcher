@@ -105,6 +105,19 @@ pub static STAGING4: KnownGame = KnownGame {
     installer_route: false,
     dtserver_join: false,
 };
+/// Steam's public build of 2026-12-10 (27290801), ported from staging 27267753: data mods, exe patch groups and the
+/// plug-in (dt_breaker_27290801.dll).
+pub static PUBLIC2: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27290801,
+    exe_sha256: "669f09a3627b38e7ca06119b6f39a6220142ea0dd7d417cf2765d531291c73e1",
+    pack_sha256: "5e8abf264947f3e25e741cf5937c1a087e21cb69e4c560aa150173dbacf9fe28",
+    exe_size: 32_745_472,
+    pack_size: 308_908_078,
+    installer_route: false,
+    dtserver_join: false,
+};
 pub static DEMO: KnownGame = KnownGame {
     name: "Dirt Town Demo",
     app_id: 5471710,
@@ -118,10 +131,10 @@ pub static DEMO: KnownGame = KnownGame {
 };
 /// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
 /// --game or the saved setting names the other.
-pub static GAMES: [&KnownGame; 6] = [&FULL, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
+pub static GAMES: [&KnownGame; 7] = [&FULL, &PUBLIC2, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
 /// Builds of one game whose mods are the same files: a pack made on one of them imports on the other (2026-12-06,
 /// the full game's public and staging branches; the sideloader ports the exe side per build).
-pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622]];
+pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622, 27290801]];
 pub fn same_family(a: u64, b: u64) -> bool {
     a == b || FAMILIES.iter().any(|f| f.contains(&a) && f.contains(&b))
 }
@@ -217,6 +230,9 @@ pub fn set_order(set: &[(PathBuf, PackManifest)]) -> Vec<String> {
 }
 /// Library, RESET TO RELEASE ORDER: the release set beside the launcher's order, the player's own mods where they are.
 pub fn reset_release_order(game: &Path, st: &GameState) -> Res<String> {
+    if let Some(e) = unsupported_build(st) {
+        return Err(e);
+    }
     reset_order_to(game, &release_set(st))
 }
 fn reset_order_to(game: &Path, set: &[(PathBuf, PackManifest)]) -> Res<String> {
@@ -598,7 +614,7 @@ impl GameState {
             (Some(beta), b) => format!("Your game is on Steam's \"{beta}\" branch{}. The mods only work on the normal branch (build {want}). {back}",
                 b.map_or(String::new(), |b| format!(" (build {b})"))),
             (None, Some(b)) if self.game.map_or(false, |g| g.build != b) => format!(
-                "Your game is on a different Steam build ({b}; these mods are for {want}), maybe the staging or beta branch. The mods only work on the normal branch. {back} If Steam updated the game for everyone, the mods stay off until a new launcher comes out; you can still play."),
+                "Your game is on a different Steam build ({b}; these mods are for {want}), maybe the staging or beta branch. The mods only work on the normal branch. {back} If Steam updated the game for everyone, the mods stay off until a release of the mods supports build {b}. Updating the launcher does not help before that release is out (UPDATE says when one is). You can still play without mods."),
             _ => format!("The game's files are not the build these mods are for ({want}). On the staging or a beta branch? {back} Otherwise: Properties, Installed Files, \"Verify integrity of game files\", then open the launcher again."),
         }
     }
@@ -616,7 +632,7 @@ impl GameState {
             _ => "data.pack is",
         };
         let why = if let (Some(b), Some(g)) = (self.updated_to(), self.game) {
-            format!(" (Steam has build {b} installed and this launcher knows build {}: the game has updated, and mods stay off until the sideloader is ported to the new build)", g.build)
+            format!(" (Steam has build {b} installed and this launcher knows build {}: the game has updated, and mods stay off until a release supports build {b}; updating the launcher does not help before then)", g.build)
         } else if self.exe_orig || self.pack_orig {
             " (patched on disk by the older installer, .orig backups are there)".to_string()
         } else {
@@ -1691,6 +1707,9 @@ fn ours_card(card: &toml::Table, id: &str) -> bool {
 /// Mods from older releases that the release set beside the launcher no longer has (Problems, REMOVE LEFTOVER MODS):
 /// listed first, removed only when the player says so.
 pub fn leftover_mods(game: &Path, st: &GameState) -> Res<Vec<String>> {
+    if let Some(e) = unsupported_build(st) {
+        return Err(e);
+    }
     let set = release_set(st);
     let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
     if ms.is_empty() || !ms.iter().all(|m| official(m)) {
@@ -2720,7 +2739,15 @@ fn release_files(set: &[(PathBuf, PackManifest)]) -> BTreeMap<String, (usize, Ve
 
 /// FIX MY INSTALL, step one: reads and hashes only, changes nothing.
 pub fn fix_plan(game: &Path, st: &GameState, pr: &Progress) -> Res<FixPlan> {
+    if let Some(e) = unsupported_build(st) {
+        return Err(e);
+    }
     fix_plan_with(game, st, &release_set(st), &shipped_ids(), pr)
+}
+/// The game updated to a build no release of the mods supports (2026-12-10): no release pack fits it, so the checks
+/// that compare against one say so, instead of asking for packs or an UPDATE that cannot help yet.
+pub fn unsupported_build(st: &GameState) -> Option<String> {
+    st.updated_to().map(|b| format!("The game updated to build {b}, which no release of these mods supports yet, so there is nothing to check the mods against. Updating the launcher does not help until a release for build {b} is out (UPDATE says when one is). You can still play without mods."))
 }
 fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], shipped: &BTreeSet<&str>, pr: &Progress) -> Res<FixPlan> {
     let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();

@@ -145,6 +145,32 @@ const STAGING4_KIT_SIGS: [crate::sig::Sig; 10] = [
     crate::sig::Sig { name: "palette", rva: 0x124ac20, delta: 0, pat: STAGING3_KIT_SIGS[8].pat },
     crate::sig::Sig { name: "paper panel", rva: 0x124b050, delta: 0, pat: STAGING3_KIT_SIGS[9].pat },
 ];
+// Public build 27290801 (2026-12-10): the start screen keeps its fourth argument in rbp (was r12); the caller passes
+// the same seven arguments. The heading font's pattern carries a new global address.
+const PUBLIC2_KIT_SIGS: [crate::sig::Sig; 10] = [
+    crate::sig::Sig {
+        name: "start screen",
+        rva: 0x1224c00,
+        delta: 0,
+        pat: concat!(
+            "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec 28 05 00 00 ",
+            "c5 f8 11 b4 24 a0 04 00 00 c5 f8 11 bc 24 b0 04 00 00 ",
+            "c5 78 11 84 24 c0 04 00 00 c5 78 11 8c 24 d0 04 00 00 ",
+            "c5 78 11 94 24 e0 04 00 00 c5 78 11 9c 24 f0 04 00 00 ",
+            "c5 78 11 a4 24 00 05 00 00 c5 78 11 ac 24 10 05 00 00 ",
+            "c5 c8 57 f6 48 89 d3 4d 89 c7 4c 89 cd 48 89 8c 24 70 05 00 00"
+        ),
+    },
+    crate::sig::Sig { name: "ImGui GetIO", rva: 0x1751620, delta: 0, pat: STAGING3_KIT_SIGS[1].pat },
+    crate::sig::Sig { name: "ImGui GetFontSize", rva: 0x17552f0, delta: 0, pat: STAGING3_KIT_SIGS[2].pat },
+    crate::sig::Sig { name: "ImGui GetForegroundDrawList", rva: 0x1751860, delta: 0, pat: STAGING3_KIT_SIGS[3].pat },
+    crate::sig::Sig { name: "ImDrawList AddText", rva: 0x17c9df0, delta: 0, pat: STAGING3_KIT_SIGS[4].pat },
+    crate::sig::Sig { name: "ImDrawList AddRectFilled", rva: 0x17b4720, delta: 0, pat: STAGING3_KIT_SIGS[5].pat },
+    crate::sig::Sig { name: "body font", rva: 0x128b2f0, delta: 0, pat: STAGING3_KIT_SIGS[6].pat },
+    crate::sig::Sig { name: "heading font", rva: 0x128b320, delta: 0, pat: "48 8b 05 71 b0 c7 00 48 85 c0 74 04 c3 0f 1f 00" },
+    crate::sig::Sig { name: "palette", rva: 0x128b420, delta: 0, pat: STAGING3_KIT_SIGS[8].pat },
+    crate::sig::Sig { name: "paper panel", rva: 0x128b850, delta: 0, pat: STAGING3_KIT_SIGS[9].pat },
+];
 static mut KIT: Kit = DEMO_KIT;
 /// Test switch for the full game (2026-12-04), the plug-in's autostart moved into the loader: a file
 /// <game>\dt_autostart.toml (site = "<stem>", wait_frames = 90, action = 1) makes the start screen answer PLAY on that
@@ -241,6 +267,7 @@ pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_b
             crate::BUILD_STAGING2 => &STAGING2_KIT_SIGS,
             crate::BUILD_STAGING3 => &STAGING3_KIT_SIGS,
             crate::BUILD_STAGING4 => &STAGING4_KIT_SIGS,
+            crate::BUILD_PUBLIC2 => &PUBLIC2_KIT_SIGS,
             _ => &FULL_KIT_SIGS,
         };
         match crate::sig::resolve(base, sigs) {

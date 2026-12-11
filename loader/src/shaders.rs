@@ -199,6 +199,12 @@ const SLURP_SIG_STAGING4: [crate::sig::Sig; 1] = [crate::sig::Sig {
     delta: 0,
     pat: SLURP_SIG_STAGING3[0].pat,
 }];
+const SLURP_SIG_PUBLIC2: [crate::sig::Sig; 1] = [crate::sig::Sig {
+    name: "shader read_whole",
+    rva: 0x12d6210,
+    delta: 0,
+    pat: SLURP_SIG_STAGING4[0].pat,
+}];
 static mut T_SLURP: usize = 0;
 
 /// "shaders/<name>" for a path the game reads, when it lies in <game>\shaders\ (or is given relative to the game).
@@ -256,6 +262,7 @@ pub unsafe fn init(base: usize) -> String {
                 crate::BUILD_STAGING2 => &SLURP_SIG_STAGING2,
                 crate::BUILD_STAGING3 => &SLURP_SIG_STAGING3,
                 crate::BUILD_STAGING4 => &SLURP_SIG_STAGING4,
+                crate::BUILD_PUBLIC2 => &SLURP_SIG_PUBLIC2,
                 _ => &SLURP_SIG,
             }) {
                 Ok(r) => match crate::detour(base + r[0], h_slurp as *const () as usize) {

@@ -73,6 +73,20 @@ const LOADERS_STAGING4: [(usize, usize, usize); 11] = [
     (0x19b46a1, 0x19b4808, 0x19b4868), // truck
 ];
 
+const LOADERS_PUBLIC2: [(usize, usize, usize); 11] = [
+    (0x19edcbc, 0x19ede1b, 0x19ede7e), // feeder
+    (0x19ee6c1, 0x19ee828, 0x19ee888), // hauler
+    (0x19ef082, 0x19ef1eb, 0x19ef24e), // wheel loaders
+    (0x19efc51, 0x19efdb8, 0x19efe18), // bandvagn
+    (0x19f059c, 0x19f06f8, 0x19f0758), // dirtbike
+    (0x19f0e01, 0x19f0f68, 0x19f0fc8), // hooklift
+    (0x19f1881, 0x19f19e8, 0x19f1a48), // compactor
+    (0x19f2057, 0x19f21bb, 0x19f221e), // excavator
+    (0x19f2dbc, 0x19f2f18, 0x19f2f78), // snowmobile
+    (0x19f34ac, 0x19f3608, 0x19f3668), // dozer
+    (0x19f3c81, 0x19f3de8, 0x19f3e48), // truck
+];
+
 unsafe fn rd(base: usize, rva: usize, n: usize) -> &'static [u8] {
     std::slice::from_raw_parts((base + rva) as *const u8, n)
 }
@@ -147,6 +161,7 @@ pub unsafe fn apply(base: usize, build: u32) -> Result<(usize, String), String> 
         crate::BUILD_STAGING2 => (RVA_KIND_CHECK, 0x30, RVA_STRING_CTOR, RVA_STRING_APPEND, 0x170, &LOADERS_STAGING2),
         crate::BUILD_STAGING3 => (0x579684, 0x30, 0xe0d750, 0x1afe1b0, 0x150, &LOADERS_STAGING3),
         crate::BUILD_STAGING4 => (0x5aa9e4, 0x10, 0xe2de40, 0x1b0e710, 0x150, &LOADERS_STAGING4),
+        crate::BUILD_PUBLIC2 => (0x5e2ae4, 0x10, 0xe688c0, 0x1b4e510, 0x150, &LOADERS_PUBLIC2),
         _ => return Err(format!("variants are unavailable on build {build}")),
     };
     let pe = base + *((base + 0x3c) as *const u32) as usize;

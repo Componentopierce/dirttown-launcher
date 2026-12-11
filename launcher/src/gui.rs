@@ -1531,6 +1531,7 @@ impl App {
                 return;
             };
             let (stock, sl) = (d.state.stock(), d.state.sideloader.clone());
+            let updated = d.state.updated_to();
             let files_chip = match (d.state.stock_game(), d.state.updated_to()) {
                 (Some(g), _) => format!("GAME FILES STOCK, BUILD {}", g.build),
                 (None, Some(b)) => format!("GAME UPDATED TO BUILD {b}, NOT KNOWN"),
@@ -1565,6 +1566,9 @@ impl App {
                             self.refresh();
                         }
                         ui.label(RichText::new("One file, version.dll, beside the game. No game file is changed.").size(12.0).color(MUTED));
+                    } else if let (false, Some(b)) = (stock, updated) {
+                        ui.label(RichText::new(format!("Mods will not load: Steam updated the game to build {b}, and no release of these mods supports it yet.")).color(RED));
+                        ui.label(RichText::new("Updating the launcher does not help until a release for this build is out. You can still play without mods.").size(12.0).color(MUTED));
                     } else if !stock {
                         ui.label(RichText::new("Mods will not load: the game's files are not a stock build this launcher knows.").color(RED));
                         ui.label(RichText::new("See Problems for what to do.").size(12.0).color(MUTED));
@@ -1988,7 +1992,7 @@ impl App {
                 "They only open with the official launcher from the releases page.",
             ]);
             section(ui, "Steam branches and game updates", &[
-                "The mods work on Steam build 27184849 (the normal branch since 2026-12-07), on the staging build 27212622 and on the older 27140130. A different build turns the mods off until a new launcher comes out; the Start page says so.",
+                "The mods work on Steam build 27290801 (the normal branch since 2026-12-10), on the staging builds and on the older 27140130 and 27184849. A different build turns the mods off until a release supports it; updating the launcher does not help before that, and the Start page says so.",
                 "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
             ]);
             section(ui, "Help and bugs", &[

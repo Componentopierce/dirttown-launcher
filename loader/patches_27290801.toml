@@ -1,0 +1,219 @@
+# Steam Windows public build 27290801 (2026-12-10), ported from patches_27267753.toml by function alignment;
+# every old byte string checked in the 27290801 exe.
+
+[[patch]]
+id = "keep_mesh_dozer_site.dozer_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh_dozer_site"
+offset = 27209088
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "always_load.feeder_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27185340
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.hauler_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27187905
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "always_load.wheel_loaders_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27190402
+old = "0f8458010000"
+new = "90e958010000"
+
+[[patch]]
+id = "always_load.bandvagn_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27193425
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "always_load.dirtbike_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27195804
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.hooklift_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27197953
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "always_load.compactor_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27200641
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "always_load.excavator_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27202647
+old = "0f8453010000"
+new = "90e953010000"
+
+[[patch]]
+id = "always_load.snowmobile_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27206076
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.dozer_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27207852
+old = "0f844e010000"
+new = "90e94e010000"
+
+[[patch]]
+id = "always_load.truck_config_read_on_every_spawn_je"
+group = "always_load"
+offset = 27209857
+old = "0f8459010000"
+new = "90e959010000"
+
+[[patch]]
+id = "keep_mesh.feeder_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27187185
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.hauler_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27189401
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.wheel_loaders_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27192710
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.bandvagn_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27195088
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.dirtbike_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27197251
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.hooklift_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27199628
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.compactor_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27201724
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.excavator_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27205366
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.snowmobile_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27207122
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.dozer_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27209088
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "keep_mesh.truck_row_with_own_file_keeps_its_mesh"
+group = "keep_mesh"
+offset = 27211318
+old = "740f"
+new = "eb0f"
+
+[[patch]]
+id = "controls.enable_machines_side_left"
+group = "controls"
+offset = 29113511
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_side_right"
+group = "controls"
+offset = 29113615
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_outlet"
+group = "controls"
+offset = 29113719
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_lean"
+group = "controls"
+offset = 29113823
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_outlets"
+group = "controls"
+offset = 29115279
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_machines_tailgate_lock"
+group = "controls"
+offset = 29115591
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_player_detonate"
+group = "controls"
+offset = 29120687
+old = "01"
+new = "00"
+
+[[patch]]
+id = "controls.enable_player_belt_cycle"
+group = "controls"
+offset = 29122039
+old = "01"
+new = "00"

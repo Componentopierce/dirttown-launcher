@@ -73,7 +73,7 @@ pub struct Build {
     /// the owner colour site: add r,3 ; and r,3 ; lea ..,[r+r*2] ; lea ..,[rip+table] (register differs per build)
     pub colour_use: &'static [u8; 13],
 }
-pub const BUILDS: [Build; 5] = [
+pub const BUILDS: [Build; 6] = [
     // public 27140130: lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg (RVA 0xb53d8b)
     Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID, colour_use: &COLOUR_USE },
     // staging 27184849: lea r15,[rsp+250h] ; cmp r8d,3 ; jg (RVA 0xb9487a, function 0xb91780 = public 0xb50db0);
@@ -85,6 +85,8 @@ pub const BUILDS: [Build; 5] = [
     Build { id: 27236198, stamp: 0x6b18_2d9d, image_size: 0x0211_6000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
     // The staging 27267753 executable retains these instruction sequences at new RVAs.
     Build { id: 27267753, stamp: 0x6b19_a344, image_size: 0x0212_c000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
+    // public 27290801 (2026-12-10): the same sequences as 27267753.
+    Build { id: 27290801, stamp: 0x6b1a_bb12, image_size: 0x0217_3000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
 ];
 const CAP_PATTERN_STAGING3: [u8; 14] = [0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x02, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
 const AWAY_MID_STAGING3: [u8; 17] = [0x48, 0x8b, 0xbc, 0x24, 0xd0, 0x00, 0x00, 0x00, 0x41, 0xc7, 0x46, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
@@ -254,6 +256,7 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
     let guest_checks = match b.id {
         27236198 => Some((0xad1ec4, 0xaf4ac4)),
         27267753 => Some((0xaf4ec4, 0xb17ac4)),
+        27290801 => Some((0xb2ee84, 0xb51a84)),
         _ => None,
     };
     let guest_welcome = if let Some((welcome_rva, _)) = guest_checks {
@@ -503,6 +506,36 @@ mod tests {
 
         let prior = BUILDS.iter().find(|build| build.id == 27236198).unwrap();
         assert!(find(text, text_rva, prior).is_err());
+    }
+
+    #[test]
+    fn verifies_native_seats_and_guest_slots_in_build_27290801() {
+        let exe = std::env::var_os("DT_PUBLIC2_EXE")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| r"D:\dt_public_27290801\dirttown.exe".into());
+        let Ok(bytes) = std::fs::read(&exe) else {
+            eprintln!("skipped: {} is not here", exe.display());
+            return;
+        };
+        let u16_at = |at: usize| u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap()) as usize;
+        let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let pe = u32_at(0x3c) as usize;
+        let opt = pe + 24;
+        let build = BUILDS.iter().find(|build| build.id == 27290801).unwrap();
+        assert_eq!(u32_at(pe + 8), build.stamp);
+        assert_eq!(u32_at(opt + 56), build.image_size);
+        let headers = opt + u16_at(pe + 20);
+        let text_header = (0..u16_at(pe + 6))
+            .map(|i| headers + 40 * i)
+            .find(|at| &bytes[*at..*at + 8] == b".text\0\0\0")
+            .expect(".text section");
+        let text_rva = u32_at(text_header + 12);
+        let text_raw = u32_at(text_header + 20) as usize;
+        let text = &bytes[text_raw..text_raw + u32_at(text_header + 16) as usize];
+        let v = find(text, text_rva, build).unwrap();
+        println!("{v:x?}");
+        assert!(v.away_rva.is_some() && v.guest_welcome.is_some() && v.guest_roster_diagnostic.is_some());
+        assert!(v.ring_rel_rva.is_some() && v.colours.is_some());
     }
 
     /// Reads the clean exe from disk (never the Steam folder) and checks every address.

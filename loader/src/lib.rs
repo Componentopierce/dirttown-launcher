@@ -71,9 +71,11 @@ pub const BUILD_STAGING2: u32 = 27212622;
 pub const BUILD_STAGING3: u32 = 27236198;
 /// Steam staging build 27267753. The file overlay is the first compatibility step.
 pub const BUILD_STAGING4: u32 = 27267753;
+/// Public build 27290801 (2026-12-10). Ported from 27267753: file layer, start screen, shaders and the exe patch groups.
+pub const BUILD_PUBLIC2: u32 = 27290801;
 /// The full game on any Steam branch: what the demo-or-full choices below go by.
 pub fn is_full(id: u32) -> bool {
-    matches!(id, BUILD_FULL | BUILD_STAGING | BUILD_STAGING2 | BUILD_STAGING3 | BUILD_STAGING4)
+    matches!(id, BUILD_FULL | BUILD_STAGING | BUILD_STAGING2 | BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2)
 }
 /// A build-specific value of a code feature (2026-12-06): the public build's, or the staging build's when that runs.
 /// The code features are not ported to staging2 (STAGING2_FEATURES is empty), so none of them reaches this call there.
@@ -98,7 +100,7 @@ pub struct KnownBuild {
     pub pack: &'static str,
     pub what: &'static str,
 }
-pub const KNOWN_BUILDS: [KnownBuild; 6] = [
+pub const KNOWN_BUILDS: [KnownBuild; 7] = [
     KnownBuild {
         id: BUILD_DEMO,
         exe: "d8fddd701778b9c4e19ffeedc68243d49bac983c87e6900cc6d14f6997c0e898",
@@ -134,6 +136,12 @@ pub const KNOWN_BUILDS: [KnownBuild; 6] = [
         exe: "bde071012dc9fd1dff41ebf5cc85c10862aa9f9600db3478d3d045487915f16f",
         pack: "624607ffe89a395dcea25eacc10a2a762266a470a9aa474123cdaf98152a0fbf",
         what: "Dirt Town 48a77946f76f, Steam staging build 27267753",
+    },
+    KnownBuild {
+        id: BUILD_PUBLIC2,
+        exe: "669f09a3627b38e7ca06119b6f39a6220142ea0dd7d417cf2765d531291c73e1",
+        pack: "5e8abf264947f3e25e741cf5937c1a087e21cb69e4c560aa150173dbacf9fe28",
+        what: "Dirt Town, Steam build 27290801",
     },
 ];
 /// The build that passed the check at this start (0 before the check, and when none did).
@@ -252,6 +260,18 @@ const STAGING4_FILE_SIGS: [sig::Sig; 9] = [
     sig::Sig { name: "operator new", rva: 0x1b55180, delta: 0, pat: STAGING3_FILE_SIGS[6].pat },
     sig::Sig { name: "operator delete", rva: 0x1b55120, delta: 0, pat: STAGING3_FILE_SIGS[7].pat },
     sig::Sig { name: "get_pack", rva: 0x12712d0, delta: 0, pat: STAGING3_FILE_SIGS[8].pat },
+];
+// Public build 27290801 (2026-12-10). The nine signatures each match once.
+const PUBLIC2_FILE_SIGS: [sig::Sig; 9] = [
+    sig::Sig { name: "in_pack", rva: 0x12bce00, delta: 0, pat: STAGING4_FILE_SIGS[0].pat },
+    sig::Sig { name: "read_file", rva: 0x12c0cc0, delta: 0, pat: STAGING4_FILE_SIGS[1].pat },
+    sig::Sig { name: "is_file", rva: 0x12bdfe0, delta: 0, pat: STAGING4_FILE_SIGS[2].pat },
+    sig::Sig { name: "is_dir", rva: 0x12bde40, delta: 0, pat: STAGING4_FILE_SIGS[3].pat },
+    sig::Sig { name: "exists", rva: 0x12be190, delta: 0, pat: STAGING4_FILE_SIGS[4].pat },
+    sig::Sig { name: "list_dir", rva: 0x12bfd30, delta: 0, pat: STAGING4_FILE_SIGS[5].pat },
+    sig::Sig { name: "operator new", rva: 0x1b95d40, delta: 0, pat: STAGING4_FILE_SIGS[6].pat },
+    sig::Sig { name: "operator delete", rva: 0x1b95ce0, delta: 0, pat: STAGING4_FILE_SIGS[7].pat },
+    sig::Sig { name: "get_pack", rva: 0x12b0590, delta: 0, pat: STAGING4_FILE_SIGS[8].pat },
 ];
 static mut FILES: FileRvas = DEMO_FILES;
 
@@ -726,7 +746,7 @@ unsafe fn init() {
     let Some(kb) = KNOWN_BUILDS.iter().find(|b| exe_hash.as_deref() == Some(b.exe)) else {
         log(&format!("build check: dirttown.exe is NOT the stock exe of a build this loader knows (SHA-256 {}). The loader does nothing; the game runs as it is.",
                      exe_hash.unwrap_or_else(|| "unreadable".into())));
-        log("  Known: Steam builds 26690600, 27140130, 27184849, 27212622, 27236198 and 27267753.");
+        log("  Known: Steam builds 26690600, 27140130, 27184849, 27212622, 27236198, 27267753 and 27290801.");
         log("  If the mod pack installer was used on this game, run its Restore first: the loader and the installer are two separate ways and cannot be mixed.");
         log("  If the game has updated, the loader needs a new version.");
         issue("", "dirttown.exe is not the stock exe of a build this loader knows (the game updated, or it was patched on disk): no mod was loaded".to_string());
@@ -751,6 +771,7 @@ unsafe fn init() {
             BUILD_STAGING2 => &STAGING2_FILE_SIGS,
             BUILD_STAGING3 => &STAGING3_FILE_SIGS,
             BUILD_STAGING4 => &STAGING4_FILE_SIGS,
+            BUILD_PUBLIC2 => &PUBLIC2_FILE_SIGS,
             _ => &FULL_FILE_SIGS,
         };
         match sig::resolve(base, file_sigs) {
@@ -900,6 +921,7 @@ unsafe fn init() {
         BUILD_STAGING2 => include_str!("../patches_27212622.toml"),
         BUILD_STAGING3 => include_str!("../patches_27236198.toml"),
         BUILD_STAGING4 => include_str!("../patches_27267753.toml"),
+        BUILD_PUBLIC2 => include_str!("../patches_27290801.toml"),
         _ => include_str!("../patches.toml"),
     };
     match toml::from_str::<Patches>(table) {
@@ -922,7 +944,7 @@ unsafe fn init() {
             }
             // 2026-12-07: staging2's "variants" is code (variants.rs), applied after the table patches (it leaves an
             // always_load patch alone); it needs the groups' places checked, so it is one write-or-nothing step
-            let variants_code = matches!(kb.id, BUILD_STAGING2 | BUILD_STAGING3 | BUILD_STAGING4) && groups.contains("variants");
+            let variants_code = matches!(kb.id, BUILD_STAGING2 | BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2) && groups.contains("variants");
             if variants_code {
                 known.insert("variants");
             }
@@ -1089,7 +1111,7 @@ unsafe fn init() {
     //     A mod whose card says plugin_checks_build (2.2.0; every Dirt Town Mod Loader 2.0 mod) is loaded on any build:
     //     its DLL reads the build and stands down on one it does not know.
     let fitting: Vec<bool> = plugins.iter().map(|(_, p, any)| {
-        if matches!(build(), BUILD_STAGING3 | BUILD_STAGING4) {
+        if matches!(build(), BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2) {
             fits(p)
         } else {
             *any || build() == BUILD_DEMO || fits(p)

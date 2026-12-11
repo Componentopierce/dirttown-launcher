@@ -1,0 +1,13 @@
+# The Bugs and wishes relay. No secrets here: set them with `npx wrangler secret put NAME` (see README.md).
+name = "dirttown-feedback"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Optional: Cloudflare's own rate limiter (5 reports a minute per address). Without it the Worker keeps a simple
+# count of its own (4 reports per 10 minutes per address, per Worker instance). To use it, remove the # marks.
+# [[ratelimits]]
+# name = "LIMITER"
+# namespace_id = "1001"
+#   [ratelimits.simple]
+#   limit = 5
+#   period = 60

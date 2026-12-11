@@ -16,6 +16,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=DT_SIDELOADER_VERSION");
     println!("cargo:rerun-if-env-changed=DT_PACK_KEY");
     println!("cargo:rerun-if-env-changed=DT_PACK_KEY_FILE");
+    // the Bugs and wishes relay address (src/feedback.rs reads it with option_env!)
+    println!("cargo:rerun-if-env-changed=DT_FEEDBACK_URL");
     println!("cargo:rerun-if-changed=build.rs");
     let dll = match std::env::var_os("DT_SIDELOADER_DLL") {
         Some(p) if !p.is_empty() => PathBuf::from(p),

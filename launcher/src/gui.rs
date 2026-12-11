@@ -82,6 +82,8 @@ enum Page {
     Settings,
     Help,
     Notes,
+    /// Bugs and wishes (1.5.21), only in a build with a report address
+    Feedback,
 }
 
 struct Loaded {
@@ -188,6 +190,13 @@ struct App {
     news_rx: Option<Receiver<Option<String>>>,
     news_at: Option<std::time::Instant>,
     news_more: bool,
+    /// Bugs and wishes (1.5.21): the form, a send running, and how the last send went
+    fb_kind: crate::feedback::Kind,
+    fb_message: String,
+    fb_contact: String,
+    fb_log: bool,
+    fb_rx: Option<Receiver<Result<String, String>>>,
+    fb_result: Option<Result<String, String>>,
     auto_setup_attempted: bool,
     auto_setup_retry_at: Option<std::time::Instant>,
     launcher_path: Option<PathBuf>,
@@ -237,6 +246,7 @@ pub fn run(o: Opts) -> Res<()> {
         Some("settings") => Page::Settings,
         Some("help") => Page::Help,
         Some("notes") => Page::Notes,
+        Some("feedback") if crate::feedback::relay().is_some() => Page::Feedback,
         Some("servers") => Page::Servers,
         Some("home") => Page::Home,
         _ if o.pack.is_some() => Page::Packs,
@@ -284,6 +294,12 @@ pub fn run(o: Opts) -> Res<()> {
         news_rx: None,
         news_at: None,
         news_more: false,
+        fb_kind: crate::feedback::Kind::Bug,
+        fb_message: String::new(),
+        fb_contact: String::new(),
+        fb_log: false,
+        fb_rx: None,
+        fb_result: None,
         auto_setup_attempted: false,
         auto_setup_retry_at: None,
         launcher_path: std::env::current_exe().ok(),
@@ -495,6 +511,25 @@ fn sidebar_links(ui: &mut egui::Ui, icons: &[Option<egui::TextureHandle>; SIDEBA
 /// the mods, the problems and the sideloader log's last 40 lines, with the Windows user's folder and the Steam account
 /// ids taken out.
 pub fn report_for(game: &std::path::Path) -> String {
+    redact(game, report_text(game))
+}
+/// The report with the game's own log after it (dirttown.log, its last 300 lines), for Bugs and wishes (1.5.21),
+/// scrubbed the same way.
+pub fn report_with_game_log(game: &std::path::Path) -> String {
+    let mut t = report_text(game);
+    if let Some((f, log)) = crate::core::game_log_dirs(game).into_iter().map(|d| d.join("dirttown.log")).find_map(|f| std::fs::read(&f).ok().map(|b| (f, b))) {
+        let log = String::from_utf8_lossy(&log);
+        let lines: Vec<&str> = log.lines().collect();
+        t.push_str(&format!("game log ({}), last lines:\n", f.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string())));
+        for l in &lines[lines.len().saturating_sub(300)..] {
+            t.push_str(&format!("  {l}\n"));
+        }
+    } else {
+        t.push_str("game log: not found\n");
+    }
+    redact(game, t)
+}
+fn report_text(game: &std::path::Path) -> String {
     let st = game_state(game);
     let mods = list_mods(game);
     let mut t = String::new();
@@ -533,6 +568,10 @@ pub fn report_for(game: &std::path::Path) -> String {
 "));
         }
     }
+    t
+}
+/// Takes the account folder numbers, the user's folder and name and the Steam ids out of a report.
+fn redact(game: &std::path::Path, mut t: String) -> String {
     for h in crate::spawns::homes(game) {
         if let Some(acct) = h.file_name().map(|x| x.to_string_lossy().to_string()).filter(|a| a.len() > 4) {
             t = t.replace(&acct, "<account>");
@@ -1369,6 +1408,10 @@ impl App {
                 (Page::Help, "Help".to_string()),
                 (Page::Notes, "Release notes".to_string()),
             ];
+            let mut items = items.to_vec();
+            if crate::feedback::relay().is_some() {
+                items.insert(items.len() - 1, (Page::Feedback, "Bugs & wishes".to_string()));
+            }
             // 1.5.21: the buttons get shorter on a short window (38 points down to 28), so all of them fit above the
             // footer, which before drew over the lower ones
             let gap = ui.spacing().item_spacing.y;
@@ -2178,6 +2221,86 @@ impl App {
                 });
                 ui.add_space(12.0);
             }
+        });
+    }
+
+    /// Bugs and wishes (1.5.21): a short form that goes to the launcher's maker through the report relay. The log is
+    /// attached only when the player ticks it, and the box says first what is in it.
+    fn feedback_page(&mut self, ui: &mut egui::Ui) {
+        use crate::feedback::{Kind, MAX_CONTACT, MAX_MESSAGE, MIN_MESSAGE};
+        let Some(url) = crate::feedback::relay() else { return };
+        banner_title(ui, "BUGS AND WISHES");
+        ui.add_space(6.0);
+        let sending = self.fb_rx.is_some();
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                step_head(ui, "", "Tell us", false);
+                ui.add(egui::Label::new(RichText::new("Something broken, or something you want in the launcher or the mods? Write it here and it goes straight to the launcher's maker. Leave your Discord name if you want an answer.").size(14.5).color(INK)).wrap());
+                ui.add_space(10.0);
+                // bug or wish: two tiles, as the game picker's
+                ui.horizontal(|ui| {
+                    for (k, name, sub) in [(Kind::Bug, "Bug", "Something is broken"), (Kind::Wish, "Wish", "Something you want")] {
+                        if game_tile(ui, name, sub, self.fb_kind == k, !sending).clicked() {
+                            self.fb_kind = k;
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                ui.label(RichText::new(if self.fb_kind == Kind::Bug { "WHAT HAPPENED? WHAT DID YOU DO JUST BEFORE?" } else { "WHAT WOULD YOU LIKE?" }).size(12.0).color(MUTED));
+                ui.add_enabled(!sending, egui::TextEdit::multiline(&mut self.fb_message).desired_rows(6).desired_width(f32::INFINITY)
+                    .hint_text(RichText::new(if self.fb_kind == Kind::Bug { "e.g. The radio crashes the game when I spawn it on Feature Yard" } else { "e.g. A button that ..." }).color(MUTED.gamma_multiply(0.8))));
+                let n = self.fb_message.trim().chars().count();
+                ui.label(type_(format!("{n} / {MAX_MESSAGE}"), 11.5).color(if n > MAX_MESSAGE { RED } else { MUTED }));
+                ui.add_space(6.0);
+                ui.label(RichText::new("YOUR DISCORD NAME (OPTIONAL, SO WE CAN REPLY)").size(12.0).color(MUTED));
+                ui.add_enabled(!sending, egui::TextEdit::singleline(&mut self.fb_contact).char_limit(MAX_CONTACT).desired_width(280.0).hint_text(RichText::new("e.g. digger_dan").color(MUTED.gamma_multiply(0.8))));
+                ui.add_space(10.0);
+                ui.add_enabled(!sending && self.game.is_some(), egui::Checkbox::new(&mut self.fb_log, "Attach my game log"));
+                ui.add(egui::Label::new(type_("The log can hold your Steam ID and your account number. The launcher takes out the ones it finds, your Windows name and your user folder too, but tick this only if you are fine with the launcher's maker seeing your log.", 12.0)
+                    .color(if self.fb_log { AMBER } else { MUTED })).wrap());
+                ui.add_space(12.0);
+                let ok = (MIN_MESSAGE..=MAX_MESSAGE).contains(&n);
+                ui.horizontal(|ui| {
+                    if big_button(ui, if sending { "SENDING ..." } else { "SEND" }, AMBER, INK, ok && !sending) {
+                        let r = crate::feedback::Report {
+                            kind: self.fb_kind,
+                            message: self.fb_message.clone(),
+                            contact: self.fb_contact.clone(),
+                            launcher: env!("CARGO_PKG_VERSION").to_string(),
+                            game: self.data.as_ref().and_then(|d| d.state.steam_build.or(d.state.game.map(|g| g.build))).map_or("?".to_string(), |b| b.to_string()),
+                            log: None,
+                        };
+                        let (game, attach) = (self.game.clone(), self.fb_log);
+                        let (tx, rx) = channel();
+                        let ctx = ui.ctx().clone();
+                        std::thread::spawn(move || {
+                            let log = if attach { game.as_deref().map(report_with_game_log) } else { None };
+                            let _ = tx.send(crate::feedback::send(url, &crate::feedback::Report { log, ..r }));
+                            ctx.request_repaint();
+                        });
+                        self.fb_rx = Some(rx);
+                        self.fb_result = None;
+                    }
+                    ui.add_space(10.0);
+                    if !ok && !sending && n > 0 {
+                        ui.label(type_(if n < MIN_MESSAGE { format!("Write at least {MIN_MESSAGE} letters.") } else { format!("At most {MAX_MESSAGE} letters.") }, 12.5).color(MUTED));
+                    }
+                });
+                match &self.fb_result {
+                    Some(Ok(t)) => {
+                        ui.add_space(8.0);
+                        ui.add(egui::Label::new(bold(t, 17.0).color(GREEN)).wrap());
+                        ui.label(type_(if self.fb_contact.trim().is_empty() { "It's in. You left no Discord name, so there is no reply." } else { "It's in. The reply comes on Discord." }, 12.5).color(MUTED));
+                    }
+                    Some(Err(t)) => {
+                        ui.add_space(8.0);
+                        ui.add(egui::Label::new(bold(t, 16.0).color(RED)).wrap());
+                        ui.label(type_("Your message is still here; press SEND to try again.", 12.5).color(MUTED));
+                    }
+                    None => {}
+                }
+            });
         });
     }
 
@@ -3460,6 +3583,16 @@ impl eframe::App for App {
         // results from the worker threads
         self.poll_fix();
         self.poll_news(ctx);
+        if let Some(rx) = &self.fb_rx {
+            if let Ok(r) = rx.try_recv() {
+                if r.is_ok() {
+                    self.fb_message.clear();
+                    self.fb_log = false;
+                }
+                self.fb_result = Some(r);
+                self.fb_rx = None;
+            }
+        }
         if let Some(rx) = &self.loading {
             if let Ok(mut l) = rx.try_recv() {
                 if let Some(t) = l.tidied.take() {
@@ -3561,6 +3694,7 @@ impl eframe::App for App {
             Page::Settings => self.settings(ui),
             Page::Help => self.help_page(ui),
             Page::Notes => self.notes_page(ui),
+            Page::Feedback => self.feedback_page(ui),
         } });
         self.dialogs(ctx);
         if self.job.is_some() || self.loading.is_some() || self.update_rx.is_some() {
@@ -3569,7 +3703,7 @@ impl eframe::App for App {
         // a picture of the window, for the README: once the data is in and a few frames have been drawn
         if let Some(out) = self.shot.clone() {
             ctx.request_repaint();
-            let waiting = self.model_rx.is_some() || self.maps_rx.is_some() || self.update_rx.is_some() || self.job.is_some() || (self.page == Page::Maps && self.maps.is_none() && self.game.is_some());
+            let waiting = self.model_rx.is_some() || self.fb_rx.is_some() || self.maps_rx.is_some() || self.update_rx.is_some() || self.job.is_some() || (self.page == Page::Maps && self.maps.is_none() && self.game.is_some());
             if (self.data.is_some() || self.game.is_none()) && !waiting {
                 self.frames += 1;
             }

@@ -1,0 +1,9 @@
+{
+  "name": "dirttown-feedback-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "stub": "node dev_stub.mjs"
+  }
+}

@@ -2084,9 +2084,9 @@ no game folder picked
         let mut said = None;
         card(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("CLASSIC EXCAVATOR KEYS").size(12.0).color(MUTED));
+            ui.label(RichText::new("OLD EXCAVATOR KEYS").size(12.0).color(MUTED));
             let mut on = was;
-            if ui.checkbox(&mut on, "Classic excavator keys (before the Dec 10 update)").changed() {
+            if ui.checkbox(&mut on, "Old excavator keys (before the Dec 10 update)").changed() {
                 let mut r = Ok(String::new());
                 for h in &homes {
                     r = crate::classic_keys::set(h, on);
@@ -2425,6 +2425,8 @@ no game folder picked
             });
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
             ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
+            ui.add_space(4.0);
+            self.classic_keys_card(ui); // also on Settings; here so players find it where the keys are
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 for (i, s) in sheets.iter().enumerate() {

@@ -7,8 +7,8 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 
 ## 1.5.26
 ### Fixed
-- The radio no longer slows the game
-  - The now-playing card and the world map stop re-uploading pictures every frame, and memory stops growing
+- The radio no longer slows the game: the now-playing card stops re-uploading pictures every frame and its memory stops growing
+- The radio opens on a station list you can search and browse (the World map is one button away)
 - The chainsaw stays with its player in online games and no longer crashes the game when a log is cut twice
 
 ## 1.5.25

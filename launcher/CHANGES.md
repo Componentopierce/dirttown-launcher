@@ -5,6 +5,10 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.26
+### Fixed
+- The chainsaw stays with its player in online games and no longer crashes the game when a log is cut twice
+
 ## 1.5.25
 ### Fixed
 - The radio no longer makes the game lag, for the host or for guests

@@ -84,8 +84,17 @@ fn latest_url() -> String {
 /// DT_LAUNCHER_RELEASES_URL=<url of a releases-shaped JSON list>.
 fn releases_url() -> String {
     std::env::var("DT_LAUNCHER_RELEASES_URL").ok().filter(|u| !u.is_empty())
-        .unwrap_or_else(|| LATEST.replace("/releases/latest", "/releases?per_page=20"))
+        .unwrap_or_else(|| LATEST.replace("/releases/latest", &format!("/releases?per_page={RELEASES_PER_PAGE}")))
 }
+/// One page of the release list (1.5.25): the base pack's release fell past the first 20 releases (two releases a
+/// version), so no launcher found it online; the list is now read page by page.
+fn releases_page_url(page: u32) -> String {
+    let base = releases_url();
+    format!("{base}{}page={page}", if base.contains('?') { '&' } else { '?' })
+}
+const RELEASES_PER_PAGE: usize = 100;
+/// At most this many pages (1000 releases) are read.
+const RELEASES_MAX_PAGES: u32 = 10;
 
 // Older launchers use .dtstage for 27236198.
 const STAGING4_PACK_SUFFIX: &str = ".dtstage-27267753";
@@ -174,13 +183,117 @@ mod asset_tests {
         }
         assert!(assets_of(&release, None).1.is_none());
     }
+
+    fn rel_json(tag: &str, assets: &[(&str, u64)]) -> serde_json::Value {
+        let assets: Vec<serde_json::Value> = assets.iter().map(|(n, s)| serde_json::json!({
+            "name": n, "size": s, "browser_download_url": format!("https://example.invalid/{n}"), "digest": format!("sha256:{}", "ab".repeat(32)),
+        })).collect();
+        serde_json::json!({"tag_name": tag, "name": tag, "draft": false, "prerelease": false, "assets": assets})
+    }
+
+    /// 1.5.25: the base pack's release sits past the first page (a player's fresh install: "the models and maps
+    /// pack is missing" after UPDATE); the list is read page by page until it is found.
+    #[test]
+    fn the_base_pack_is_found_past_the_first_page() {
+        let full = Some(crate::core::FULL.build);
+        let latest = rel_json("v2.0.0", &[("DirtTownLauncher.exe", 5)]);
+        let page = |n: u32| -> Option<Vec<serde_json::Value>> {
+            match n {
+                // two releases a version, packs in every other one: no base on the first two pages
+                1 | 2 => Some((0..RELEASES_PER_PAGE).map(|i| {
+                    let minor = if n == 1 { 9 } else { 8 };
+                    let v = format!("v1.{minor}.{}", 999 - i);
+                    if i % 2 == 0 { rel_json(&format!("{v}-packs"), &[(&format!("dirttown_public_{v}.dtpublic"), 7)]) } else { rel_json(&v, &[("DirtTownLauncher.exe", 5)]) }
+                }).collect()),
+                3 => Some(vec![
+                    rel_json("v1.4.5", &[("DirtTownLauncher.exe", 5), ("dirttown_base_1.4.5.dtbase", 1662404250)]),
+                    rel_json("v1.4.4", &[("dirttown_base_1.4.4.dtbase", 1647499973)]),
+                ]),
+                _ => panic!("page {n} read after a short page"),
+            }
+        };
+        let mut reads = 0;
+        let list = || published_from(|n| { reads += 1; page(n) });
+        let rel = check_from(&latest, list, &[], full).unwrap();
+        assert_eq!(reads, 3, "three pages, then a short one ends it");
+        let base = rel.base.expect("the base pack is offered");
+        assert_eq!((base.name.as_str(), base.size), ("dirttown_base_1.4.5.dtbase", 1662404250));
+        assert_eq!(rel.base_tag, "v1.4.5");
+        assert_eq!(rel.pack.expect("the newest mods pack").name, "dirttown_public_v1.9.999.dtpack");
+        // beside the launcher already (name and size): not offered again
+        let rel = check_from(&latest, || published_from(page), &[("dirttown_base_1.4.5.dtbase".into(), 1662404250)], full).unwrap();
+        assert!(rel.base.is_none());
+        // the same name at another size (a broken copy) is offered
+        let rel = check_from(&latest, || published_from(page), &[("dirttown_base_1.4.5.dtbase".into(), 99)], full).unwrap();
+        assert!(rel.base.is_some());
+        // a release with both packs reads no list at all
+        let both = rel_json("v2.0.0", &[("dirttown_public_2.dtpublic", 7), ("dirttown_base_2.dtbase", 9)]);
+        let rel = check_from(&both, || panic!("list read"), &[], full).unwrap();
+        assert_eq!(rel.base.unwrap().name, "dirttown_base_2.dtbase");
+    }
+
+    #[test]
+    fn the_release_list_stops_at_the_page_cap_and_on_repeats() {
+        let mut reads = 0;
+        let all = published_from(|n| {
+            reads += 1;
+            Some((0..RELEASES_PER_PAGE).map(|i| rel_json(&format!("v{n}.0.{i}"), &[])).collect())
+        });
+        assert_eq!(reads, RELEASES_MAX_PAGES);
+        assert_eq!(all.len(), RELEASES_PER_PAGE * RELEASES_MAX_PAGES as usize);
+        assert_eq!(all[0]["tag_name"], format!("v{RELEASES_MAX_PAGES}.0.99"), "newest first");
+        // a server that ignores the page number (a test fixture) gives the same page again: stop
+        let mut reads = 0;
+        let same = published_from(|_| { reads += 1; Some((0..RELEASES_PER_PAGE).map(|i| rel_json(&format!("v1.0.{i}"), &[])).collect()) });
+        assert_eq!((reads, same.len()), (2, RELEASES_PER_PAGE));
+        // a page that does not answer ends the list; drafts and pre-releases are left out
+        let mut draft = rel_json("v3.0.0", &[]);
+        draft["draft"] = true.into();
+        let mut pre = rel_json("v3.0.1", &[]);
+        pre["prerelease"] = true.into();
+        let some = published_from(|n| (n == 1).then(|| vec![draft.clone(), pre.clone(), rel_json("v1.0.0", &[])]));
+        assert_eq!(some.len(), 1);
+        assert!(releases_page_url(3).ends_with("page=3"));
+    }
+
+    #[test]
+    fn the_missing_base_message_names_the_file_and_the_folder() {
+        let dir = Path::new(r"C:\Games\DirtTownLauncher");
+        let m = missing_base_message(Some(dir));
+        assert!(m.contains(".dtbase") && m.contains(r"C:\Games\DirtTownLauncher"), "{m}");
+        assert!(m.contains("nothing was downloaded"), "{m}");
+        assert!(missing_base_message(None).contains("DirtTownLauncher.exe"));
+    }
 }
 
 /// The published releases (no draft, no pre-release), newest first; empty when the list does not answer.
 fn published() -> Vec<serde_json::Value> {
-    let Ok(r) = agent().get(&releases_url()).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call() else { return Vec::new() };
-    let Ok(v) = serde_json::from_reader::<_, serde_json::Value>(r.into_reader()) else { return Vec::new() };
-    let mut releases: Vec<_> = v.as_array().cloned().unwrap_or_default().into_iter()
+    published_from(|page| {
+        let r = agent().get(&releases_page_url(page)).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call().ok()?;
+        serde_json::from_reader::<_, serde_json::Value>(r.into_reader()).ok()?.as_array().cloned()
+    })
+}
+/// The release list from `page` (1-based pages; None when a page does not answer): pages are read until one is short,
+/// adds nothing new, or RELEASES_MAX_PAGES is reached. Drafts and pre-releases are left out; newest first.
+fn published_from(mut page: impl FnMut(u32) -> Option<Vec<serde_json::Value>>) -> Vec<serde_json::Value> {
+    let mut all: Vec<serde_json::Value> = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for n in 1..=RELEASES_MAX_PAGES {
+        let Some(list) = page(n) else { break };
+        let full = list.len() >= RELEASES_PER_PAGE;
+        let mut added = 0;
+        for rel in list {
+            let tag = rel.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            if seen.insert(tag) {
+                all.push(rel);
+                added += 1;
+            }
+        }
+        if !full || added == 0 {
+            break;
+        }
+    }
+    let mut releases: Vec<_> = all.into_iter()
         .filter(|rel| !rel.get("draft").and_then(|x| x.as_bool()).unwrap_or(false) && !rel.get("prerelease").and_then(|x| x.as_bool()).unwrap_or(false))
         .collect();
     releases.sort_by_key(|rel| std::cmp::Reverse(rel["tag_name"].as_str().and_then(parse_version)));
@@ -202,13 +315,17 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     let r = agent().get(&latest_url()).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call()
         .map_err(|x| format!("the update check did not reach GitHub ({x})"))?;
     let v: serde_json::Value = serde_json::from_reader(r.into_reader()).map_err(|x| format!("GitHub's answer did not read ({x})"))?;
+    check_from(&v, published, packs_here, build)
+}
+/// `check` over the latest release `v` and the release list `list` (read only when `v` lacks a pack of a kind).
+fn check_from(v: &serde_json::Value, list: impl FnOnce() -> Vec<serde_json::Value>, packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let version = parse_version(&tag).ok_or_else(|| format!("the latest release's tag \"{tag}\" is not a version"))?;
-    let (launcher, own_pack, own_base) = assets_of(&v, build);
+    let (launcher, own_pack, own_base) = assets_of(v, build);
     // a release without a pack of a kind (1.4.0 on: no 1.6 GB pack each time; 1.4.1: the base pack only when models
     // or maps change) points at the newest release that has one of that kind
-    let list = if own_pack.is_none() || own_base.is_none() { published() } else { Vec::new() };
-    let own_scoped = has_scoped_pack(&v);
+    let list = if own_pack.is_none() || own_base.is_none() { list() } else { Vec::new() };
+    let own_scoped = has_scoped_pack(v);
     let scoped = own_scoped || list.iter().any(has_scoped_pack);
     let (pack_tag, pack) = match own_pack {
         Some(p) => (tag.clone(), Some(p)),
@@ -318,8 +435,8 @@ fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String
     if set.is_empty() && !bundled.is_empty() {
         return Err("No bundled mod pack matches this game build. The existing packs and installed mods have been kept.".into());
     }
-    if crate::core::base_needed_in(&set) {
-        return Err("The models and maps pack is missing. Use Set Up Mods on the Start page to download it.".into());
+    if crate::core::base_missing(game, &set) {
+        return Err(missing_base_message(exe_dir().ok().as_deref()));
     }
     if st.stock_game().is_some_and(|g| g.build == crate::core::STAGING3.build || g.build == crate::core::STAGING4.build) && !set.is_empty() {
         let installed = crate::core::list_mods(game);
@@ -353,21 +470,98 @@ fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String
 
 /// SET UP MODS downloads the missing models and maps pack and any newer matching Tools before installing the set.
 pub fn setup(game: &Path, st: &crate::core::GameState, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
-    if crate::core::base_needed_in(&crate::core::release_set(st)) {
+    if crate::core::base_missing(game, &crate::core::release_set(st)) {
         crate::core::need_closed(game)?;
         pr.say("looking for the models and maps pack");
         let rel = check(&packs_here(), st.stock_game().map(|g| g.build))?;
-        let base = rel.base.ok_or("The models and maps pack could not be found online. Get the .dtbase file from the release page and put it beside DirtTownLauncher.exe.")?;
+        let base = rel.base.ok_or_else(|| missing_base_message(exe_dir().ok().as_deref()))?;
         let dir = exe_dir()?;
         for asset in [Some(base), rel.pack].into_iter().flatten() {
             let path = dir.join(&asset.name);
             download(&asset, &path, pr, cancel)?;
         }
-        if crate::core::base_needed_in(&crate::core::release_set(st)) {
+        if crate::core::base_missing(game, &crate::core::release_set(st)) {
             return Err("The downloaded base pack does not match the Tools pack for this Steam build.".into());
         }
     }
     set_up(game, &crate::core::game_state(game), pr)
+}
+
+/// What a player is told when the models and maps pack is nowhere (1.5.25): which file, and the folder it goes in.
+pub fn missing_base_message(launcher_dir: Option<&Path>) -> String {
+    let at = launcher_dir.map_or_else(|| "the folder that holds DirtTownLauncher.exe".to_string(), |d| d.display().to_string());
+    format!("The models and maps pack (dirttown_base_<version>.dtbase, about 1.6 GB) is missing, so nothing was downloaded. \
+        Get it from the launcher's GitHub release page and put it in this folder: {at}. Then open the launcher again and press UPDATE.")
+}
+/// A base pack file is beside the launcher (or in its packs folder).
+pub fn base_beside_launcher() -> bool {
+    crate::core::bundled_packs().iter().any(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case(BASE_EXT)))
+}
+/// UPDATE would bring a mods pack that needs the base pack, the release offers no base pack, and none is beside the
+/// launcher or installed: said before anything downloads.
+pub fn base_missing_before_update(rel: &Release, game: &Path, st: &crate::core::GameState) -> bool {
+    let needs_base = rel.pack.as_ref().is_some_and(|p| p.shared_base || st.stock_game().is_some_and(|g| crate::core::same_family(g.build, crate::core::FULL.build)));
+    needs_base && rel.base.is_none() && !base_beside_launcher() && !crate::core::base_installed(&game.join("mods"))
+}
+/// Where players put a base pack they downloaded by hand (1.5.25): the game folder and their Downloads folder.
+pub fn base_search_dirs(game: &Path) -> Vec<PathBuf> {
+    let mut v = vec![game.to_path_buf()];
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        v.push(PathBuf::from(home).join("Downloads"));
+    }
+    v
+}
+/// The base pack a player downloaded by hand, when the launcher needs one: matched by the release's base asset name
+/// and size when the release offers one, else by its pack.toml. None when a base is beside the launcher or installed.
+pub fn found_base(rel: Option<&Release>, game: &Path) -> Option<PathBuf> {
+    if base_beside_launcher() || crate::core::base_installed(&game.join("mods")) {
+        return None;
+    }
+    let want = rel.and_then(|r| r.base.as_ref()).map(|a| (a.name.as_str(), a.size));
+    crate::core::found_bases(&base_search_dirs(game), want).into_iter().next()
+}
+/// USE IT (1.5.25): the base pack found at `found` goes beside the launcher (moved; copied when it is on another
+/// drive), then the mods are set up: with the release's mods pack and launcher when `rel` brings them. Returns what
+/// was done and whether the launcher must restart.
+pub fn use_found_base(found: &Path, rel: Option<&Release>, game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<(String, bool)> {
+    crate::core::need_closed(game)?;
+    let to = exe_dir()?.join(found.file_name().ok_or("the found file has no name")?);
+    let how = place_file(found, &to, pr)?;
+    let st = crate::core::game_state(game);
+    match rel {
+        Some(r) if r.pack.is_some() || r.newer_launcher() => {
+            let mut r = r.clone();
+            r.base = None;
+            let (said, restart) = if r.pack.is_some() {
+                run(&r, Some(game), pr, cancel)?
+            } else {
+                let s = set_up(game, &st, pr)?;
+                let (l, restart) = install_launcher(&r, Some(game), pr, cancel, "exe.old")?;
+                (format!("{s} {l}"), restart)
+            };
+            Ok((format!("{how} {said}"), restart))
+        }
+        _ => Ok((format!("{how} {}", set_up(game, &st, pr)?), false)),
+    }
+}
+/// Moves `from` to `to` (a copy, through a .part file, when the rename fails across drives).
+fn place_file(from: &Path, to: &Path, pr: &Progress) -> Res<String> {
+    let name = to.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if from == to {
+        return Ok(format!("{name} is beside the launcher."));
+    }
+    pr.say(&format!("moving {name} beside the launcher"));
+    if fs::rename(from, to).is_ok() {
+        return Ok(format!("{name} moved beside the launcher."));
+    }
+    let part = to.with_extension(format!("{BASE_EXT}.part"));
+    let r = fs::copy(from, &part).map_err(|x| format!("{name} could not be copied beside the launcher ({x})"))
+        .and_then(|_| fs::rename(&part, to).map_err(|x| format!("{name} could not be put beside the launcher ({x})")));
+    if r.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    r?;
+    Ok(format!("{name} copied beside the launcher (the original stays where it was)."))
 }
 
 /// Whether this start is the first one after a self-update (1.4.2): the `.old` launcher the swap left is still there
@@ -459,6 +653,10 @@ pub fn run(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBoo
         let game = game.ok_or("pick your game on the Start page first, then press UPDATE")?;
         if crate::core::game_running(game) {
             return Err("Close the game first, then press UPDATE: the mods are set up with the game closed.".into());
+        }
+        // said before anything downloads (1.5.25): the mods pack alone cannot be set up without the base pack
+        if base_missing_before_update(rel, game, &crate::core::game_state(game)) {
+            return Err(missing_base_message(Some(&dir)));
         }
         for p in &packs {
             download(p, &dir.join(&p.name), pr, cancel)?;

@@ -5,6 +5,13 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.25
+### Fixed
+- A new player can set up from a fresh install again: the launcher finds the models and maps pack online
+- **Models and maps pack** dropped in the game folder or Downloads: the launcher finds it and offers USE IT
+- When that pack is nowhere, the launcher says so before UPDATE downloads anything, with the folder it goes in
+- A models and maps pack imported on the Packs page now counts
+
 ## 1.5.24
 ### Fixed
 - The Hitachi ZX870LC's 870xl, 870n and giant buckets now look and dig at their own size

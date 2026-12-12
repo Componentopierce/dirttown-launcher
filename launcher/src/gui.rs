@@ -96,6 +96,8 @@ struct Loaded {
     native_here: Vec<String>,
     /// the data home and the game mods in its mods folder
     home_mods: Option<(PathBuf, Vec<GameMod>)>,
+    /// a release base pack's mods are installed (1.5.25: Packs > IMPORT A PACK counts, not only a file beside the launcher)
+    base_installed: bool,
 }
 struct Job {
     title: String,
@@ -181,6 +183,9 @@ struct App {
     update: Option<crate::updater::Release>,
     update_rx: Option<Receiver<Res<crate::updater::Release>>>,
     update_later: bool,
+    /// 1.5.25: a base pack the player downloaded by hand (game folder, Downloads), and the base pack is nowhere
+    found_base: Option<PathBuf>,
+    base_gone: bool,
     auto_update_checked: bool,
     auto_update_retry_at: Option<std::time::Instant>,
     /// the News box (1.5.21): the last news read, a read running, when to read again, MORE pressed
@@ -282,6 +287,8 @@ pub fn run(o: Opts) -> Res<()> {
         update: None,
         update_rx: None,
         update_later: false,
+        found_base: None,
+        base_gone: false,
         auto_update_checked: false,
         auto_update_retry_at: None,
         news: None,
@@ -1373,7 +1380,7 @@ impl App {
         if !set.iter().all(|(_, m)| is_release(m) || public_tools_update(m) || crate::core::staging_tools_needs_base(m)) {
             return;
         }
-        let missing = base_needed_in(&set) || set.iter().any(|(_, m)| {
+        let missing = (base_needed_in(&set) && !d.base_installed) || set.iter().any(|(_, m)| {
             m.mods.iter().any(|wanted| !d.mods.iter().any(|installed| installed.id == wanted.id))
         });
         let release = self.update.clone().filter(|r| r.pack.is_some());
@@ -1424,7 +1431,8 @@ impl App {
             let deps = crate::deps::needs(&game, &mods);
             let native_here = if native_to_for(&game, state_build(&state)) == NativeTo::Install { Vec::new() } else { native_in_install(&game) };
             let home_mods = data_home(&game).map(|h| { let m = game_mods_in(&h); (h, m) });
-            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied, native_here, home_mods });
+            let base_installed = crate::core::base_installed(&game.join("mods"));
+            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed });
         });
         self.loading = Some(rx);
     }
@@ -1619,7 +1627,7 @@ impl App {
             let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
             let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
             let set = release_set_from(&self.bundled_ok(), &d.state);
-            let missing = base_needed_in(&set) || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            let missing = (base_needed_in(&set) && !d.base_installed) || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
             d.state.stock() && sl_ok && !missing && d.mods.iter().any(|m| m.on)
         });
         // 2026-12-06, a player's v1.3.0 screenshot: no pack beside the exe (the .exe downloaded alone) and no mods in
@@ -1632,6 +1640,7 @@ impl App {
             ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
             ui.add_space(16.0);
             // with no mods at all, step 2 offers the pack itself; the ticket shows only for a new launcher
+            self.base_card(ui);
             if !no_mods || self.update.as_ref().map_or(false, |u| u.newer_launcher()) {
                 self.update_banner(ui);
             }
@@ -1686,7 +1695,7 @@ impl App {
             // (1.4.1: the release set, a base pack and a tools pack, or one full pack)
             let set = release_set_from(&self.bundled_ok(), &st);
             let fitting = set.last().cloned();
-            let base_missing = base_needed_in(&set);
+            let base_missing = base_needed_in(&set) && !d.base_installed;
             let pack_missing = base_missing || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
             // ---------------- 2. set up, then play: the yellow job ticket
             paper(ui, TICKET, |ui| {
@@ -2224,13 +2233,69 @@ impl App {
         }
     }
 
+    /// 1.5.25: looks again for a base pack downloaded by hand, and whether the base pack is nowhere (after the mods
+    /// load and after the update check answers: a few directory reads).
+    fn look_for_base(&mut self) {
+        let (Some(game), Some(d)) = (self.game.clone(), &self.data) else { return };
+        // only when a base pack is wanted: the release offers one, or its mods pack needs one that is nowhere
+        let gone = self.update.as_ref().is_some_and(|u| crate::updater::base_missing_before_update(u, &game, &d.state));
+        let wanted = gone || self.update.as_ref().is_some_and(|u| u.base.is_some());
+        self.found_base = if wanted { crate::updater::found_base(self.update.as_ref(), &game) } else { None };
+        self.base_gone = gone && self.found_base.is_none();
+    }
+    /// 1.5.25 (a player's screenshot: the base pack dropped in the game folder, UPDATE said "missing" after a
+    /// 273 MB download): a base pack found somewhere else, with USE IT; or, when it is nowhere, what to get and where.
+    fn base_card(&mut self, ui: &mut egui::Ui) {
+        let busy = self.job.is_some();
+        if let Some(found) = self.found_base.clone() {
+            let name = found.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let size = std::fs::metadata(&found).map_or(0, |m| m.len());
+            let at = found.parent().map(|p| p.display().to_string()).unwrap_or_default();
+            paper(ui, TICKET, |ui| {
+                ui.set_width(ui.available_width());
+                step_head(ui, "", "Found the models and maps pack", false);
+                ui.add(egui::Label::new(type_(format!("{name} ({}) is in {at}. The launcher needs it in its own folder. USE IT moves it there and sets up the mods, with no download.", mb(size)), 13.5).color(INK)).wrap());
+                ui.add_space(6.0);
+                if big_button(ui, "USE IT", AMBER, INK, !busy) {
+                    let (Some(game), rel) = (self.game.clone(), self.update.clone()) else { return };
+                    self.auto_setup_attempted = true;
+                    self.cancel.store(false, Ordering::Relaxed);
+                    self.restart.store(false, Ordering::Relaxed);
+                    let (cancel, restart) = (self.cancel.clone(), self.restart.clone());
+                    self.run_job("Setting up", move |pr| {
+                        let (said, again) = crate::updater::use_found_base(&found, rel.as_ref(), &game, pr, &cancel)?;
+                        restart.store(again, Ordering::Relaxed);
+                        Ok(said)
+                    });
+                }
+            });
+            ui.add_space(16.0);
+        } else if self.base_gone {
+            let dir = crate::updater::exe_dir().ok();
+            paper(ui, TICKET, |ui| {
+                ui.set_width(ui.available_width());
+                step_head(ui, "", "Models and maps pack missing", false);
+                ui.add(egui::Label::new(type_(crate::updater::missing_base_message(dir.as_deref()), 13.5).color(RED)).wrap());
+                ui.add_space(6.0);
+                if let Some(dir) = dir {
+                    if ui.add_enabled(!busy, egui::Button::new("OPEN FOLDER")).clicked() {
+                        open_in_explorer(&dir);
+                    }
+                }
+            });
+            ui.add_space(16.0);
+        }
+    }
+
     /// The update ticket on the Start page: what the new release brings, UPDATE and LATER. Nothing downloads before
     /// UPDATE (updater.rs).
     fn update_banner(&mut self, ui: &mut egui::Ui) {
         let Some(u) = self.update.clone() else { return };
-        if self.update_later {
+        // the base pack is nowhere (1.5.25): the mods pack alone cannot be set up, so only a new launcher is offered
+        if self.update_later || (self.base_gone && !u.newer_launcher()) {
             return;
         }
+        let launcher_only = self.base_gone;
         let busy = self.job.is_some();
         paper(ui, TICKET, |ui| {
             ui.set_width(ui.available_width());
@@ -2240,7 +2305,7 @@ impl App {
             if let Some(p) = &u.base {
                 what.push(format!("the models and maps pack ({})", mb(p.size)));
             }
-            if let Some(p) = &u.pack {
+            if let Some(p) = u.pack.as_ref().filter(|_| !launcher_only) {
                 what.push(format!("the mods pack ({})", mb(p.size)));
             }
             if u.newer_launcher() {
@@ -2252,7 +2317,7 @@ impl App {
             let test_press = !busy && std::env::var_os("DT_LAUNCHER_PRESS_UPDATE").map(PathBuf::from).map_or(false, |f| f.is_file() && std::fs::remove_file(&f).is_ok());
             ui.horizontal(|ui| {
                 if big_button(ui, "UPDATE", AMBER, INK, !busy) || test_press {
-                    self.start_update(u.clone(), false);
+                    self.start_update(u.clone(), launcher_only);
                 }
                 ui.add_space(10.0);
                 if ui.add_enabled(!busy, egui::Button::new("LATER")).clicked() {
@@ -3660,6 +3725,7 @@ impl eframe::App for App {
                 }
                 self.data = Some(l);
                 self.loading = None;
+                self.look_for_base();
                 if std::mem::take(&mut self.after_update) && self.job.is_none() {
                     if let (Some(game), Some(d)) = (self.game.clone(), &self.data) {
                         if crate::updater::after_update_needed(&game, &d.state) {
@@ -3678,6 +3744,7 @@ impl eframe::App for App {
             if let Ok(r) = rx.try_recv() {
                 self.update = r.ok().filter(|u| u.anything());
                 self.update_rx = None;
+                self.look_for_base();
             }
         }
         if let Some(j) = &self.job {

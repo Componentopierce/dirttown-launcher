@@ -308,6 +308,51 @@ pub fn release_set(st: &GameState) -> Vec<(PathBuf, PackManifest)> {
 pub fn base_needed_in(set: &[(PathBuf, PackManifest)]) -> bool {
     set.iter().any(|(p, m)| pack_kind(p, m) == PackKind::Tools) && !set.iter().any(|(p, m)| pack_kind(p, m) == PackKind::Base)
 }
+/// A release base pack's name ("Dirt Town mods (full game), base 1.4.5").
+pub(crate) fn is_base_pack_name(name: &str) -> bool {
+    name.starts_with(RELEASE_NAME) && name.to_ascii_lowercase().contains(", base ")
+}
+/// A release base pack's mods are installed (1.5.25): at least one mod folder whose file list in mods\.installed
+/// names a base pack, as Packs > IMPORT A PACK leaves it. Its file need not be beside the launcher then.
+pub fn base_installed(mods: &Path) -> bool {
+    fs::read_dir(mods.join(".installed")).into_iter().flatten().flatten().any(|e| {
+        let name = e.file_name().to_string_lossy().to_string();
+        let Some(id) = name.strip_suffix(".toml") else { return false };
+        valid_id(id) && mods.join(id).join("mod.toml").is_file() && installed_from(mods, id).is_some_and(|n| is_base_pack_name(&n))
+    })
+}
+/// The set needs a base pack that is neither beside the launcher nor installed.
+pub fn base_missing(game: &Path, set: &[(PathBuf, PackManifest)]) -> bool {
+    base_needed_in(set) && !base_installed(&game.join("mods"))
+}
+/// A base pack file a player put somewhere else (1.5.25: the game folder, Downloads): `dirttown_base_*.dtbase` files
+/// directly in `dirs`. With `want` (the release's base asset: name and size) only that file at that size counts;
+/// without it, any such file whose pack.toml reads as a base pack. Newest name first.
+pub fn found_bases(dirs: &[PathBuf], want: Option<(&str, u64)>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for d in dirs {
+        for e in fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            if !name.starts_with("dirttown_base_") || !name.ends_with(&format!(".{BASE_EXT}")) || out.contains(&p) {
+                continue;
+            }
+            let Ok(meta) = e.metadata() else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            let ok = match want {
+                Some((n, size)) => name.eq_ignore_ascii_case(n) && meta.len() == size,
+                None => read_pack(&p).is_ok_and(|m| pack_kind(&p, &m) == PackKind::Base && is_base_pack_name(&m.name)),
+            };
+            if ok {
+                out.push(p);
+            }
+        }
+    }
+    out.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+    out
+}
 /// The release's base pack is not installed at the release's version (1.4.2): it is not beside the launcher (an old
 /// launcher's UPDATE fetched only the tools pack), or one of its mods is missing or came from another pack.
 pub fn base_out_of_date(game: &Path, set: &[(PathBuf, PackManifest)]) -> bool {
@@ -3890,6 +3935,72 @@ id = \"liebherr_r9400\"
         assert!(!base_out_of_date(&g, &both), "set up: nothing to do");
         // a classic full release has no base pack: nothing to do
         assert!(!base_out_of_date(&g, &release_set_from(&read(&[&old]), &st())));
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_base_pack_imported_on_the_packs_page_counts_as_there() {
+        let root = std::env::temp_dir().join(format!("dtl_base_import_test_{}", std::process::id()));
+        fs::remove_dir_all(&root).ok();
+        fs::create_dir_all(&root).unwrap();
+        std::env::set_var("DT_LAUNCHER_CONFIG", root.join("launcher_config.toml"));
+        let packs = root.join("packs");
+        fs::create_dir_all(&packs).unwrap();
+        let base = pack(&packs, "dirttown_base_2.dtbase", "Dirt Town mods (full game), base 2", 100, &["a", "b"]);
+        let tools = pack(&packs, "dirttown_tools_2.dtpack", "Dirt Town mods (full game), tools 2", 200, &["t1"]);
+        let tools_only: Vec<(PathBuf, PackManifest)> = vec![(tools.clone(), read_pack(&tools).unwrap())];
+        let g = game(&root, "g", &[]);
+        let pr = Progress::default();
+        assert!(base_needed_in(&tools_only));
+        assert!(base_missing(&g, &tools_only), "no base beside the launcher and none installed");
+        // a player's own mod does not count as the base
+        easy_setup(&g, &[tools.clone()], &st(), &pr).unwrap();
+        assert!(base_missing(&g, &tools_only), "the tools pack alone is not the base");
+        import_pack(&g, &base, None, false, &st(), &pr).unwrap();
+        assert!(base_installed(&g.join("mods")));
+        assert!(!base_missing(&g, &tools_only), "imported on the Packs page: the tools pack can be set up");
+        // the tools pack set up beside an imported base takes none of the base's mods away
+        easy_setup(&g, &[tools.clone()], &st(), &pr).unwrap();
+        for id in ["a", "b", "t1"] {
+            assert!(g.join("mods").join(id).join("mod.toml").is_file(), "{id} still installed");
+        }
+        // a removed mod folder with its file list left behind does not count
+        let g2 = game(&root, "g2", &[]);
+        import_pack(&g2, &base, None, false, &st(), &pr).unwrap();
+        for id in ["a", "b"] {
+            fs::remove_dir_all(g2.join("mods").join(id)).unwrap();
+        }
+        assert!(!base_installed(&g2.join("mods")));
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_base_pack_put_somewhere_else_is_found_by_name_and_size() {
+        let root = std::env::temp_dir().join(format!("dtl_base_found_test_{}", std::process::id()));
+        fs::remove_dir_all(&root).ok();
+        let (game_dir, downloads) = (root.join("game"), root.join("Downloads"));
+        fs::create_dir_all(&game_dir).unwrap();
+        fs::create_dir_all(&downloads).unwrap();
+        let dirs = vec![game_dir.clone(), downloads.clone()];
+        let want = Some(("dirttown_base_1.4.5.dtbase", 10u64));
+        assert!(found_bases(&dirs, want).is_empty(), "nothing there");
+        // a wrong size (a broken download) and a wrong name are never matched
+        fs::write(game_dir.join("dirttown_base_1.4.5.dtbase"), b"123456789").unwrap();
+        fs::write(game_dir.join("dirttown_base_1.4.4.dtbase"), b"0123456789").unwrap();
+        fs::write(downloads.join("other_1.4.5.dtbase"), b"0123456789").unwrap();
+        fs::write(downloads.join("dirttown_base_1.4.5.dtbase.part"), b"0123456789").unwrap();
+        assert!(found_bases(&dirs, want).is_empty(), "no false match: {:?}", found_bases(&dirs, want));
+        // the right name and size, in Downloads, any case
+        fs::write(downloads.join("DirtTown_Base_1.4.5.dtbase"), b"0123456789").unwrap();
+        assert_eq!(found_bases(&dirs, want), vec![downloads.join("DirtTown_Base_1.4.5.dtbase")]);
+        // without the release's name and size, a file that is not a pack is never taken
+        let packs = root.join("packs");
+        fs::create_dir_all(&packs).unwrap();
+        fs::write(game_dir.join("dirttown_base_9.dtbase"), b"not a pack").unwrap();
+        assert!(!found_bases(&dirs, None).contains(&game_dir.join("dirttown_base_9.dtbase")));
+        let real = pack(&packs, "dirttown_base_2.dtbase", "Dirt Town mods (full game), base 2", 100, &["a"]);
+        fs::copy(&real, game_dir.join("dirttown_base_2.dtbase")).unwrap();
+        assert_eq!(found_bases(&dirs, None), vec![game_dir.join("dirttown_base_2.dtbase")]);
         fs::remove_dir_all(&root).ok();
     }
 

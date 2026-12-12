@@ -7,6 +7,7 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 
 ## 1.5.25
 ### Fixed
+- The radio no longer makes the game lag, for the host or for guests
 - A new player can set up from a fresh install again: the launcher finds the models and maps pack online
 - **Models and maps pack** dropped in the game folder or Downloads: the launcher finds it and offers USE IT
 - When that pack is nowhere, the launcher says so before UPDATE downloads anything, with the folder it goes in

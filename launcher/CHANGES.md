@@ -10,6 +10,7 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 - The radio no longer slows the game: the now-playing card stops re-uploading pictures every frame and its memory stops growing
 - The radio opens on a station list you can search and browse (the World map is one button away)
 - The chainsaw stays with its player in online games and no longer crashes the game when a log is cut twice
+- Joining a big map as a guest no longer crashes the game when you press a key while it loads
 
 ## 1.5.25
 ### Fixed

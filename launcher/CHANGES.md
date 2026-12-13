@@ -5,6 +5,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.29
+### Fixed
+- The Cat AP655F paver no longer gets stuck on its mudflaps: it drives freely again
+- Concrete pipes draw in concrete grey instead of near-black rings
+
 ## 1.5.28
 ### New
 - The excavator `Home` unstick key works in online games too: the host checks each press

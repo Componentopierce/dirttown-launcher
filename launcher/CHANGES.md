@@ -6,6 +6,8 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
 ## 1.5.28
+### New
+- The excavator `Home` unstick key works in online games too: the host checks each press
 ### Fixed
 - The Cat 6090 spawns again: 1.5.27's new rams made the game refuse it
 - The Cat 6090's spawner picture shows its new rams

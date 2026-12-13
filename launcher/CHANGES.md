@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.33
+### Fixed
+- **AP655F** falls normally when the tracks leave a cliff on Valley and other maps on public build 27290801.
+  - Auto-paving pauses in the air. The paver keeps its 1.5.32 travel speed and hill power.
+  - Hosts and guests should update together.
+
 ## 1.5.32
 ### Fixed
 - **AP655F** travels faster and has more power for climbing hills on public build 27290801.

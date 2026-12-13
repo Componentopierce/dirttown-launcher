@@ -51,6 +51,7 @@ mod radio_keep;
 mod report_compare;
 mod servers;
 mod spawns;
+mod stuck;
 mod updater;
 mod viewer;
 

@@ -129,6 +129,10 @@ struct App {
     loading: Option<Receiver<Loaded>>,
     job: Option<Job>,
     toast: (String, bool),
+    /// a dirttown.exe of this game with no window, or not responding (crash 1882): the Start page offers to end it
+    stuck: crate::stuck::Watch,
+    /// when the status line's "running" message was last checked against the live processes
+    running_toast_look: Option<std::time::Instant>,
     picked: Option<String>,
     search: String,
     // packs
@@ -256,7 +260,7 @@ pub fn run(o: Opts) -> Res<()> {
     let map_machine = if page == Page::Maps { o.pick.clone() } else { None };
     let mut app = App {
         game_text: game.as_ref().map(|g| g.display().to_string()).unwrap_or_default(),
-        game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), picked: o.pick, search: String::new(),
+        game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), stuck: Default::default(), running_toast_look: None, picked: o.pick, search: String::new(),
         pack_path: None, pack: None, pack_pick: BTreeSet::new(), allow_plugins: false, export_pick: None, export_name: "My Dirt Town mods".to_string(),
         with_game_files: false, confirm: Confirm::None, purge: false, shot: o.shot, frames: 0, shot_asked: false,
         srv_addr: String::new(), srv_list: Vec::new(), srv_note: String::new(), found: find_games(),
@@ -730,6 +734,10 @@ fn paint_of(look: Option<([f32; 3], [f32; 3])>) -> crate::viewer::Paint {
 }
 
 /// Bold text, the game's headings and buttons.
+/// The messages that say the game is running: they hold only while it does (App::expire_running_toast).
+fn is_running_message(text: &str) -> bool {
+    text.starts_with("Dirt Town is already running") || text.starts_with("Dirt Town is running.")
+}
 fn bold(text: impl Into<String>, size: f32) -> RichText {
     RichText::new(text).family(egui::FontFamily::Name(BOLD.into())).size(size)
 }
@@ -1451,6 +1459,49 @@ impl App {
         });
         self.job = Some(Job { title: title.to_string(), progress, rx });
     }
+    /// A dirttown.exe of the selected game that has no window, or has not responded for a while (crash 1882,
+    /// 2026-12-12: "Dirt Town is already running." with no game to be seen). Looks every 2 s while the Start page is
+    /// up; the copy is ended only on the click, and only when it is still this game's exe (stuck::end).
+    fn stuck_card(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.clone() else { return };
+        ui.ctx().request_repaint_after(crate::stuck::LOOK_EVERY);
+        let Some(s) = self.stuck.poll(&game, false).cloned() else { return };
+        let busy = self.job.is_some();
+        paper(ui, TICKET, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(bold(s.headline(), 19.0).color(RED));
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(type_(s.words(), 14.0).color(INK)).wrap());
+            ui.add(egui::Label::new(type_("Ending it closes only that copy. A save it was writing may be lost; your other saves stay.", 13.0).color(MUTED)).wrap());
+            ui.add_space(6.0);
+            if big_button(ui, "END THE STUCK DIRT TOWN", AMBER, INK, !busy) {
+                let r = crate::stuck::end(&game, s.pid, true);
+                self.stuck.clear();
+                self.say(r);
+            }
+        });
+        ui.add_space(12.0);
+    }
+    /// Crash 1882 (2026-12-12): a friend's launcher still said "Dirt Town is already running." with no dirttown.exe
+    /// in Task Manager. The check itself is exact (core::game_pids: a live process of this install's exe), but its
+    /// answer stayed in the status line until another message replaced it, so a PLAY pressed while the game was up
+    /// read, long after the game had crashed, as if it were still running. A "running" message now goes away as soon
+    /// as no dirttown.exe of this game is left (looked at every 2 s while one is shown).
+    fn expire_running_toast(&mut self, ctx: &egui::Context) {
+        if !is_running_message(&self.toast.0) {
+            return;
+        }
+        let now = std::time::Instant::now();
+        if self.running_toast_look.is_some_and(|t| now.duration_since(t) < crate::stuck::LOOK_EVERY) {
+            return;
+        }
+        self.running_toast_look = Some(now);
+        ctx.request_repaint_after(crate::stuck::LOOK_EVERY);
+        if !self.game.as_deref().is_some_and(game_running) {
+            self.toast = (String::new(), false);
+            self.running_toast_look = None;
+        }
+    }
     fn say(&mut self, r: Res<String>) {
         self.toast = match r {
             Ok(s) => (s, false),
@@ -1639,6 +1690,7 @@ impl App {
             banner_title(ui, if ready { "YOU'RE ALL SET" } else if no_mods { "GET THE MODS FIRST" } else { "LET'S GET YOU DIGGING" });
             ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
             ui.add_space(16.0);
+            self.stuck_card(ui);
             // with no mods at all, step 2 offers the pack itself; the ticket shows only for a new launcher
             self.base_card(ui);
             if !no_mods || self.update.as_ref().map_or(false, |u| u.newer_launcher()) {
@@ -3715,6 +3767,7 @@ impl eframe::App for App {
             self.icon_set = true;
             exe_icon_on_window(frame);
         }
+        self.expire_running_toast(ctx);
         // results from the worker threads
         self.poll_fix();
         self.poll_news(ctx);
@@ -3852,5 +3905,19 @@ impl eframe::App for App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod running_message_tests {
+    use super::is_running_message;
+
+    #[test]
+    fn the_running_messages_are_told_from_the_others() {
+        assert!(is_running_message("Dirt Town is already running."));
+        assert!(is_running_message("Dirt Town is already running, stuck in the background with no window. Use END THE STUCK DIRT TOWN on the Start page, then press PLAY again."));
+        assert!(is_running_message("Dirt Town is running. Close the game and try again."));
+        assert!(!is_running_message("asked Steam to start Dirt Town (app 5275590)"));
+        assert!(!is_running_message(""));
     }
 }

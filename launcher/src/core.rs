@@ -763,16 +763,23 @@ pub fn is_game_folder(game: &Path) -> bool {
 /// Checks the selected game's executable path rather than treating a file lock as a running game.
 #[cfg(windows)]
 pub fn game_running(game: &Path) -> bool {
-    use std::ffi::OsString;
-    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    !game_pids(game).is_empty()
+}
+
+/// The process ids of every dirttown.exe started from the selected game's own folder (its image path, a junction or
+/// short path resolved), none from another copy (crash 1882, 2026-12-12: what the stuck-game check may end).
+#[cfg(windows)]
+pub fn game_pids(game: &Path) -> Vec<u32> {
+    use std::os::windows::ffi::OsStrExt;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
     };
 
+    let mut pids = Vec::new();
     let Ok(expected) = std::path::absolute(game.join(EXE)) else {
-        return false;
+        return pids;
     };
     let expected_path: Vec<u16> = expected.as_os_str().encode_wide().collect();
     let expected_name: Vec<u16> = EXE.encode_utf16().collect();
@@ -781,7 +788,7 @@ pub fn game_running(game: &Path) -> bool {
     });
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == INVALID_HANDLE_VALUE {
-        return false;
+        return pids;
     }
     // The snapshot and the process handles are closed on every return path.
     let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot) };
@@ -791,26 +798,33 @@ pub fn game_running(game: &Path) -> bool {
     let mut image = vec![0; 32_768];
     while found != 0 {
         let name = entry.szExeFile.split(|unit| *unit == 0).next().unwrap_or_default();
-        if same_windows_path(name, &expected_name) {
-            if let Some(path) = process_image_path(entry.th32ProcessID, &mut image) {
-                if same_windows_path(path, &expected_path) {
-                    return true;
-                }
-                // A game may have been started through a junction or by its short Windows path.
-                if let Some(expected) = &canonical_path {
-                    let actual = PathBuf::from(OsString::from_wide(path));
-                    if let Ok(actual) = actual.canonicalize() {
-                        let actual: Vec<u16> = actual.as_os_str().encode_wide().collect();
-                        if same_windows_path(&actual, expected) {
-                            return true;
-                        }
-                    }
-                }
-            }
+        if same_windows_path(name, &expected_name) && image_is(entry.th32ProcessID, &expected_path, canonical_path.as_deref(), &mut image) {
+            pids.push(entry.th32ProcessID);
         }
         found = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
     }
-    false
+    pids
+}
+
+/// Whether process `pid` runs the image at `expected` (or at `canonical`, the same file through a junction or short path).
+#[cfg(windows)]
+pub(crate) fn image_is(pid: u32, expected: &[u16], canonical: Option<&[u16]>, image: &mut [u16]) -> bool {
+    process_image_path(pid, image).is_some_and(|path| same_image(path, expected, canonical))
+}
+
+/// Whether a process's image path is `expected`, or `canonical` (the same file through a junction or short path).
+#[cfg(windows)]
+pub(crate) fn same_image(path: &[u16], expected: &[u16], canonical: Option<&[u16]>) -> bool {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    if same_windows_path(path, expected) {
+        return true;
+    }
+    // A game may have been started through a junction or by its short Windows path.
+    let Some(expected) = canonical else { return false };
+    let Ok(actual) = PathBuf::from(OsString::from_wide(path)).canonicalize() else { return false };
+    let actual: Vec<u16> = actual.as_os_str().encode_wide().collect();
+    same_windows_path(&actual, expected)
 }
 
 #[cfg(windows)]
@@ -2314,7 +2328,13 @@ fn kept_note(kept: &[PathBuf]) -> String {
 
 pub fn play(game: &Path) -> Res<String> {
     if game_running(game) {
-        return Err("Dirt Town is already running.".into());
+        // crash 1882 (2026-12-12): a copy left with no window looks closed to the player
+        let stuck = crate::stuck::look(game).iter().any(|l| crate::stuck::judge(l, std::time::Duration::ZERO).is_some());
+        return Err(if stuck {
+            "Dirt Town is already running, stuck in the background with no window. Use END THE STUCK DIRT TOWN on the Start page, then press PLAY again.".into()
+        } else {
+            "Dirt Town is already running.".into()
+        });
     }
     // the first start with mods from this launcher: the saves are copied first (1.3.7)
     let kept = crate::spawns::backup_saves_once(game)?;

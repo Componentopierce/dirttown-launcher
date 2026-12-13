@@ -129,6 +129,8 @@ struct App {
     loading: Option<Receiver<Loaded>>,
     job: Option<Job>,
     toast: (String, bool),
+    /// a dirttown.exe of this game with no window, or not responding (crash 1882): the Start page offers to end it
+    stuck: crate::stuck::Watch,
     picked: Option<String>,
     search: String,
     // packs
@@ -256,7 +258,7 @@ pub fn run(o: Opts) -> Res<()> {
     let map_machine = if page == Page::Maps { o.pick.clone() } else { None };
     let mut app = App {
         game_text: game.as_ref().map(|g| g.display().to_string()).unwrap_or_default(),
-        game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), picked: o.pick, search: String::new(),
+        game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), stuck: Default::default(), picked: o.pick, search: String::new(),
         pack_path: None, pack: None, pack_pick: BTreeSet::new(), allow_plugins: false, export_pick: None, export_name: "My Dirt Town mods".to_string(),
         with_game_files: false, confirm: Confirm::None, purge: false, shot: o.shot, frames: 0, shot_asked: false,
         srv_addr: String::new(), srv_list: Vec::new(), srv_note: String::new(), found: find_games(),
@@ -1451,6 +1453,29 @@ impl App {
         });
         self.job = Some(Job { title: title.to_string(), progress, rx });
     }
+    /// A dirttown.exe of the selected game that has no window, or has not responded for a while (crash 1882,
+    /// 2026-12-12: "Dirt Town is already running." with no game to be seen). Looks every 2 s while the Start page is
+    /// up; the copy is ended only on the click, and only when it is still this game's exe (stuck::end).
+    fn stuck_card(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.clone() else { return };
+        ui.ctx().request_repaint_after(crate::stuck::LOOK_EVERY);
+        let Some(s) = self.stuck.poll(&game, false).cloned() else { return };
+        let busy = self.job.is_some();
+        paper(ui, TICKET, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(bold(s.headline(), 19.0).color(RED));
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(type_(s.words(), 14.0).color(INK)).wrap());
+            ui.add(egui::Label::new(type_("Ending it closes only that copy. A save it was writing may be lost; your other saves stay.", 13.0).color(MUTED)).wrap());
+            ui.add_space(6.0);
+            if big_button(ui, "END THE STUCK DIRT TOWN", AMBER, INK, !busy) {
+                let r = crate::stuck::end(&game, s.pid, true);
+                self.stuck.clear();
+                self.say(r);
+            }
+        });
+        ui.add_space(12.0);
+    }
     fn say(&mut self, r: Res<String>) {
         self.toast = match r {
             Ok(s) => (s, false),
@@ -1639,6 +1664,7 @@ impl App {
             banner_title(ui, if ready { "YOU'RE ALL SET" } else if no_mods { "GET THE MODS FIRST" } else { "LET'S GET YOU DIGGING" });
             ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
             ui.add_space(16.0);
+            self.stuck_card(ui);
             // with no mods at all, step 2 offers the pack itself; the ticket shows only for a new launcher
             self.base_card(ui);
             if !no_mods || self.update.as_ref().map_or(false, |u| u.newer_launcher()) {

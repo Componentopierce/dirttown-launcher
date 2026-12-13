@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.34
+### Fixed
+- **AP655F** follows rises, dips and side slopes more closely on public build 27290801.
+  - The tracks can pitch and roll while driving. The stabilizer still controls bouncing at rest and releases in midair.
+  - Hosts and guests should update together.
+
 ## 1.5.33
 ### Fixed
 - **AP655F** falls normally when the tracks leave a cliff on Valley and other maps on public build 27290801.

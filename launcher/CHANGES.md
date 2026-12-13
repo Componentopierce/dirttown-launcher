@@ -10,6 +10,9 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 - The radio keeps every player's station in step with the host, each player streaming it themselves
 - The radio's station list with genre, country and tag filters is an option; the old layout is the default again
 - The Cat 6090 draws grade lines like the other excavators
+- **Dozer XL**: a bigger copy of the stock dozer with a taller blade, more power and more speed
+- **Cat AP655F paver** (work in progress): lays paved road behind its screed with `Delete` or pad Y + RT
+- Stuck excavator offline: press `Home` while seated to lift it clear (new, not yet tried on a real slope)
 ### Fixed
 - Clicks on a radio window no longer reach the game behind it
 - The radio's World map draws less and gives its memory back when it closes

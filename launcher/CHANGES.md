@@ -7,6 +7,10 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 
 ## 1.5.35
 ### In game
+- **Radio** lets you search stations by name, genre or location. Open Globe and roll the mouse wheel to zoom.
+  - Use your existing radio shortcut to browse. Solo play pauses while you choose a station. Hosted play continues.
+- **Spawner** groups machines by model. Choose a setup and delivery spot, or switch to attachments and trailers.
+  - Use the mouse, keyboard or controller. Your existing shortcuts still work.
 - **Crew Locker** adds stitching and fabric detail, reworks the suit and bear costume, and removes Site Boss.
   - Previously selected Site Boss pieces now show as Stock. Your other selections stay the same.
   - The preview follows your character's hoodie or parka. The map still chooses sleeve and trouser length.

@@ -5,6 +5,16 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.44
+### Dozer XL
+- **Original push** restores the 1.5.41 weight and track settings. Wet ground can show deeper ruts again.
+
+### C.A.E.G. Smooth Grading
+- **Guests** can toggle smoothing, adjust strength, level or release anchors, and snap a stick to grade.
+- **Snap to Grade** uses your own open stick panel. Stand near the stick and keep the panel open.
+- **Shared curve** updates for the crew when the host confirms a change. Update everyone to 1.5.44 before joining.
+- **Full roads** now synchronize all 64 anchors, including pass-through anchors.
+
 ## 1.5.43
 ### Optional Crew Locker
 - **Player customization** is a checkbox in Library and Settings. Close Dirt Town before changing it.

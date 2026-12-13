@@ -235,7 +235,7 @@ pub const SHEETS: &[Sheet] = &[
     Sheet {
         id: "grading",
         title: "C.A.E.G. Smooth Grading",
-        covers: "Use three or more ROAD sticks. The grid and blade follow the same curve. In multiplayer, the host controls grading",
+        covers: "Use three or more ROAD sticks. The grid and blade follow the same curve. The host and guests can use all four grading actions",
         rows: &[
             ("Open Grading on foot", "Pause > Grading or Ctrl+E then Tab", "Back / View + D-pad Down, then RB"),
             ("Choose a row", "Click it or use arrows then Enter", "D-pad then A"),
@@ -250,6 +250,7 @@ pub const SHEETS: &[Sheet] = &[
             "In Grading, press 1 to 4 to run the matching action. Changing strength also turns smoothing on.",
             "To level a stick, show the grid and stand within 4 m. A gold anchor flattens the curve there. Repeat to release.",
             "For Snap to grade, keep the stick panel open. Leave Up and Down bound to mark height. A teal anchor lets the slope continue through the mark.",
+            "Update the full crew to 1.5.44 or later. Guests edit their own selected stick. The host shares the curve and anchors.",
             "F7 keeps its attachment function in a machine. Pads use the standard grade rules.",
             "C.A.E.G. Smooth Grading 1.2.1 by Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy.",
         ],

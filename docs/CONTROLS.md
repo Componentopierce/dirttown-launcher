@@ -233,7 +233,7 @@ The game has its own dynamite on the tool belt now (4 on the keyboard); the mods
 
 ## C.A.E.G. Smooth Grading
 
-Use three or more ROAD sticks. The grid and blade follow the same curve. In multiplayer, the host controls grading.
+Use three or more ROAD sticks. The grid and blade follow the same curve. The host and guests can use all four grading actions.
 
 | What it does | Keyboard | Controller |
 |---|---|---|
@@ -251,6 +251,8 @@ In Grading, press 1 to 4 to run the matching action. Changing strength also turn
 To level a stick, show the grid and stand within 4 m. A gold anchor flattens the curve there. Repeat to release.
 
 For Snap to grade, keep the stick panel open. Leave Up and Down bound to mark height. A teal anchor lets the slope continue through the mark.
+
+Update the full crew to 1.5.44 or later. Guests edit their own selected stick. The host shares the curve and anchors.
 
 F7 keeps its attachment function in a machine. Pads use the standard grade rules.
 

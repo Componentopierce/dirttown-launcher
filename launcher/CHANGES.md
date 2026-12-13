@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.32
+### Fixed
+- **AP655F** travels faster and has more power for climbing hills on public build 27290801.
+  - A lower, more forward balance point helps keep the front tracks down on uneven ground.
+  - Lower the screed and drive forward to pave as before. Hosts and guests should update together.
+
 ## 1.5.31
 ### New
 - **Pick Spot** in the in-game Spawner lets you choose where a delivery lands on public build 27290801.

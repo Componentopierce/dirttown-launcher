@@ -13,6 +13,7 @@
 //! For tests: DT_LAUNCHER_UPDATE_URL=<url of a releases/latest-shaped JSON> stands in for GitHub (http works too),
 //! DT_LAUNCHER_RELEASES_URL=<url of a releases list> for the pack of an earlier release (a release with no pack).
 
+pub(crate) mod repair;
 use crate::core::{Progress, Res, BASE_EXT, PACK_EXT, PUBLIC_PACK_EXT, PUBLIC36_PACK_EXT};
 use sha2::{Digest, Sha256};
 use std::fs;

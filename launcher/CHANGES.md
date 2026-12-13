@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.39
+### Repair
+- **Fix My Install** finds matching packs beside the launcher, in the game folder or in Downloads. It also checks packs subfolders.
+- **Missing or damaged packs** download automatically. Verified downloads stay in the game's repair cache so you can move the launcher.
+- **Review** the proposed changes before applying the repair. Your saves stay in place.
+
 ## 1.5.38
 ### Workshop and multiplayer
 - **Workshop** lists local and Steam mods, dependencies, duplicate copies and pending items. Sites are counted separately.

@@ -33,6 +33,7 @@
 //!       tidy                        what a start does: mods the release beside the launcher dropped go
 //!       leftovers [--remove]        mods from older releases the release beside the launcher no longer has
 //!       saves | restore-save N      the saves the game set aside in its backup folder; put the Nth back
+//!       repair-check                find or cache repair packs and check installed files without applying changes
 //!       update [--check] [--launcher-only]   check or install the latest release, optionally updating just the launcher
 //! Network: `servers` and `join` (servers.rs, plain HTTP to a dtserver), and the update check (updater.rs, one HTTPS
 //! GET to GitHub at start unless switched off under Settings; mod packs download when UPDATE is pressed).
@@ -203,6 +204,14 @@ fn cli(args: &[String]) -> Res<()> {
         let host = report_compare::read(Path::new(host))?;
         let guest = report_compare::read(Path::new(guest))?;
         println!("{}", report_compare::compare(&host, &guest)?);
+        return Ok(());
+    }
+    if cmd == "repair-check" {
+        let game = resolve_game(opt("--game"))?;
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let plan = fix_plan(&game, &game_state(&game), &Progress::default(), &stop)?;
+        for (p, name) in &plan.packs { println!("Verified {name} ({})",p.display()); }
+        println!("{} release mods. Missing {:?}. Changed {:?}. No mods changed.",plan.release.len(), plan.missing, plan.changed);
         return Ok(());
     }
     if cmd == "report" {

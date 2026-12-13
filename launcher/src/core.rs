@@ -1299,7 +1299,7 @@ fn mod_folders(mods: &Path) -> Vec<String> {
     v
 }
 
-fn plain_dir(path: &Path) -> bool {
+pub(crate) fn plain_dir(path: &Path) -> bool {
     let Ok(info) = fs::symlink_metadata(path) else { return false };
     #[cfg(windows)]
     {
@@ -3124,6 +3124,9 @@ pub fn install_mod_zip_to(game: &Path, zip_path: &Path, replace: &BTreeSet<Strin
 /// What FIX MY INSTALL would change, worked out first (the release mods hashed) and shown before anything happens.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FixPlan {
+    game_path: PathBuf,
+    build: Option<u64>,
+    manifests: Vec<String>,
     /// the release set's pack files and names, in install order
     pub packs: Vec<(PathBuf, String)>,
     /// mods from older releases this one no longer has (leftover_mods)
@@ -3173,12 +3176,18 @@ fn release_files(set: &[(PathBuf, PackManifest)]) -> BTreeMap<String, (usize, Ve
     out
 }
 
-/// FIX MY INSTALL, step one: reads and hashes only, changes nothing.
-pub fn fix_plan(game: &Path, st: &GameState, pr: &Progress) -> Res<FixPlan> {
+/// Step one may cache verified archives, but never changes installed mods.
+pub fn fix_plan(game: &Path, st: &GameState, pr: &Progress, stop: &std::sync::atomic::AtomicBool) -> Res<FixPlan> {
     if let Some(e) = unsupported_build(st) {
         return Err(e);
     }
-    fix_plan_with(game, st, &release_set(st), &shipped_ids(), &native_to_for(game, state_build(st)), pr)
+    crate::updater::repair::cancelled(stop)?;
+    pr.say("looking for repair packs");
+    let set = crate::updater::repair::packs(game, st, pr, stop)?;
+    crate::updater::repair::cancelled(stop)?;
+    let plan = fix_plan_with(game, st, &set, &shipped_ids(), &native_to_for(game, state_build(st)), pr)?;
+    crate::updater::repair::cancelled(stop)?;
+    Ok(plan)
 }
 /// The game updated to a build no release of the mods supports (2026-12-10): no release pack fits it, so the checks
 /// that compare against one say so, instead of asking for packs or an UPDATE that cannot help yet.
@@ -3189,15 +3198,18 @@ fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], s
     check_tools_version(game, st, set)?;
     let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
     if ms.is_empty() || !ms.iter().all(|m| official(m)) {
-        return Err("No release pack of these mods is beside the launcher. Put the launcher back in the folder it came in (with its .dtbase and .dtpublic or .dtpack files), or press UPDATE first.".into());
+        return Err("No compatible official repair packs are available for this build. Check for a launcher update.".into());
     }
     if base_needed_in(set) {
-        return Err("The release's base pack is not beside the launcher yet. Press SET UP MODS once (it fetches it), then FIX MY INSTALL.".into());
+        return Err("The matching base pack is unavailable. Check your connection and retry Fix My Install.".into());
     }
     let mods = game.join("mods");
     let release = set_order(set);
     let files = release_files(set);
     let mut plan = FixPlan {
+        game_path: game.to_owned(),
+        build: state_build(st),
+        manifests: set.iter().map(|(_,m)|m.manifest_sha256.clone()).collect(),
         packs: set.iter().map(|(p, m)| (p.clone(), m.name.clone())).collect(),
         leftovers: leftovers_in(&mods, &ms, shipped),
         sideloader: st.sideloader != Sideloader::Current,
@@ -3255,7 +3267,15 @@ pub fn fix_rows(rows: &[(String, bool)], release: &[String], keep_own_on: bool) 
 /// the ones the player ticked) moved to the data home. Saves are not touched. Returns the summary.
 pub fn fix_install(game: &Path, st: &GameState, plan: &FixPlan, keep_own_on: bool, move_ids: &[String], pr: &Progress) -> Res<String> {
     let set: Vec<(PathBuf, PackManifest)> = plan.packs.iter().map(|(p, _)| Ok((p.clone(), read_pack(p)?))).collect::<Res<_>>()?;
-    fix_install_with(game, st, &set, plan, keep_own_on, move_ids, pr)
+    need_closed(game)?;
+    let current = game_state(game);
+    if game != plan.game_path || current.stock_game().is_none() || state_build(&current) != plan.build
+        || state_build(st) != plan.build || !set.iter().map(|(_,m)| &m.manifest_sha256).eq(plan.manifests.iter()) {
+        return Err("The installation or packs changed. Run Fix My Install again.".into());
+    }
+    check_tools_version(game, &current, &set)?;
+    crate::updater::repair::recheck(&current, &set, pr)?;
+    fix_install_with(game, &current, &set, plan, keep_own_on, move_ids, pr)
 }
 fn fix_install_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], plan: &FixPlan, keep_own_on: bool, move_ids: &[String], pr: &Progress) -> Res<String> {
     need_closed(game)?;

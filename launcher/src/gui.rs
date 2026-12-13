@@ -1225,15 +1225,17 @@ impl App {
             ui.add(egui::Label::new(type_(format!("The game turned a friend away because your game data differs: their stamp {theirs}, yours {ours}. Both of you press FIX MY INSTALL, then compare stamps below."), 13.0).color(INK)).wrap());
             ui.add_space(4.0);
         }
-        ui.label(type_("Friend can't join, or mods act up? One button sets this game to the release: old leftover mods out, damaged or missing release mods put back, the launcher's own version.dll, every release mod on in the release's order. It lists what changes first. Your saves are not touched.", 13.0).color(MUTED));
+        ui.label(type_("Fix My Install finds and verifies repair packs. Missing or damaged packs download automatically (up to 2.1 GB). Review the changes before fixing mods or load order. Your saves stay in place.", 13.0).color(MUTED));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if big_button(ui, "FIX MY INSTALL", AMBER, INK, !busy) {
                 let (g, slot) = (game.clone(), self.fix_slot.clone());
                 let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(game));
                 self.keep_own_on = false;
+                self.cancel.store(false, Ordering::Relaxed);
+                let cancel = self.cancel.clone();
                 self.run_job("Checking your install", move |pr| {
-                    *slot.lock().unwrap() = Some(fix_plan(&g, &st, pr));
+                    *slot.lock().unwrap() = Some(fix_plan(&g, &st, pr, &cancel));
                     Ok("Checked. Nothing changes until you press FIX MY INSTALL in the list.".into())
                 });
             }
@@ -3974,7 +3976,7 @@ impl eframe::App for App {
                 ui.horizontal(|ui| {
                     ui.label(type_(format!("{}: {what}", j.title), 14.0).color(AMBER));
                     ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(260.0).text(format!("{} of {}", mb(done), mb(total))));
-                    let cancel_available = matches!(j.title.as_str(), "Updating" | "Updating launcher")
+                    let cancel_available = matches!(j.title.as_str(), "Updating" | "Updating launcher" | "Checking your install")
                         || j.title == "Setting up" && (what.starts_with("downloading") || what.starts_with("looking"));
                     if cancel_available && ui.button(RichText::new("CANCEL").color(RED)).clicked()
                     {

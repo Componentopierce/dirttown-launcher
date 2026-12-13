@@ -11,6 +11,7 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 ### Fixed
 - The Cat 6090 spawns again: 1.5.27's new rams made the game refuse it
 - The Cat 6090's spawner picture shows its new rams
+- The spawner pictures of the wheel loader, tracked carrier, snowmobile and hauler are in colour
 - **Cat AP655F paver** (work in progress): lays pavement on every map, not only Flower Hill
 - The paver's tracks move, it no longer sinks into the ground, and it has a spawner picture
 - The paver drives like the dozer: `W` `S` `A` `D`, screed on the arrows, paving on `Delete`

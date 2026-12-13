@@ -73,7 +73,7 @@ pub struct Build {
     /// the owner colour site: add r,3 ; and r,3 ; lea ..,[r+r*2] ; lea ..,[rip+table] (register differs per build)
     pub colour_use: &'static [u8; 13],
 }
-pub const BUILDS: [Build; 6] = [
+pub const BUILDS: [Build; 7] = [
     // public 27140130: lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg (RVA 0xb53d8b)
     Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID, colour_use: &COLOUR_USE },
     // staging 27184849: lea r15,[rsp+250h] ; cmp r8d,3 ; jg (RVA 0xb9487a, function 0xb91780 = public 0xb50db0);
@@ -87,6 +87,8 @@ pub const BUILDS: [Build; 6] = [
     Build { id: 27267753, stamp: 0x6b19_a344, image_size: 0x0212_c000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
     // public 27290801 (2026-12-10): the same sequences as 27267753.
     Build { id: 27290801, stamp: 0x6b1a_bb12, image_size: 0x0217_3000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
+    // December 13 uses cmp r10d,3 followed by jle, test sil,sil, jne.
+    Build { id: 27345207, stamp: 0x6b1d_9278, image_size: 0x021f_b000, cap: &[0x8d, 0x51, 0x18, 0x49, 0x39, 0xd0, 0x75, 0xa8, 0x41, 0x83, 0xfa, 0x3, 0x7e, 0x9, 0x40, 0x84, 0xf6, 0xf, 0x85], cap_cmp_at: 8, away_mid: &[0x2, 0x0, 0x0, 0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x2, 0x0, 0x0, 0xe8, 0x63, 0x65, 0xe2, 0x0, 0x48, 0x8b, 0xbc, 0x24, 0x88, 0x0, 0x0, 0x0, 0xba], colour_use: &COLOUR_USE_STAGING2 },
 ];
 const CAP_PATTERN_STAGING3: [u8; 14] = [0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x02, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
 const AWAY_MID_STAGING3: [u8; 17] = [0x48, 0x8b, 0xbc, 0x24, 0xd0, 0x00, 0x00, 0x00, 0x41, 0xc7, 0x46, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
@@ -206,7 +208,7 @@ fn find_all(hay: &[u8], needle: &[u8]) -> Vec<usize> {
 
 /// Find the patch points in the .text bytes. `text_rva` is the section's RVA.
 pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
-    let cap_jg_rel_at = b.cap_cmp_at + 6;
+    let cap_jg_rel_at = b.cap_cmp_at + if b.id == 27345207 { 11 } else { 6 };
     let away_imm2_at = AWAY_MID_AT + b.away_mid.len();
     let hits = find_all(text, b.cap);
     if hits.len() != 1 {
@@ -257,22 +259,30 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
         27236198 => Some((0xad1ec4, 0xaf4ac4)),
         27267753 => Some((0xaf4ec4, 0xb17ac4)),
         27290801 => Some((0xb2ee84, 0xb51a84)),
+        27345207 => Some((0xba1aa4, 0xbc4ce2)),
         _ => None,
     };
     let guest_welcome = if let Some((welcome_rva, _)) = guest_checks {
-        let hits = find_all(text, &GUEST_WELCOME_STAGING3);
+        let (welcome, limit_at, rejection): (&[u8], usize, &[u8]) = if b.id == 27345207 {
+            // This build reads the guest slot into r9d instead of esi.
+            (&[0x44,0x8b,0x8c,0x24,0xb0,1,0,0,0x41,0x8d,0x41,0xff,0x83,0xf8,2,0x0f,0x87], 14,
+             &[0x41,0xb8,4,0,0,0,0x44,0x89,0xca,0x48,0x8d,0x0d])
+        } else {
+            (&GUEST_WELCOME_STAGING3, GUEST_WELCOME_LIMIT_AT, &GUEST_REFUSAL_STAGING3)
+        };
+        let hits = find_all(text, welcome);
         let [at] = hits.as_slice() else {
             return Err(format!("the guest welcome capacity matched {} times, wanted 1", hits.len()));
         };
-        let rel_at = *at + GUEST_WELCOME_STAGING3.len();
+        let rel_at = *at + welcome.len();
         let target = text.get(rel_at..rel_at + 4)
             .map(|disp| (rel_at as i64 + 4 + i32::from_le_bytes(disp.try_into().unwrap()) as i64) as usize)
             .ok_or("the guest welcome capacity branch is incomplete")?;
-        let refusal = text.get(target..target.saturating_add(GUEST_REFUSAL_STAGING3.len()));
-        if text_rva + *at as u32 != welcome_rva || refusal != Some(GUEST_REFUSAL_STAGING3.as_slice()) {
+        let refusal = text.get(target..target.saturating_add(rejection.len()));
+        if text_rva + *at as u32 != welcome_rva || refusal != Some(rejection) {
             return Err("the guest welcome capacity or rejection path is different from stock".into());
         }
-        Some((text_rva + (*at + GUEST_WELCOME_LIMIT_AT) as u32, text_rva + (target + 2) as u32))
+        Some((text_rva + (*at + limit_at) as u32, text_rva + (target + 2) as u32))
     } else {
         None
     };
@@ -534,6 +544,38 @@ mod tests {
         let text = &bytes[text_raw..text_raw + u32_at(text_header + 16) as usize];
         let v = find(text, text_rva, build).unwrap();
         println!("{v:x?}");
+        assert!(v.away_rva.is_some() && v.guest_welcome.is_some() && v.guest_roster_diagnostic.is_some());
+        assert!(v.ring_rel_rva.is_some() && v.colours.is_some());
+    }
+
+    #[test]
+    fn verifies_native_seats_and_guest_slots_in_build_27345207() {
+        let exe = std::env::var_os("DT_PUBLIC3_EXE")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| r"D:\dt_public_27345207\dirttown.exe".into());
+        let Ok(bytes) = std::fs::read(&exe) else {
+            eprintln!("skipped: {} is not here", exe.display());
+            return;
+        };
+        let u16_at = |at: usize| u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap()) as usize;
+        let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let pe = u32_at(0x3c) as usize;
+        let opt = pe + 24;
+        let build = BUILDS.iter().find(|build| build.id == 27345207).unwrap();
+        assert_eq!(u32_at(pe + 8), build.stamp);
+        assert_eq!(u32_at(opt + 56), build.image_size);
+        let headers = opt + u16_at(pe + 20);
+        let text_header = (0..u16_at(pe + 6))
+            .map(|i| headers + 40 * i)
+            .find(|at| &bytes[*at..*at + 8] == b".text\0\0\0")
+            .expect(".text section");
+        let text_rva = u32_at(text_header + 12);
+        let text_raw = u32_at(text_header + 20) as usize;
+        let text = &bytes[text_raw..text_raw + u32_at(text_header + 16) as usize];
+        let v = find(text, text_rva, build).unwrap();
+        assert_eq!(v.guest_welcome, Some((0xba1ab2, 0xba1d46)));
+        assert_eq!(v.cap_cmp_rva, 0xbc567e);
+        assert_eq!(v.away_rva, Some(0xbca9cc));
         assert!(v.away_rva.is_some() && v.guest_welcome.is_some() && v.guest_roster_diagnostic.is_some());
         assert!(v.ring_rel_rva.is_some() && v.colours.is_some());
     }

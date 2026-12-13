@@ -223,7 +223,7 @@ pub const SHEETS: &[Sheet] = &[
             ("Call the bike", "Q", "Wheel"),
             ("Fire the charges", "G", "Wheel"),
             ("Emotes on foot", "Ctrl+E, then 1 to 7", "Back / View + D-pad Down, then A"),
-            ("Crew Locker in game (build 27290801)", "I", "Hold Back / View, press D-pad Up"),
+            ("Crew Locker in game (supported public builds)", "I", "Hold Back / View, press D-pad Up"),
             ("FPV drone: fly it / back to the player", "B", "Hold Back / View, press X"),
         ],
         notes: &["The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one."],

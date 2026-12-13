@@ -2233,7 +2233,7 @@ impl App {
                                     open_in_explorer(&home.join("mods"));
                                 }
                             });
-                            ui.add(egui::Label::new(type_("The game loads these itself. Friends need the same ones to join.", 12.0).color(MUTED)).wrap());
+                            ui.add(egui::Label::new(type_("These are local mods. On build 27345207, joining downloads the host's game mods for that session. All players still need matching launcher tools.", 12.0).color(MUTED)).wrap());
                             for g in gm {
                                 if !needle.is_empty() && !g.name.to_lowercase().contains(&needle) && !g.id.contains(&needle) {
                                     continue;
@@ -2528,7 +2528,7 @@ impl App {
                 "They only open with the official launcher from the releases page.",
             ]);
             section(ui, "Steam branches and game updates", &[
-                "The mods work on Steam build 27290801 (the normal branch since 2026-12-10), on the staging builds and on the older 27140130 and 27184849. A different build turns the mods off until a release supports it; updating the launcher does not help before that, and the Start page says so.",
+                "The mods support Steam build 27345207 and earlier compatible builds. Mods stay off if Steam installs an unknown build. Press UPDATE to check for a compatible release.",
                 "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
             ]);
             section(ui, "Help and bugs", &[

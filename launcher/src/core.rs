@@ -118,6 +118,18 @@ pub static PUBLIC2: KnownGame = KnownGame {
     installer_route: false,
     dtserver_join: false,
 };
+/// Public Windows build released 2026-12-13.
+pub static PUBLIC3: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27345207,
+    exe_sha256: "7591b6ba38a780c349a2e4f73e5a85c415ec5369a78e1aa24fbd988fd9fdc481",
+    pack_sha256: "fb4889ebe7fee6e00262a4397a6eb68be55145b8521cc0fb69ba5d9d5798359c",
+    exe_size: 33_298_944,
+    pack_size: 308_951_859,
+    installer_route: false,
+    dtserver_join: false,
+};
 pub static DEMO: KnownGame = KnownGame {
     name: "Dirt Town Demo",
     app_id: 5471710,
@@ -131,10 +143,10 @@ pub static DEMO: KnownGame = KnownGame {
 };
 /// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
 /// --game or the saved setting names the other.
-pub static GAMES: [&KnownGame; 7] = [&FULL, &PUBLIC2, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
+pub static GAMES: [&KnownGame; 8] = [&FULL, &PUBLIC3, &PUBLIC2, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
 /// Builds of one game whose mods are the same files: a pack made on one of them imports on the other (2026-12-06,
 /// the full game's public and staging branches; the sideloader ports the exe side per build).
-pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622, 27290801]];
+pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622, 27290801, 27345207]];
 pub fn same_family(a: u64, b: u64) -> bool {
     a == b || FAMILIES.iter().any(|f| f.contains(&a) && f.contains(&b))
 }
@@ -658,8 +670,8 @@ impl GameState {
         match (&self.steam_beta, self.steam_build) {
             (Some(beta), b) => format!("Your game is on Steam's \"{beta}\" branch{}. The mods only work on the normal branch (build {want}). {back}",
                 b.map_or(String::new(), |b| format!(" (build {b})"))),
-            (None, Some(b)) if self.game.map_or(false, |g| g.build != b) => format!(
-                "Your game is on a different Steam build ({b}; these mods are for {want}), maybe the staging or beta branch. The mods only work on the normal branch. {back} If Steam updated the game for everyone, the mods stay off until a release of the mods supports build {b}. Updating the launcher does not help before that release is out (UPDATE says when one is). You can still play without mods."),
+            (None, Some(b)) if !GAMES.iter().any(|g| g.build == b) => format!(
+                "Steam build {b} is newer or different from the builds this launcher supports. Mods are off. Press UPDATE to check for a compatible release. You can still play without mods."),
             _ => format!("The game's files are not the build these mods are for ({want}). On the staging or a beta branch? {back} Otherwise: Properties, Installed Files, \"Verify integrity of game files\", then open the launcher again."),
         }
     }
@@ -3130,7 +3142,7 @@ pub fn fix_plan(game: &Path, st: &GameState, pr: &Progress) -> Res<FixPlan> {
 /// The game updated to a build no release of the mods supports (2026-12-10): no release pack fits it, so the checks
 /// that compare against one say so, instead of asking for packs or an UPDATE that cannot help yet.
 pub fn unsupported_build(st: &GameState) -> Option<String> {
-    st.updated_to().map(|b| format!("The game updated to build {b}, which no release of these mods supports yet, so there is nothing to check the mods against. Updating the launcher does not help until a release for build {b} is out (UPDATE says when one is). You can still play without mods."))
+    st.updated_to().map(|b| format!("This launcher does not support Steam build {b}. Press UPDATE to check for a compatible release. You can still play without mods."))
 }
 fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], shipped: &BTreeSet<&str>, to: &NativeTo, pr: &Progress) -> Res<FixPlan> {
     let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
@@ -4215,4 +4227,12 @@ id = \"liebherr_r9400\"
 
         fs::remove_dir_all(&root).ok();
     }
+}
+
+#[test]
+fn december_13_public_build_uses_public_mods_only() {
+    assert!(same_family(PUBLIC3.build, FULL.build));
+    assert!(same_family(PUBLIC3.build, PUBLIC2.build));
+    assert!(!same_family(PUBLIC3.build, STAGING4.build));
+    assert!(!same_family(PUBLIC3.build, 27345208));
 }

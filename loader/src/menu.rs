@@ -171,6 +171,24 @@ const PUBLIC2_KIT_SIGS: [crate::sig::Sig; 10] = [
     crate::sig::Sig { name: "palette", rva: 0x128b420, delta: 0, pat: STAGING3_KIT_SIGS[8].pat },
     crate::sig::Sig { name: "paper panel", rva: 0x128b850, delta: 0, pat: STAGING3_KIT_SIGS[9].pat },
 ];
+// Public build 27345207.
+const PUBLIC3_KIT_SIGS: [crate::sig::Sig; 10] = [
+    crate::sig::Sig {
+        name: "start screen",
+        rva: 0x1293d10,
+        delta: 0,
+        pat: "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec 98 04 00 00 c5 f8 11 b4 24 10 04 00 00 c5 f8 11 bc 24 20 04 00 00 c5 78 11 84 24 30 04 00 00 c5 78 11 8c 24 40 04 00 00 c5 78 11 94 24 50 04 00 00 c5 78 11 9c 24 60 04 00 00 c5 78 11 a4 24 70 04 00 00 c5 78 11 ac 24 80 04 00 00 c5 c8 57 f6 48 89 d6 4c 89 c5 4c 89",
+    },
+    crate::sig::Sig { name: "ImGui GetIO", rva: 0x17c65e0, delta: 0, pat: STAGING3_KIT_SIGS[1].pat },
+    crate::sig::Sig { name: "ImGui GetFontSize", rva: 0x17ca2b0, delta: 0, pat: STAGING3_KIT_SIGS[2].pat },
+    crate::sig::Sig { name: "ImGui GetForegroundDrawList", rva: 0x17c6820, delta: 0, pat: STAGING3_KIT_SIGS[3].pat },
+    crate::sig::Sig { name: "ImDrawList AddText", rva: 0x183edb0, delta: 0, pat: STAGING3_KIT_SIGS[4].pat },
+    crate::sig::Sig { name: "ImDrawList AddRectFilled", rva: 0x18296e0, delta: 0, pat: STAGING3_KIT_SIGS[5].pat },
+    crate::sig::Sig { name: "body font", rva: 0x13007b0, delta: 0, pat: STAGING3_KIT_SIGS[6].pat },
+    crate::sig::Sig { name: "heading font", rva: 0x13007e0, delta: 0, pat: "48 8b 05 f1 cc c8 00 48 85 c0 74 04 c3 0f 1f 00" },
+    crate::sig::Sig { name: "palette", rva: 0x13008e0, delta: 0, pat: STAGING3_KIT_SIGS[8].pat },
+    crate::sig::Sig { name: "paper panel", rva: 0x1300d10, delta: 0, pat: STAGING3_KIT_SIGS[9].pat },
+];
 static mut KIT: Kit = DEMO_KIT;
 /// Test switch for the full game (2026-12-04), the plug-in's autostart moved into the loader: a file
 /// <game>\dt_autostart.toml (site = "<stem>", wait_frames = 90, action = 1) makes the start screen answer PLAY on that
@@ -268,6 +286,7 @@ pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_b
             crate::BUILD_STAGING3 => &STAGING3_KIT_SIGS,
             crate::BUILD_STAGING4 => &STAGING4_KIT_SIGS,
             crate::BUILD_PUBLIC2 => &PUBLIC2_KIT_SIGS,
+            crate::BUILD_PUBLIC3 => &PUBLIC3_KIT_SIGS,
             _ => &FULL_KIT_SIGS,
         };
         match crate::sig::resolve(base, sigs) {

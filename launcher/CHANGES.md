@@ -5,6 +5,14 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.37
+### Steam update
+- **Workshop** and per-mod switches are on the game's Mods page. Session downloads cover native mods only.
+- **Steam build 27345207** is supported. Close Dirt Town and update the launcher and mods before playing.
+- Multiplayer hosts and guests should use the same game and mod versions.
+- **Build checks** keep mods off on unrecognized game files. The launcher no longer suggests a beta branch just because Steam updated.
+- The paver paint switch and Radio and Spawner favorites protection from 1.5.36 are included.
+
 ## 1.5.36
 ### In game
 - **AP655F paint** switches the white edges and yellow centerline on or off while you keep paving.

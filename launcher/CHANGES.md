@@ -14,9 +14,10 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 - **Crew Locker** adds stitching and fabric detail, reworks the suit and bear costume, and removes Site Boss.
   - Previously selected Site Boss pieces now show as Stock. Your other selections stay the same.
   - The preview follows your character's hoodie or parka. The map still chooses sleeve and trouser length.
-- **AP655F** has a moving steering wheel, travel lever and a live display for speed, width, screed lift, engine speed, load and track speeds.
-  - Overlap a parallel pass to widen a road you paved with the mod. The dashed yellow center moves between the two outer white lines.
-  - The markings use the spray paint colors and brush width. They stay in the mod's road cache and the handheld eraser does not remove them.
+- **AP655F** adds a moving steering wheel, travel lever and live dashboard.
+  - Track speed, paving width, screed lift, engine speed, load and both track speeds on the display.
+  - Overlap a parallel pass to widen a paved road. The dashed yellow center shifts between the white edges.
+  - Road markings use spray paint colors and brush width. The mod stores them separately, so the handheld eraser leaves them intact.
 
 ## 1.5.34
 ### In game

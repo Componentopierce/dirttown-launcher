@@ -5,14 +5,14 @@ use std::io::Read;
 use std::path::Path;
 
 pub fn read(path: &Path) -> Res<String> {
-    const LIMIT: u64 = 256 * 1024;
+    const LIMIT: u64 = crate::preflight::LIMIT as u64;
     let file = std::fs::File::open(path).map_err(|e| format!("Could not open report: {e}"))?;
     let mut bytes = Vec::new();
     file.take(LIMIT + 1).read_to_end(&mut bytes).map_err(|e| format!("Could not read report: {e}"))?;
     if bytes.len() as u64 > LIMIT {
-        return Err("This file is larger than a Problems report. Select a saved Copy Report.".into());
+        return Err("Select a report or stamp file under 256 KB.".into());
     }
-    String::from_utf8(bytes).map_err(|_| "Save the host's Copy Report as a UTF-8 text file.".into())
+    String::from_utf8(bytes).map_err(|_| "Save the host file as UTF-8 text.".into())
 }
 
 struct Config<'a> {
@@ -88,24 +88,50 @@ fn stamp(text: &str) -> Res<Stamp<'_>> {
     };
     let (list, game) = match w.next() {
         Some("game") => ("", w.next().unwrap_or("")),
-        Some(list) => (list, if w.next() == Some("game") { w.next().unwrap_or("") } else { "" }),
+        Some(list) => (list, match w.next() {Some("game")=>w.next().ok_or("Missing game mod hashes.")?,None=>"",_=>return Err("Invalid stamp contents.".into())}),
         None => ("", ""),
     };
+    if w.next().is_some() || (build!="?" && build.parse::<u64>().is_err()) {return Err("Invalid stamp. Copy it again.".into());}
     Ok(Stamp { stamp, build, mods: pairs(list)?, game: pairs(game)? })
 }
 fn pairs(list: &str) -> Res<Vec<(&str, &str)>> {
-    Ok(list.split(',').filter(|m| !m.is_empty()).map(|m| m.split_once('=').ok_or("The stamp is cut short. Copy it again.")).collect::<Result<Vec<_>, _>>()?)
+    if list.is_empty(){return Ok(Vec::new());}
+    let mut ids=std::collections::BTreeSet::new();
+    list.split(',').map(|m|{
+        let (id,h)=m.split_once('=').ok_or("The stamp is cut short. Copy it again.")?;
+        if id.is_empty() || h.len()!=8 || !h.bytes().all(|b|b.is_ascii_hexdigit()) || !ids.insert(id) || ids.len()>4096 {return Err("Invalid or duplicate mod entry. Make a fresh stamp.".into());}
+        Ok((id,h))
+    }).collect()
 }
 
 /// Host's stamp against yours: the same stamp, or which mods differ (on for one of you only, other files, order).
 pub fn compare_stamps(host: &str, mine: &str) -> Res<String> {
+    use crate::preflight::{MARK,LIMIT};
+    if host.len()>LIMIT || mine.len()>LIMIT { return Err("Stamp too long. Choose a saved stamp under 256 KB.".into()); }
+    let (host,hx)=host.split_once(MARK).map_or((host,None),|(a,b)|(a,Some(b)));
+    let (mine,mx)=mine.split_once(MARK).map_or((mine,None),|(a,b)|(a,Some(b)));
     let h = stamp(host).map_err(|e| format!("Host's stamp: {e}"))?;
     let m = stamp(mine).map_err(|e| format!("Your stamp: {e}"))?;
-    if h.stamp == m.stamp {
+    let mut details=Vec::new();
+    let both=hx.is_some() && mx.is_some();
+    match (hx,mx) {
+        (Some(a),Some(b))=> details=crate::preflight::compare(a,b)?,
+        (None,None) if h.build!="27345207" && m.build!="27345207"=>(),
+        _=>details.push("Workshop details unavailable. Both players should make a fresh stamp with launcher 1.5.38 or later.".into()),
+    }
+    if h.build=="?" || m.build=="?" { details.push("Steam build unknown. Check both installs.".into()); }
+    if both && h.mods==m.mods && h.build==m.build && details.is_empty(){
+        return Ok("Same stamp details. The launcher mods, load order and enabled native mod files match.".into());
+    }
+    if h.stamp == m.stamp && h.mods==m.mods && h.game==m.game && h.build==m.build && details.is_empty() {
         let g = if m.game.is_empty() { String::new() } else { format!(" and {} game mods", m.game.len()) };
         return Ok(format!("Same stamp ({}): the same {} mods{g}, files and load order. You are ready to play together.", m.stamp, m.mods.len()));
     }
-    let mut lines = vec![format!("Stamps differ. Host {}. Yours {}.", h.stamp, m.stamp)];
+    let mut lines = Vec::new();
+    if h.mods!=m.mods || h.build!=m.build || (!both && h.game!=m.game) {
+        lines.push(format!("Stamps differ. Host {}. Yours {}.", h.stamp, m.stamp));
+    }
+    if lines.is_empty() && details.is_empty(){return Err("The stamp checksum differs. Make fresh stamps.".into());}
     if h.build != m.build {
         lines.push(format!("Steam build differs. Host {}. Yours {}. Both of you need the same Steam branch.", h.build, m.build));
     }
@@ -122,11 +148,16 @@ pub fn compare_stamps(host: &str, mine: &str) -> Res<String> {
     if !other.is_empty() {
         lines.push(format!("Different files: {}. One of you has another version; FIX MY INSTALL on both puts the release's back.", other.join(", ")));
     }
+    if !both {
     let g_host: Vec<&str> = h.game.iter().map(|x| x.0).filter(|id| find(&m.game, id).is_none()).collect();
     let g_mine: Vec<&str> = m.game.iter().map(|x| x.0).filter(|id| find(&h.game, id).is_none()).collect();
     let g_other: Vec<&str> = m.game.iter().filter(|x| find(&h.game, x.0).is_some_and(|hh| hh != x.1)).map(|x| x.0).collect();
     if !g_host.is_empty() {
+        if h.build=="27345207" {
+            lines.push(format!("Host game mods available for a session download if offered by the game: {}.",g_host.join(", ")));
+        } else {
         lines.push(format!("Game mods only the host has: {}. They go in the game data folder (%APPDATA%\\Dirt Town\\<your number>\\mods).", g_host.join(", ")));
+        }
     }
     if !g_mine.is_empty() {
         lines.push(format!("Game mods only you have: {}.", g_mine.join(", ")));
@@ -134,6 +165,8 @@ pub fn compare_stamps(host: &str, mine: &str) -> Res<String> {
     if !g_other.is_empty() {
         lines.push(format!("Different game mod files: {}. One of you has another version.", g_other.join(", ")));
     }
+    }
+    lines.extend(details);
     let hs: Vec<&str> = h.mods.iter().map(|x| x.0).filter(|id| find(&m.mods, id).is_some()).collect();
     let ms: Vec<&str> = m.mods.iter().map(|x| x.0).filter(|id| find(&h.mods, id).is_some()).collect();
     if hs != ms {

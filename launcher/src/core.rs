@@ -182,7 +182,40 @@ pub const PACK_EXT: &str = "dtpack";
 /// change). Launchers up to 1.4.0 look for .dtpack alone, so they never pick it up.
 pub const BASE_EXT: &str = "dtbase";
 pub const PUBLIC_PACK_EXT: &str = "dtpublic";
-pub const PACK_EXTENSIONS: [&str; 3] = [PACK_EXT, BASE_EXT, PUBLIC_PACK_EXT];
+pub const PUBLIC36_PACK_EXT: &str = "dtpublic36";
+pub const PACK_EXTENSIONS: [&str; 4] = [PACK_EXT, BASE_EXT, PUBLIC_PACK_EXT, PUBLIC36_PACK_EXT];
+
+// Public packs share the older family build in pack.toml. The plug-in list tells us
+// whether the Tools in that pack actually support the December 13 game.
+const PUBLIC3_DLL: &str = "dt_breaker_27345207.dll";
+pub(crate) fn is_public3(st: &GameState) -> bool {
+    st.stock_game().is_some_and(|g| g.build == PUBLIC3.build)
+}
+
+pub fn public_tools_missing(game: &Path, st: &GameState) -> bool {
+    if !is_public3(st) { return false; }
+    let dir = game.join("mods/dt_tools");
+    !fs::metadata(dir.join(PUBLIC3_DLL)).is_ok_and(|m| m.is_file() && m.len() > 0)
+        || !read_card(&dir, "dt_tools").plugins.iter().any(|p| p == PUBLIC3_DLL)
+}
+
+fn public_tools_fit(m: &PackManifest) -> bool {
+    m.mods.iter().any(|md| md.id == "dt_tools" && md.plugins.iter().any(|p| p == PUBLIC3_DLL)
+        && md.files.iter().any(|f| f.path == PUBLIC3_DLL && f.size > 0))
+}
+
+fn check_tools_version(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)]) -> Res<()> {
+    if !is_public3(st) { return Ok(()); }
+    let Some(tools) = set.iter().filter(|(_, m)| official(m)).flat_map(|(_, m)| &m.mods)
+        .find(|md| md.id == "dt_tools") else { return Ok(()) };
+    let installed = read_card(&game.join("mods/dt_tools"), "dt_tools").version;
+    if let Some(v) = crate::updater::parse_version(&installed) {
+        if crate::updater::parse_version(&tools.version).map_or(true, |candidate| candidate < v) {
+            return Err(format!("Keeping installed Tools {installed}. This pack has Tools {}. Get a matching or newer Tools pack before setup.", tools.version));
+        }
+    }
+    Ok(())
+}
 pub(crate) fn public_tools_update(m: &PackManifest) -> bool {
     m.game.app_id == FULL.app_id && same_family(m.game.build, FULL.build)
         && m.name.strip_prefix("Dirt Town ").and_then(|name| name.strip_suffix(" public game update"))
@@ -271,6 +304,8 @@ pub fn release_set_from(packs: &[(PathBuf, PackManifest)], st: &GameState) -> Ve
     };
     match (base, dt) {
         (None, None) => Vec::new(),
+        // A base alone would make cleanup treat all the installed Tools as leftovers.
+        (Some(b), None) if is_public3(st) && official(&b.1) => Vec::new(),
         (Some(b), None) => vec![b.clone()],
         (None, Some(d)) => vec![d.clone()],
         (Some(b), Some(d)) => {
@@ -1501,6 +1536,7 @@ pub struct StartIssue {
 pub fn last_start(game: &Path) -> Option<LastStart> {
     let mut l: LastStart = toml::from_str(&fs::read_to_string(game.join("mods").join("last_start.toml")).ok()?).ok()?;
     l.issue.retain(|i| !(i.text.contains(PACK_FILES_ISSUE) && pack_files_match(&game.join("mods"), &i.mod_id) == Some(true)));
+    crate::tools_health::explain(game, &mut l);
     Some(l)
 }
 /// The words of the sideloader's pack-files item (loader lib.rs: "{gone} file(s) of the pack are missing and ...").
@@ -1728,6 +1764,10 @@ pub fn read_pack(path: &Path) -> Res<PackManifest> {
 
 /// Why a pack cannot go into this game, if it cannot: the build it was made for, the files in the game folder.
 pub fn pack_fits(m: &PackManifest, st: &GameState) -> Res<()> {
+    if is_public3(st) && official(m) && (public_tools_update(m) || m.mods.iter().any(|md| md.id == "dt_tools"))
+        && !public_tools_fit(m) {
+        return Err(format!("This Tools pack lacks {PUBLIC3_DLL}. Press UPDATE to get Tools for Steam build {}.", PUBLIC3.build));
+    }
     // a pack is for one build: the demo's mods do not go into the full game, nor the other way (2026-12-04)
     if let Some(g) = st.game {
         let same_build = m.game.exe_sha256 == g.exe_sha256 && m.game.pack_sha256 == g.pack_sha256;
@@ -2577,6 +2617,7 @@ pub fn bundled_packs() -> Vec<PathBuf> {
 /// plug-ins allowed: the pack beside the launcher came with it, and its README names them).
 pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress) -> Res<String> {
     let set: Vec<(PathBuf, PackManifest)> = packs.iter().map(|p| Ok((p.clone(), read_pack(p)?))).collect::<Res<_>>()?;
+    check_tools_version(game, st, &set)?;
     if base_needed_in(&set) && set.iter().any(|(_, m)| staging_tools_needs_base(m)) {
         return Err("The staging Tools pack needs its matching models and maps pack.".into());
     }
@@ -3145,6 +3186,7 @@ pub fn unsupported_build(st: &GameState) -> Option<String> {
     st.updated_to().map(|b| format!("This launcher does not support Steam build {b}. Press UPDATE to check for a compatible release. You can still play without mods."))
 }
 fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], shipped: &BTreeSet<&str>, to: &NativeTo, pr: &Progress) -> Res<FixPlan> {
+    check_tools_version(game, st, set)?;
     let ms: Vec<&PackManifest> = set.iter().map(|x| &x.1).collect();
     if ms.is_empty() || !ms.iter().all(|m| official(m)) {
         return Err("No release pack of these mods is beside the launcher. Put the launcher back in the folder it came in (with its .dtbase and .dtpublic or .dtpack files), or press UPDATE first.".into());
@@ -3340,7 +3382,7 @@ pub fn mod_stamp_with(game: &Path, st: &GameState, home: Option<&Path>, pr: &Pro
         };
         parts.push(format!("{id}={}", files_hash8(&dir, files)));
     }
-    let build = st.steam_build.map_or("?".to_string(), |b| b.to_string());
+    let build = st.steam_build.or_else(|| st.stock_game().map(|g| g.build)).map_or("?".to_string(), |b| b.to_string());
     let mut body = format!("build {build} mods {}", parts.join(","));
     // the game's own mods in the data home (1.5.18), by folder; left out when there are none, so stamps without any
     // stay as they were
@@ -3919,6 +3961,44 @@ id = \"liebherr_r9400\"
         assert_ne!(s2, mod_stamp(&g, &st(), &pr), "the load order");
         let r = crate::report_compare::compare_stamps(&s1, &s2).unwrap();
         assert!(r.contains("Different files: b."), "{r}");
+    }
+
+    #[test]
+    fn public3_selects_the_matching_plugin_and_keeps_the_old_base() {
+        let mut state = st();
+        state.game = Some(&PUBLIC3);
+        let manifest = |version: &str, made_unix| PackManifest {
+            name: format!("Dirt Town {version} public game update"), made_unix,
+            game: PackGame { name: FULL.name.into(), app_id: FULL.app_id, build: 27184849,
+                exe_sha256: String::new(), pack_sha256: String::new() },
+            mods: vec![PackMod { id: "dt_tools".into(), version: version.into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let base = (PathBuf::from("models.dtbase"), PackManifest {
+            name: "Dirt Town mods, base 1.4.5".into(), salt: "locked".into(),
+            mods: vec![], ..manifest("1.4.5", 1)
+        });
+        let old = (PathBuf::from("old.dtpack"), manifest("1.5.36", 10));
+        let mut pack = manifest("1.5.37", 9);
+        assert!(release_set_from(&[base.clone(), old.clone()], &state).is_empty());
+        pack.mods[0].plugins.push(PUBLIC3_DLL.into());
+        assert!(pack_fits(&pack, &state).is_err());
+        pack.mods[0].files.push(PackFile { path: PUBLIC3_DLL.into(), size: 1, ..Default::default() });
+        let new = (PathBuf::from("new.dtpublic36"), pack);
+        let set = release_set_from(&[base.clone(), old.clone(), new.clone()], &state);
+        assert_eq!(set.iter().map(|(p, _)| p).collect::<Vec<_>>(), [&base.0, &new.0]);
+        let tmp = tempfile::tempdir().unwrap();
+        let g = game(tmp.path(), "installed", &["dt_tools"]);
+        let dir = g.join("mods/dt_tools");
+        assert!(public_tools_missing(&g, &state));
+        fs::write(dir.join(PUBLIC3_DLL), b"x").unwrap();
+        assert!(public_tools_missing(&g, &state));
+        fs::write(dir.join("mod.toml"), format!("version = '1.5.38'\nplugins = ['{PUBLIC3_DLL}']\n")).unwrap();
+        assert!(!public_tools_missing(&g, &state));
+        assert!(check_tools_version(&g, &state, &set).is_err());
+        state.game = Some(&PUBLIC2);
+        assert!(pack_fits(&old.1, &state).is_ok());
+        assert!(!public_tools_missing(tmp.path(), &state));
     }
 
     #[test]

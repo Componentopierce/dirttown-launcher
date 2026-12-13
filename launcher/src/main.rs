@@ -54,6 +54,9 @@ mod spawns;
 mod stuck;
 mod updater;
 mod viewer;
+mod workshop;
+mod preflight;
+mod tools_health;
 
 use core::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -174,6 +177,25 @@ fn cli(args: &[String]) -> Res<()> {
                 Err(x) => println!("{f}: {x}"),
             }
         }
+        return Ok(());
+    }
+    if cmd == "workshop" || cmd == "stamp" {
+        let game = resolve_game(opt("--game"))?;
+        let inv = workshop::scan(&game);
+        if cmd == "stamp" {
+            println!("{}", preflight::make(&game, &game_state(&game), &Progress::default(), &list_mods(&game), &inv));
+        } else {
+            println!("{} native mods, {} Workshop sites, {} pending",inv.mods.len(),inv.sites.len(),inv.pending.len());
+            for m in inv.mods {
+                println!("{} ({}) v{}  {:?}  enabled {:?}  needs {:?}  {:?}", m.name,m.id,m.version,m.workshop_id,m.enabled,m.requires,m.issues);
+            }
+            for w in inv.warnings { println!("{w}"); }
+        }
+        return Ok(());
+    }
+    if cmd == "compare-stamps" {
+        let [host, guest] = pos.as_slice() else { return Err("compare-stamps HOST GUEST".into()) };
+        println!("{}",report_compare::compare_stamps(&report_compare::read(Path::new(host))?,&report_compare::read(Path::new(guest))?)?);
         return Ok(());
     }
     if cmd == "compare-report" {

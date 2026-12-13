@@ -13,7 +13,7 @@
 //! For tests: DT_LAUNCHER_UPDATE_URL=<url of a releases/latest-shaped JSON> stands in for GitHub (http works too),
 //! DT_LAUNCHER_RELEASES_URL=<url of a releases list> for the pack of an earlier release (a release with no pack).
 
-use crate::core::{Progress, Res, BASE_EXT, PACK_EXT, PUBLIC_PACK_EXT};
+use crate::core::{Progress, Res, BASE_EXT, PACK_EXT, PUBLIC_PACK_EXT, PUBLIC36_PACK_EXT};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
@@ -234,6 +234,19 @@ mod asset_tests {
     }
 
     #[test]
+    fn manual_public_download_is_the_same_asset_as_the_cached_pack() {
+        let public = "dirttown_public_1.5.37.dtpublic36";
+        assert!(crate::core::PACK_EXTENSIONS.contains(&"dtpublic36"));
+        let alias = cache_alias(Path::new(public));
+        assert_eq!(alias, Path::new("dirttown_public_1.5.37.dtpack"));
+        let latest = rel_json("v1.5.37", &[("DirtTownLauncher.exe", 5)]);
+        let packs = rel_json("v1.5.37-packs", &[(public, 7)]);
+        let rel = check_from(&latest, || vec![packs], &[], Some(crate::core::PUBLIC3.build)).unwrap();
+        assert_eq!(rel.pack.unwrap().name, alias.to_str().unwrap());
+        assert_eq!(cache_alias(Path::new("base.dtbase")), Path::new("base.dtbase"));
+    }
+
+    #[test]
     fn preference_aware_pack_routes_to_public_only() {
         let latest = rel_json("v1.5.36",&[("DirtTownLauncher.exe",5)]);
         let recent = rel_json("v1.5.36-packs",&[("dirttown_public_1.5.36.dtpublic36",7)]);
@@ -382,9 +395,7 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
         if let Some(a) = slot {
             if packs_here.iter().any(|(n,sz)| n.eq_ignore_ascii_case(&a.name) && *sz == a.size)
                 && paths.iter().any(|path| {
-                    let alias = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(PUBLIC_PACK_EXT)) {
-                        path.with_extension(PACK_EXT)
-                    } else { path.clone() };
+                    let alias = cache_alias(path);
                     alias.file_name().is_some_and(|n| n.eq_ignore_ascii_case(a.name.as_str())) && verified(path, a)
                 }) {
                 *slot = None;
@@ -636,6 +647,10 @@ fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String
     }
     let paths: Vec<PathBuf> = set.iter().map(|x| x.0.clone()).collect();
     let r = crate::core::easy_setup(game, &paths, st, pr)?;
+    if set.iter().any(|(_, m)| crate::core::official(m) && m.mods.iter().any(|md| md.id == "dt_tools"))
+        && crate::core::public_tools_missing(game, st) {
+        return Err("Tools setup did not install and register the plug-in for this Steam build. Close the game and run SET UP MODS again.".into());
+    }
     if let Ok(dir) = exe_dir() {
         for old in bundled {
             if old.parent() != Some(dir.as_path()) || paths.contains(&old) {
@@ -655,13 +670,25 @@ fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String
 
 /// SET UP MODS downloads the missing models and maps pack and any newer matching Tools before installing the set.
 pub fn setup(game: &Path, st: &crate::core::GameState, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
-    if crate::core::base_missing(game, &crate::core::release_set(st)) {
+    let set = crate::core::release_set(st);
+    // An older launcher can leave the complete models pack and every mod folder in
+    // place while only updating its executable. An incompatible Tools pack is
+    // excluded from the release set, so fetch Tools even if the base is installed.
+    let need_tools = crate::core::is_public3(st) && set.is_empty();
+    let need_base = crate::core::base_missing(game, &set)
+        || (need_tools && !base_beside_launcher() && !crate::core::base_installed(&game.join("mods")));
+    if need_base || need_tools {
         crate::core::need_closed(game)?;
-        pr.say("looking for the models and maps pack");
+        pr.say(if need_tools { "looking for Tools for this Steam build" } else { "looking for the models and maps pack" });
         let rel = check(&packs_here(), st.stock_game().map(|g| g.build))?;
-        let base = rel.base.ok_or_else(|| missing_base_message(exe_dir().ok().as_deref()))?;
+        if need_tools && rel.pack.is_none() {
+            return Err("No compatible Tools pack was found for this Steam build. Press UPDATE to try again. Your installed mods have been kept.".into());
+        }
         let dir = exe_dir()?;
-        let mut assets = vec![&base];
+        let mut assets = Vec::new();
+        if need_base {
+            assets.push(rel.base.as_ref().ok_or_else(|| missing_base_message(Some(&dir)))?);
+        }
         assets.extend(rel.pack.iter());
         return fetch_set(game, &dir, &assets, pr, cancel);
     }
@@ -773,16 +800,19 @@ pub fn after_update(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<Stri
     }
 }
 
+// A manual public download and the updater's .dtpack have identical contents.
+fn cache_alias(path: &Path) -> PathBuf {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(PUBLIC_PACK_EXT) || e.eq_ignore_ascii_case(PUBLIC36_PACK_EXT)) {
+        path.with_extension(PACK_EXT)
+    } else { path.to_path_buf() }
+}
+
 /// The packs beside the launcher, as (file name, size).
 pub fn packs_here() -> Vec<(String, u64)> {
     crate::core::bundled_packs().into_iter()
         .filter_map(|p| {
             let size = fs::metadata(&p).ok()?.len();
-            let name = if p.extension()?.eq_ignore_ascii_case(PUBLIC_PACK_EXT) {
-                p.with_extension(PACK_EXT).file_name()?.to_string_lossy().into_owned()
-            } else {
-                p.file_name()?.to_string_lossy().into_owned()
-            };
+            let name = cache_alias(&p).file_name()?.to_string_lossy().into_owned();
             Some((name, size))
         })
         .collect()

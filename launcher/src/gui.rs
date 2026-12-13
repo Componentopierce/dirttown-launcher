@@ -74,6 +74,7 @@ enum Page {
     Start,
     Home,
     Library,
+    Workshop,
     Maps,
     Controls,
     Packs,
@@ -85,6 +86,8 @@ enum Page {
 }
 
 struct Loaded {
+    workshop: crate::workshop::Inventory,
+    tools_missing: bool,
     state: GameState,
     mods: Vec<ModEntry>,
     last: Option<LastStart>,
@@ -206,11 +209,14 @@ struct App {
     /// FIX MY INSTALL (1.5.13): the check's plan, filled by its job; the "Ready for online" summary and stamp, filled
     /// by the fix or by MAKE MY STAMP
     fix_slot: Arc<std::sync::Mutex<Option<Res<FixPlan>>>>,
-    ready_slot: Arc<std::sync::Mutex<Option<(String, String)>>>,
+    ready_slot: Arc<std::sync::Mutex<Option<(PathBuf, (String, String))>>>,
     ready: Option<(PathBuf, String, String)>,
     keep_own_on: bool,
     host_stamp: String,
     stamp_result: Option<String>,
+    workshop_filter: String,
+    workshop_issues: bool,
+    workshop_rx: Option<Receiver<crate::workshop::Inventory>>,
     /// what dirttown.log said about the game's own data stamp, read when the card first shows after a refresh
     game_stamps: Option<(PathBuf, GameStamps)>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
@@ -243,6 +249,7 @@ pub fn run(o: Opts) -> Res<()> {
     let game = o.game.clone().or_else(|| default_game(&cfg).ok().flatten().map(|x| x.0));
     let page = match o.page.as_deref() {
         Some("library") => Page::Library,
+        Some("workshop") => Page::Workshop,
         Some("maps") => Page::Maps,
         Some("controls") => Page::Controls,
         Some("packs") => Page::Packs,
@@ -309,7 +316,7 @@ pub fn run(o: Opts) -> Res<()> {
         ready: None,
         keep_own_on: false,
         host_stamp: String::new(),
-        stamp_result: None,
+        stamp_result: None, workshop_filter: String::new(), workshop_issues: false, workshop_rx: None,
         game_stamps: None,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         restart: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -747,6 +754,10 @@ fn type_(text: impl Into<String>, size: f32) -> RichText {
 }
 
 /// How wide chip() draws `text`: the typewriter text plus its frame.
+fn workshop_link(ui:&mut egui::Ui,id:u64){
+    ui.hyperlink_to(format!("Steam #{id}"),format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}"));
+}
+
 fn chip_width(ui: &egui::Ui, text: &str) -> f32 {
     ui.fonts(|f| f.layout_no_wrap(text.to_string(), egui::FontId::new(12.0, egui::FontFamily::Monospace), INK).size().x) + 14.0 + ui.spacing().item_spacing.x
 }
@@ -1175,7 +1186,10 @@ fn ready_summary(game: &std::path::Path, release_name: &str, release: &[String],
     if !gm.is_empty() {
         s.push_str(&format!(", {} game {} ({})", gm.len(), if gm.len() == 1 { "mod" } else { "mods" }, gm.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
     }
-    (s, mod_stamp(game, &st, pr))
+    let inv=crate::workshop::scan(game);
+    let count=inv.mods.iter().filter(|m|m.workshop_id.is_some()).count();
+    if count>0 {s.push_str(&format!(", {count} Workshop mods"));}
+    (s, crate::preflight::make(game,&st,pr,&mods,&inv))
 }
 
 impl App {
@@ -1194,10 +1208,9 @@ impl App {
             None => {}
         }
         let ready = self.ready_slot.lock().ok().and_then(|mut s| s.take());
-        if let (Some((summary, stamp)), Some(game)) = (ready, self.game.clone()) {
-            self.ready = Some((game, summary, stamp));
-            self.stamp_result = None;
+        if let Some((game,(summary,stamp))) = ready.filter(|(g,_)|Some(g)==self.game.as_ref()) {
             self.reload_mods();
+            self.ready = Some((game, summary, stamp));
         }
     }
     /// FIX MY INSTALL and the stamp, on the Start page and the Problems page (1.5.13).
@@ -1226,10 +1239,16 @@ impl App {
             }
         });
         ui.add_space(6.0);
+        self.stamp_card(ui,game);
+    }
+
+    fn stamp_card(&mut self,ui:&mut egui::Ui,game:&PathBuf){
+        let busy = self.job.is_some() || self.loading.is_some() || self.workshop_rx.is_some();
+        let logged=self.game_stamps.as_ref().filter(|g| &g.0==game).map(|g|g.1.clone()).unwrap_or_default();
         let ready = self.ready.clone().filter(|r| &r.0 == game);
         match &ready {
             Some((_, summary, stamp)) => {
-                ui.label(bold("READY FOR ONLINE", 14.0).color(GREEN));
+                ui.label(bold("YOUR MOD STAMP", 14.0).color(INK));
                 ui.label(type_(summary, 13.5).color(INK));
                 let short = stamp.split_whitespace().nth(1).unwrap_or("");
                 ui.label(RichText::new(format!("Your stamp: {short}")).monospace().size(14.0).color(INK));
@@ -1238,6 +1257,7 @@ impl App {
                         .on_hover_text("What the game itself worked out when you last made a lobby. It can be older than a fix: host again to see the new one.");
                 }
             }
+            None if self.page==Page::Workshop=>{},
             None => {
                 if let Some(h) = &logged.hosted {
                     ui.label(RichText::new(format!("Game stamp from your last hosted session: {h}")).monospace().size(12.5).color(MUTED));
@@ -1245,11 +1265,16 @@ impl App {
                 ui.label(type_("Compare with a friend: both press MAKE MY STAMP (or FIX MY INSTALL), the host copies theirs, the other pastes it below.", 12.5).color(MUTED));
             }
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if let Some((_, _, stamp)) = &ready {
+                if ui.button("SAVE STAMP").clicked(){
+                    if let Some(path)=rfd::FileDialog::new().set_file_name("Dirt-Town-stamp.txt").add_filter("Stamp",&["txt"]).save_file(){
+                        self.toast=match std::fs::write(path,stamp){Ok(())=>("Stamp saved.".into(),false),Err(e)=>(e.to_string(),true)};
+                    }
+                }
                 if ui.button("COPY MY STAMP").on_hover_text("One line: the stamp, the Steam build and each mod on with a short hash of its files. No user name or Steam id.").clicked() {
                     ui.output_mut(|o| o.copied_text = stamp.clone());
-                    self.toast = ("Stamp copied. Paste it in Discord (Ctrl+V).".to_string(), false);
+                    self.toast = ("Stamp copied. Share the entire line or save it as a file.".to_string(), false);
                 }
             }
             if ui.add_enabled(!busy, egui::Button::new(if ready.is_some() { "MAKE MY STAMP AGAIN" } else { "MAKE MY STAMP" })).clicked() {
@@ -1258,14 +1283,21 @@ impl App {
                 self.run_job("Making your stamp", move |pr| {
                     let set = release_set(&st);
                     let name = set.last().map_or("No release pack beside the launcher".to_string(), |(_, m)| m.name.clone());
-                    *slot.lock().unwrap() = Some(ready_summary(&g, &name, &set_order(&set), pr));
+                    *slot.lock().unwrap() = Some((g.clone(),ready_summary(&g, &name, &set_order(&set), pr)));
                     Ok("Stamp made.".into())
                 });
             }
         });
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.host_stamp).hint_text("Paste the host's stamp here").desired_width(320.0));
-            if ui.add_enabled(!self.host_stamp.trim().is_empty(), egui::Button::new("COMPARE")).clicked() {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("OPEN HOST STAMP").clicked(){
+                if let Some(path)=rfd::FileDialog::new().add_filter("Stamp",&["txt"]).pick_file(){
+                    self.stamp_result=None;
+                    self.host_stamp.clear();
+                    match crate::report_compare::read(&path){Ok(s)=>self.host_stamp=s.trim().to_owned(),Err(e)=>self.toast=(e,true)}
+                }
+            }
+            if ui.add(egui::TextEdit::singleline(&mut self.host_stamp).hint_text("Paste the host's stamp here").char_limit(crate::preflight::LIMIT).desired_width(245.0)).changed(){self.stamp_result=None;}
+            if ui.add_enabled(!busy && !self.host_stamp.trim().is_empty(), egui::Button::new("COMPARE")).clicked() {
                 self.stamp_result = Some(match &ready {
                     Some((_, _, mine)) => crate::report_compare::compare_stamps(&self.host_stamp, mine).unwrap_or_else(|x| x),
                     None => "Make your own stamp first (MAKE MY STAMP), then compare.".to_string(),
@@ -1381,14 +1413,14 @@ impl App {
         let tools_v = d.mods.iter().find(|m| m.id == "dt_tools").and_then(|m| crate::updater::parse_version(&m.card.version));
         let release_pack = self.update.as_ref().is_some_and(|r| r.pack.is_some() && pack_is_newer(&r.pack_tag, tools_v));
         let ids: Vec<&str> = d.mods.iter().map(|m| m.id.as_str()).collect();
-        if !auto_setup_applies(&ids, tools_only, release_pack) {
+        if !auto_setup_applies(&ids, tools_only, release_pack || d.tools_missing) {
             return;
         }
         let set = release_set_from(&self.bundled_ok(), &d.state);
         if !set.iter().all(|(_, m)| is_release(m) || public_tools_update(m) || crate::core::staging_tools_needs_base(m)) {
             return;
         }
-        let missing = (base_needed_in(&set) && !d.base_installed) || set.iter().any(|(_, m)| {
+        let missing = d.tools_missing || (base_needed_in(&set) && !d.base_installed) || set.iter().any(|(_, m)| {
             m.mods.iter().any(|wanted| !d.mods.iter().any(|installed| installed.id == wanted.id))
         });
         let release = self.update.clone().filter(|r| r.pack.is_some());
@@ -1428,6 +1460,9 @@ impl App {
     fn refresh(&mut self) {
         let Some(game) = self.game.clone() else { return };
         self.game_stamps = None;
+        self.ready = None;
+        self.stamp_result = None;
+        self.workshop_rx = None;
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             // an older sideloader an UPDATE's old launcher put in is replaced before the state is read
@@ -1440,12 +1475,14 @@ impl App {
             let native_here = if native_to_for(&game, state_build(&state)) == NativeTo::Install { Vec::new() } else { native_in_install(&game) };
             let home_mods = data_home(&game).map(|h| { let m = game_mods_in(&h); (h, m) });
             let base_installed = crate::core::base_installed(&game.join("mods"));
-            let _ = tx.send(Loaded { state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed });
+            let _ = tx.send(Loaded { tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed });
         });
         self.loading = Some(rx);
     }
     /// The cheap part of a refresh (no hashing): after a toggle or a move.
     fn reload_mods(&mut self) {
+        self.ready=None;
+        self.stamp_result=None;
         if let (Some(g), Some(d)) = (&self.game, self.data.as_mut()) {
             d.mods = list_mods(g);
         }
@@ -1573,6 +1610,7 @@ impl App {
                 (Page::Start, "Start".to_string()),
                 (Page::Home, "Home".to_string()),
                 (Page::Library, format!("Library   {n_on}")),
+                (Page::Workshop, "Workshop".to_string()),
                 (Page::Maps, "Maps".to_string()),
                 (Page::Controls, "Controls".to_string()),
                 (Page::Packs, "Packs".to_string()),
@@ -1678,7 +1716,7 @@ impl App {
             let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
             let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
             let set = release_set_from(&self.bundled_ok(), &d.state);
-            let missing = (base_needed_in(&set) && !d.base_installed) || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            let missing = (d.tools_missing && installed.contains("dt_tools")) || (base_needed_in(&set) && !d.base_installed) || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
             d.state.stock() && sl_ok && !missing && d.mods.iter().any(|m| m.on)
         });
         // 2026-12-06, a player's v1.3.0 screenshot: no pack beside the exe (the .exe downloaded alone) and no mods in
@@ -1748,7 +1786,8 @@ impl App {
             let set = release_set_from(&self.bundled_ok(), &st);
             let fitting = set.last().cloned();
             let base_missing = base_needed_in(&set) && !d.base_installed;
-            let pack_missing = base_missing || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            let tools_gap = d.tools_missing && installed.contains("dt_tools");
+            let pack_missing = tools_gap || base_missing || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
             // ---------------- 2. set up, then play: the yellow job ticket
             paper(ui, TICKET, |ui| {
                 ui.set_width(ui.available_width());
@@ -1782,7 +1821,10 @@ impl App {
                     }
                     return;
                 }
-                if fitting.is_none() {
+                if tools_gap {
+                    ui.label(bold("TOOLS UPDATE REQUIRED",16.0).color(RED));
+                    ui.label(type_("Steam build 27345207 needs dt_breaker_27345207.dll. Set up the matching Tools pack, then start the game once and refresh Problems.",14.0).color(INK));
+                } else if fitting.is_none() {
                     let name = st.game.map_or("this game", |g| g.name);
                     ui.label(RichText::new(if self.bundled.is_empty() {
                         format!("No mod pack came with this launcher. Put the .dtpack file next to DirtTownLauncher.exe (or in a folder named packs beside it) and open the launcher again. Your own mods (step 3) work without one.")
@@ -3212,9 +3254,82 @@ no game folder picked
         });
     }
 
+    fn workshop_page(&mut self,ui:&mut egui::Ui){
+        let Some(game)=self.game.clone() else {ui.label("Choose your game folder on Start.");return;};
+        banner_title(ui,"WORKSHOP");
+        ui.horizontal_wrapped(|ui|{
+            if ui.add_enabled(self.loading.is_none() && self.job.is_none() && self.workshop_rx.is_none(),egui::Button::new("RESCAN")).clicked(){
+                self.ready=None;
+                self.stamp_result=None;
+                let (tx,rx)=channel();
+                let g=game.clone();
+                std::thread::spawn(move||{let _=tx.send(crate::workshop::scan(&g));});
+                self.workshop_rx=Some(rx);
+            }
+            ui.hyperlink_to("Browse Steam Workshop","https://steamcommunity.com/app/5275590/workshop/");
+            if self.workshop_rx.is_some(){ui.spinner();}
+        });
+        ui.add_space(6.0);
+        egui::ScrollArea::vertical().id_source("workshop-list").show(ui,|ui|{
+            card(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.label(bold("MULTIPLAYER CHECK",16.0).color(INK));
+                ui.label(type_("Both players make a fresh stamp. The host shares it and the guest compares. For long stamps, share the saved text file.",13.0).color(MUTED));
+                self.stamp_card(ui,&game);
+            });
+            ui.add_space(8.0);
+            let Some(data)=&self.data else {ui.label("Reading game and Workshop files…");return;};
+            let inv=&data.workshop;
+            let steam=inv.mods.iter().filter(|m|m.workshop_id.is_some()).count();
+            card(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.label(bold(format!("{} WORKSHOP MODS     {} LOCAL MODS     {} SITES",steam,inv.mods.len()-steam,inv.sites.len()),16.0).color(INK));
+                ui.label(type_("Use the game's Mods page to enable or reload mods. Temporary session downloads are excluded. All players still need matching launcher tools.",13.0).color(MUTED));
+                for w in &inv.warnings{ui.label(type_(w,13.0).color(RED));}
+                if !inv.pending.is_empty(){
+                    ui.label(type_("Waiting for Steam to finish downloading or identify these items.",13.0).color(RED));
+                    ui.horizontal_wrapped(|ui|{for id in &inv.pending{workshop_link(ui,*id);}});
+                }
+                if !inv.sites.is_empty(){
+                    ui.collapsing("Workshop sites",|ui|{ui.horizontal_wrapped(|ui|{for id in &inv.sites{workshop_link(ui,*id);}});});
+                }
+                ui.horizontal_wrapped(|ui|{
+                    ui.add(egui::TextEdit::singleline(&mut self.workshop_filter).hint_text("Find a mod, ID or dependency").desired_width(260.0));
+                    ui.checkbox(&mut self.workshop_issues,"Needs attention");
+                });
+                let needle=self.workshop_filter.trim().to_lowercase();
+                let mut shown=0;
+                for m in &inv.mods{
+                    let warn=!m.issues.is_empty() || m.enabled.is_none() || m.pending;
+                    if self.workshop_issues && !warn {continue;}
+                    if !needle.is_empty() && !m.name.to_lowercase().contains(&needle) && !m.id.to_lowercase().contains(&needle) && !m.requires.iter().any(|s|s.to_lowercase().contains(&needle)) && !m.workshop_id.is_some_and(|i|i.to_string().contains(&needle)){continue;}
+                    shown+=1;
+                    ui.separator();
+                    ui.horizontal_wrapped(|ui|{
+                        let (status,col)=match (m.pending,m.enabled){
+                            (true,_)=>("PENDING",RED),(_,None)=>("CHECK",MUTED),(_,Some(false))=>("OFF",MUTED),(_,Some(true))=>("ON",GREEN)
+                        };
+                        chip(ui,status,col);
+                        ui.label(bold(&m.name,15.0).color(INK));
+                        ui.label(type_(format!("v{}   {}",m.version,m.id),12.5).color(MUTED));
+                        if let Some(id)=m.workshop_id{workshop_link(ui,id);}else{chip(ui,"LOCAL",MUTED);}
+                        if ui.small_button("Folder").on_hover_text(m.path.display().to_string()).clicked(){open_in_explorer(&m.path);}
+                    });
+                    if !m.requires.is_empty(){
+                        let list=m.requires.iter().map(|id|m.minimum.get(id).map_or_else(||id.clone(),|v|format!("{id} v{v}+"))).collect::<Vec<_>>().join(", ");
+                        ui.label(type_(format!("Requires {list}"),13.0).color(INK));
+                    }
+                    for issue in &m.issues {ui.label(type_(issue,13.0).color(RED));}
+                }
+                if shown==0{ui.label(type_(if inv.mods.is_empty(){"No native mods found. Open the game's Mods page after Steam finishes downloading, then rescan."}else{"No mods match this filter."},13.0).color(MUTED));}
+            });
+        });
+    }
+
     fn servers_page(&mut self, ui: &mut egui::Ui) {
         use crate::servers;
         banner_title(ui, "SERVERS");
+        if ui.button("CHECK MODS WITH A FRIEND").clicked(){self.page=Page::Workshop;}
         ui.add(egui::Label::new(RichText::new("Join a Dirt Town server (dtserver). The server's mods are downloaded, checked against the hashes it names and kept in a profile of their own beside the game (the profiles folder, one folder a server): your own mods folder is not touched. Then the game starts with +connect.").size(13.0).color(INK)).wrap());
         ui.add_space(6.0);
         let busy = self.job.is_some();
@@ -3292,7 +3407,12 @@ no game folder picked
     fn problems_page(&mut self, ui: &mut egui::Ui) {
         let Some(game) = self.game.clone() else { return };
         banner_title(ui, "PROBLEMS");
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(self.loading.is_none() && self.job.is_none(),egui::Button::new("REFRESH")).clicked(){self.refresh();}
+            if self.data.as_ref().is_some_and(|d| d.tools_missing && d.mods.iter().any(|m|m.id=="dt_tools"))
+                && ui.add_enabled(self.loading.is_none() && self.job.is_none(), egui::Button::new("SET UP MATCHING TOOLS")).clicked() {
+                self.start_setup(None);
+            }
             if ui.button("COPY REPORT").on_hover_text("A short report for Discord: versions, build, mods, problems and the last log lines. No user name or Steam id.").clicked() {
                 let r = self.report();
                 ui.output_mut(|o| o.copied_text = r);
@@ -3647,7 +3767,7 @@ no game folder picked
                     self.run_job("Fixing your install", move |pr| {
                         let said = fix_install(&g, &st, &plan, keep, &move_ids, pr)?;
                         let name = plan.packs.last().map_or(String::new(), |p| p.1.clone());
-                        *slot.lock().unwrap() = Some(ready_summary(&g, &name, &plan.release, pr));
+                        *slot.lock().unwrap() = Some((g.clone(),ready_summary(&g, &name, &plan.release, pr)));
                         Ok(if said.is_empty() { "Your install already matched the release; the load order is the release's.".to_string() } else { said })
                     });
                     self.picked = None;
@@ -3769,6 +3889,13 @@ impl eframe::App for App {
         }
         self.expire_running_toast(ctx);
         // results from the worker threads
+        if let Some(rx)=&self.workshop_rx {
+            match rx.try_recv() {
+                Ok(inv)=>{if let Some(d)=self.data.as_mut(){d.workshop=inv;} self.workshop_rx=None;}
+                Err(std::sync::mpsc::TryRecvError::Empty)=>ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+                Err(_)=>{self.toast=("Workshop scan failed. Try again.".into(),true);self.workshop_rx=None;}
+            }
+        }
         self.poll_fix();
         self.poll_news(ctx);
         if let Some(rx) = &self.loading {
@@ -3866,6 +3993,7 @@ impl eframe::App for App {
             Page::Start => self.start(ui),
             Page::Home => self.home(ui),
             Page::Library => self.library(ui),
+            Page::Workshop => self.workshop_page(ui),
             Page::Maps => self.maps_page(ui),
             Page::Controls => self.controls_page(ui),
             Page::Packs => self.packs(ui),

@@ -325,7 +325,7 @@ pub fn run(o: Opts) -> Res<()> {
         app.whats_new = !app.cfg.seen_version.is_empty() || !app.cfg.game.is_empty();
         if !app.whats_new && app.persist {
             app.cfg.seen_version = me.to_string();
-            save_config(&app.cfg);
+            if let Err(e) = save_config_checked(&app.cfg) { app.toast = (e, true); }
         }
     }
     if std::env::var_os("DT_LAUNCHER_SHOW_NEW").is_some() {
@@ -435,27 +435,27 @@ fn style(ctx: &egui::Context, game: Option<&std::path::Path>) -> Option<egui::Te
     v.code_bg_color = CARD_HI;
     v.override_text_color = Some(CREAM);
     v.selection.bg_fill = TICKET;
-    v.selection.stroke = Stroke::new(1.5, INK);
+    v.selection.stroke = Stroke::new(1.5_f32, INK);
     v.hyperlink_color = RED;
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.noninteractive, &mut v.widgets.open] {
         w.rounding = Rounding::same(2.0); // the game's boxes are square-cornered
-        w.fg_stroke = Stroke::new(1.5, INK);
+        w.fg_stroke = Stroke::new(1.5_f32, INK);
     }
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, LINE);
     v.widgets.noninteractive.bg_fill = CARD;
     // buttons: paper with an ink outline, as the game's CLOSE / SETTINGS / QUIT
     v.widgets.inactive.bg_fill = CARD;
     v.widgets.inactive.weak_bg_fill = CARD;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.6, INK);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.6_f32, INK);
     v.widgets.hovered.bg_fill = TICKET;
     v.widgets.hovered.weak_bg_fill = TICKET;
-    v.widgets.hovered.bg_stroke = Stroke::new(2.0, INK);
+    v.widgets.hovered.bg_stroke = Stroke::new(2.0_f32, INK);
     v.widgets.hovered.expansion = 0.0;
     v.widgets.active.bg_fill = Color32::from_rgb(0xe8, 0xd2, 0x7c);
     v.widgets.active.weak_bg_fill = Color32::from_rgb(0xe8, 0xd2, 0x7c);
-    v.widgets.active.bg_stroke = Stroke::new(2.0, INK);
+    v.widgets.active.bg_stroke = Stroke::new(2.0_f32, INK);
     v.window_rounding = Rounding::same(3.0);
-    v.window_stroke = Stroke::new(1.5, INK);
+    v.window_stroke = Stroke::new(1.5_f32, INK);
     v.window_shadow = egui::epaint::Shadow { offset: Vec2::new(4.0, 6.0), blur: 14.0, spread: 0.0, color: Color32::from_black_alpha(110) };
     ctx.set_visuals(v);
     let mut s = (*ctx.style()).clone();
@@ -524,11 +524,11 @@ fn sidebar_links(ui: &mut egui::Ui, icons: &[Option<egui::TextureHandle>; SIDEBA
         let response = ui.add_sized(
             Vec2::new(link.width, 20.0),
             button.small().fill(Color32::from_rgb(0x2d, 0x26, 0x1a))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(0x66, 0x59, 0x47)))
+                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0x66, 0x59, 0x47)))
                 .rounding(Rounding::same(2.0)),
         ).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(link.tooltip);
         if response.hovered() || response.has_focus() {
-            ui.painter().rect_stroke(response.rect, Rounding::same(2.0), Stroke::new(1.0, YELLOW));
+            ui.painter().rect_stroke(response.rect, Rounding::same(2.0), Stroke::new(1.0_f32, YELLOW));
         }
         if response.clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(link.url));
@@ -751,7 +751,7 @@ fn chip_width(ui: &egui::Ui, text: &str) -> f32 {
     ui.fonts(|f| f.layout_no_wrap(text.to_string(), egui::FontId::new(12.0, egui::FontFamily::Monospace), INK).size().x) + 14.0 + ui.spacing().item_spacing.x
 }
 fn chip(ui: &mut egui::Ui, text: &str, fg: Color32) -> egui::Response {
-    egui::Frame::none().stroke(Stroke::new(1.3, fg)).rounding(Rounding::same(1.0)).inner_margin(egui::Margin::symmetric(6.0, 1.0))
+    egui::Frame::none().stroke(Stroke::new(1.3_f32, fg)).rounding(Rounding::same(1.0)).inner_margin(egui::Margin::symmetric(6.0, 1.0))
         .show(ui, |ui| ui.label(type_(text, 12.0).color(fg))).response.interact(egui::Sense::hover())
 }
 /// The News box (1.5.21): news.md as a note on the paper, text only (nothing in it is opened or followed). Long news
@@ -818,7 +818,7 @@ fn notes_head(ui: &mut egui::Ui, v: &crate::notes::Version, mine: bool, open: Op
         if resp.hovered() {
             p.rect_filled(rect.expand2(Vec2::new(6.0, 0.0)), Rounding::same(2.0), CARD_HI);
         }
-        p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, LINE));
+        p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0_f32, LINE));
     }
     let cy = rect.top() + 13.0;
     let x = rect.left() + if big { 0.0 } else { 22.0 };
@@ -831,22 +831,22 @@ fn notes_head(ui: &mut egui::Ui, v: &crate::notes::Version, mine: bool, open: Op
     if mine {
         let g = p.layout_no_wrap("THIS LAUNCHER".into(), egui::FontId::new(12.0, egui::FontFamily::Monospace), RED);
         let r = egui::Rect::from_min_size(egui::pos2(right, cy - g.size().y / 2.0 - 1.0), g.size() + Vec2::new(12.0, 2.0));
-        p.rect_stroke(r, Rounding::same(1.0), Stroke::new(1.3, RED));
+        p.rect_stroke(r, Rounding::same(1.0), Stroke::new(1.3_f32, RED));
         p.galley(r.min + Vec2::new(6.0, 1.0), g, RED);
     }
     match open {
         None => {
             let n = v.bullet_count();
             p.text(egui::pos2(rect.right(), cy), egui::Align2::RIGHT_CENTER, format!("{n} CHANGE{}", if n == 1 { "" } else { "S" }), egui::FontId::new(12.5, egui::FontFamily::Monospace), MUTED);
-            p.line_segment([egui::pos2(rect.left(), rect.bottom() - 4.0), egui::pos2(rect.right(), rect.bottom() - 4.0)], Stroke::new(2.0, INK));
+            p.line_segment([egui::pos2(rect.left(), rect.bottom() - 4.0), egui::pos2(rect.right(), rect.bottom() - 4.0)], Stroke::new(2.0_f32, INK));
         }
         Some(o) => {
             // a + or - box at the left, in ink
             let b = egui::Rect::from_center_size(egui::pos2(rect.left() + 7.0, cy), Vec2::splat(12.0));
-            p.rect_stroke(b, Rounding::same(1.0), Stroke::new(1.3, INK));
-            p.line_segment([b.center() - Vec2::new(3.5, 0.0), b.center() + Vec2::new(3.5, 0.0)], Stroke::new(1.5, INK));
+            p.rect_stroke(b, Rounding::same(1.0), Stroke::new(1.3_f32, INK));
+            p.line_segment([b.center() - Vec2::new(3.5, 0.0), b.center() + Vec2::new(3.5, 0.0)], Stroke::new(1.5_f32, INK));
             if !o {
-                p.line_segment([b.center() - Vec2::new(0.0, 3.5), b.center() + Vec2::new(0.0, 3.5)], Stroke::new(1.5, INK));
+                p.line_segment([b.center() - Vec2::new(0.0, 3.5), b.center() + Vec2::new(0.0, 3.5)], Stroke::new(1.5_f32, INK));
                 // what is in it: the bold leads, or the first bullets
                 let mut taste: Vec<String> = Vec::new();
                 for g in &v.groups {
@@ -944,7 +944,7 @@ fn note_line(ui: &mut egui::Ui, sub: bool, text: &str) {
         }
         for (a, b) in caps {
             let r = egui::Rect::from_min_max(egui::pos2(origin.x + a, origin.y + row.rect.top() + 1.0), egui::pos2(origin.x + b, origin.y + row.rect.bottom() - 1.0));
-            p.rect(r, Rounding::same(2.0), CARD_HI, Stroke::new(1.0, LINE));
+            p.rect(r, Rounding::same(2.0), CARD_HI, Stroke::new(1.0_f32, LINE));
         }
     }
     p.galley(origin, galley, INK);
@@ -972,7 +972,7 @@ fn sheet<R>(ui: &mut egui::Ui, fill: Color32, clip: bool, add: impl FnOnce(&mut 
     let mut k = 0;
     let mut y = rect.top() + 14.0;
     while y < rect.bottom() - 2.0 {
-        let s = if k % 5 == 4 { Stroke::new(1.0, grid.gamma_multiply(1.8)) } else { Stroke::new(1.0, grid) };
+        let s = if k % 5 == 4 { Stroke::new(1.0_f32, grid.gamma_multiply(1.8)) } else { Stroke::new(1.0_f32, grid) };
         shapes.push(egui::Shape::line_segment([egui::pos2(rect.left() + 1.0, y), egui::pos2(rect.right() - 1.0, y)], s));
         y += 14.0;
         k += 1;
@@ -980,19 +980,19 @@ fn sheet<R>(ui: &mut egui::Ui, fill: Color32, clip: bool, add: impl FnOnce(&mut 
     let mut x = rect.left() + 14.0;
     k = 0;
     while x < rect.right() - 2.0 {
-        let s = if k % 5 == 4 { Stroke::new(1.0, grid.gamma_multiply(1.8)) } else { Stroke::new(1.0, grid) };
+        let s = if k % 5 == 4 { Stroke::new(1.0_f32, grid.gamma_multiply(1.8)) } else { Stroke::new(1.0_f32, grid) };
         shapes.push(egui::Shape::line_segment([egui::pos2(x, rect.top() + 1.0), egui::pos2(x, rect.bottom() - 1.0)], s));
         x += 14.0;
         k += 1;
     }
     // a thin darker edge, as cut paper
-    shapes.push(egui::Shape::rect_stroke(rect, Rounding::same(2.0), Stroke::new(1.0, Color32::from_black_alpha(40))));
+    shapes.push(egui::Shape::rect_stroke(rect, Rounding::same(2.0), Stroke::new(1.0_f32, Color32::from_black_alpha(40))));
     ui.painter().set(under, egui::Shape::Vec(shapes));
     // on top of the paper, outside the content: tape strips or the clip
     let p = ui.painter();
     if clip {
         let c = egui::pos2(rect.center().x, rect.top() + 2.0);
-        p.rect(egui::Rect::from_center_size(c, Vec2::new(150.0, 22.0)), Rounding::same(5.0), Color32::from_rgb(0x8f, 0x96, 0x9c), Stroke::new(1.0, Color32::from_rgb(0x4e, 0x55, 0x5b)));
+        p.rect(egui::Rect::from_center_size(c, Vec2::new(150.0, 22.0)), Rounding::same(5.0), Color32::from_rgb(0x8f, 0x96, 0x9c), Stroke::new(1.0_f32, Color32::from_rgb(0x4e, 0x55, 0x5b)));
         p.rect_filled(egui::Rect::from_center_size(c + Vec2::new(0.0, -3.0), Vec2::new(120.0, 5.0)), Rounding::same(2.0), Color32::from_rgb(0x5e, 0x65, 0x6b));
     } else {
         let tape = Color32::from_rgba_unmultiplied(0xe8, 0xdc, 0xb0, 200);
@@ -1002,7 +1002,7 @@ fn sheet<R>(ui: &mut egui::Ui, fill: Color32, clip: bool, add: impl FnOnce(&mut 
             let (s, co) = a.sin_cos();
             let pts: Vec<egui::Pos2> = [(-w / 2.0, -h / 2.0), (w / 2.0, -h / 2.0), (w / 2.0, h / 2.0), (-w / 2.0, h / 2.0)].iter()
                 .map(|(x, y)| corner + Vec2::new(x * co - y * s, x * s + y * co)).collect();
-            p.add(egui::Shape::convex_polygon(pts, tape, Stroke::new(1.0, Color32::from_black_alpha(25))));
+            p.add(egui::Shape::convex_polygon(pts, tape, Stroke::new(1.0_f32, Color32::from_black_alpha(25))));
         }
     }
     r.inner
@@ -1017,7 +1017,7 @@ fn banner_title(ui: &mut egui::Ui, text: &str) {
     let p = ui.painter();
     let pts = vec![rect.left_top() + Vec2::new(10.0, 4.0), rect.right_top() + Vec2::new(-4.0, 0.0), rect.right_bottom() + Vec2::new(-12.0, -2.0), rect.left_bottom() + Vec2::new(0.0, -6.0)];
     p.add(egui::Shape::convex_polygon(pts.iter().map(|q| *q + Vec2::new(4.0, 5.0)).collect(), Color32::from_black_alpha(90), Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(pts, YELLOW, Stroke::new(2.0, INK)));
+    p.add(egui::Shape::convex_polygon(pts, YELLOW, Stroke::new(2.0_f32, INK)));
     let at = egui::pos2(rect.left() + 24.0, rect.center().y - 2.0);
     p.text(at + Vec2::new(2.0, 2.0), egui::Align2::LEFT_CENTER, text, font.clone(), CARD);
     p.text(at, egui::Align2::LEFT_CENTER, text, font, INK);
@@ -1064,9 +1064,9 @@ fn start_here_below(ui: &egui::Ui, target: egui::Pos2) {
         let t = i as f32 / 20.0;
         from.lerp(ctrl, t).lerp(ctrl.lerp(target, t), t)
     }).collect();
-    p.add(egui::Shape::line(pts, Stroke::new(2.2, RED)));
-    p.line_segment([target, target + Vec2::new(-7.0, 11.0)], Stroke::new(2.2, RED));
-    p.line_segment([target, target + Vec2::new(7.0, 10.0)], Stroke::new(2.2, RED));
+    p.add(egui::Shape::line(pts, Stroke::new(2.2_f32, RED)));
+    p.line_segment([target, target + Vec2::new(-7.0, 11.0)], Stroke::new(2.2_f32, RED));
+    p.line_segment([target, target + Vec2::new(7.0, 10.0)], Stroke::new(2.2_f32, RED));
     p.text(from + Vec2::new(-6.0, 0.0), egui::Align2::RIGHT_CENTER, "START HERE", egui::FontId::new(15.0, egui::FontFamily::Name(BOLD.into())), RED);
 }
 /// The game's red pen "START HERE" with a curved arrow, pointing left at `target`.
@@ -1080,9 +1080,9 @@ fn start_here(ui: &egui::Ui, target: egui::Pos2) {
         let b = ctrl.lerp(target, t);
         a.lerp(b, t)
     }).collect();
-    p.add(egui::Shape::line(pts, Stroke::new(2.2, RED)));
-    p.line_segment([target, target + Vec2::new(12.0, -9.0)], Stroke::new(2.2, RED));
-    p.line_segment([target, target + Vec2::new(14.0, 5.0)], Stroke::new(2.2, RED));
+    p.add(egui::Shape::line(pts, Stroke::new(2.2_f32, RED)));
+    p.line_segment([target, target + Vec2::new(12.0, -9.0)], Stroke::new(2.2_f32, RED));
+    p.line_segment([target, target + Vec2::new(14.0, 5.0)], Stroke::new(2.2_f32, RED));
     p.text(from + Vec2::new(6.0, 0.0), egui::Align2::LEFT_CENTER, "START HERE", egui::FontId::new(15.0, egui::FontFamily::Name(BOLD.into())), RED);
 }
 /// A step heading on a sheet: the title in bold capitals over a ruled ink line, the step's number at the right in
@@ -1095,12 +1095,12 @@ fn step_head(ui: &mut egui::Ui, n: &str, title: &str, done: bool) {
     if done {
         // a red pen tick, a little crooked
         let c = egui::pos2(rect.right() - 16.0, rect.top() + 13.0);
-        p.line_segment([c + Vec2::new(-10.0, 0.0), c + Vec2::new(-3.0, 8.0)], Stroke::new(3.0, RED));
-        p.line_segment([c + Vec2::new(-3.0, 8.0), c + Vec2::new(11.0, -11.0)], Stroke::new(3.0, RED));
+        p.line_segment([c + Vec2::new(-10.0, 0.0), c + Vec2::new(-3.0, 8.0)], Stroke::new(3.0_f32, RED));
+        p.line_segment([c + Vec2::new(-3.0, 8.0), c + Vec2::new(11.0, -11.0)], Stroke::new(3.0_f32, RED));
     } else if !n.is_empty() {
         p.text(egui::pos2(rect.right(), rect.top() + 14.0), egui::Align2::RIGHT_CENTER, format!("STEP {n}"), egui::FontId::new(13.0, egui::FontFamily::Monospace), MUTED);
     }
-    p.line_segment([egui::pos2(rect.left(), rect.bottom() - 4.0), egui::pos2(rect.right(), rect.bottom() - 4.0)], Stroke::new(2.0, INK));
+    p.line_segment([egui::pos2(rect.left(), rect.bottom() - 4.0), egui::pos2(rect.right(), rect.bottom() - 4.0)], Stroke::new(2.0_f32, INK));
     ui.add_space(4.0);
 }
 /// One game as a line of the game's site register: its name in bold capitals on a ruled line; the one in use is
@@ -1125,7 +1125,7 @@ fn game_tile(ui: &mut egui::Ui, name: &str, sub: &str, selected: bool, enabled: 
                 let t = i as f32 / 48.0 * std::f32::consts::TAU;
                 c + Vec2::new(a * t.cos(), b * t.sin())
             }).collect();
-            p.add(egui::Shape::line(pts, Stroke::new(1.8, RED)));
+            p.add(egui::Shape::line(pts, Stroke::new(1.8_f32, RED)));
         }
     }
     if hovered {
@@ -1148,7 +1148,7 @@ fn big_button(ui: &mut egui::Ui, text: &str, _fill: Color32, _fg: Color32, enabl
     let id = ui.next_auto_id();
     let hot = ui.ctx().read_response(id).map_or(false, |r| r.hovered()) && enabled;
     let fill = if hot { Color32::from_rgb(0x45, 0x3a, 0x29) } else { INK };
-    let r = ui.add_enabled(enabled, egui::Button::new(bold(text, 24.0).color(CARD)).fill(fill).stroke(Stroke::new(2.0, INK)).min_size(Vec2::new(240.0, 60.0)).rounding(Rounding::same(2.0)));
+    let r = ui.add_enabled(enabled, egui::Button::new(bold(text, 24.0).color(CARD)).fill(fill).stroke(Stroke::new(2.0_f32, INK)).min_size(Vec2::new(240.0, 60.0)).rounding(Rounding::same(2.0)));
     if hot {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -1593,7 +1593,7 @@ impl App {
                 let b = egui::Button::new(bold(label.to_uppercase(), 15.5).color(col)).fill(if on { CARD } else { SIDE }).stroke(Stroke::NONE).min_size(Vec2::new(186.0, item_h)).rounding(Rounding::same(2.0));
                 let r = ui.add(b);
                 if r.hovered() && !on {
-                    ui.painter().rect_stroke(r.rect, Rounding::same(2.0), Stroke::new(1.2, SIDE_TEXT.gamma_multiply(0.5)));
+                    ui.painter().rect_stroke(r.rect, Rounding::same(2.0), Stroke::new(1.2_f32, SIDE_TEXT.gamma_multiply(0.5)));
                 }
                 if r.clicked() {
                     self.page = p;
@@ -1637,7 +1637,7 @@ impl App {
     fn use_game(&mut self, p: PathBuf) {
         if self.persist {
             self.cfg.game = p.display().to_string();
-            save_config(&self.cfg);
+            if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
         }
         self.game_text = p.display().to_string();
         self.game = Some(p);
@@ -2030,7 +2030,7 @@ impl App {
                 ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| tools(self, ui));
             }
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
-            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
+            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0_f32, INK));
             ui.add(egui::Label::new(type_("Top to bottom is the load order: the lower mod wins when two carry the same file. Changes apply when the game next starts.", 12.5).color(MUTED)).wrap());
             ui.add_space(8.0);
             if mods.is_empty() {
@@ -2131,7 +2131,7 @@ impl App {
                 });
                 // a rule between the list and the detail
                 let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, list_h), egui::Sense::hover());
-                ui.painter().line_segment([r.center_top(), r.center_bottom()], Stroke::new(1.0, LINE));
+                ui.painter().line_segment([r.center_top(), r.center_bottom()], Stroke::new(1.0_f32, LINE));
                 let list_w = ui.available_width();
                 ui.allocate_ui_with_layout(Vec2::new(list_w, list_h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
                     // nothing in the list draws past its column, under the detail (1.5.21)
@@ -2217,7 +2217,7 @@ impl App {
                             }).response;
                             // the register's ruled line under each row
                             let y = resp.rect.bottom();
-                            ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
+                            ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0_f32, LINE));
                             if pick_this {
                                 self.picked = Some(m.id.clone());
                             }
@@ -2250,7 +2250,7 @@ impl App {
                                     });
                                 }).response;
                                 let y = resp.rect.bottom();
-                                ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
+                                ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0_f32, LINE));
                             }
                         }
                     });
@@ -2399,7 +2399,7 @@ impl App {
                     self.whats_new = false;
                     self.cfg.seen_version = me.to_string();
                     if self.persist {
-                        save_config(&self.cfg);
+                        if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
                     }
                 }
             });
@@ -2415,13 +2415,13 @@ impl App {
                         self.page = Page::Help;
                         self.cfg.tip_seen = true;
                         if self.persist {
-                            save_config(&self.cfg);
+                            if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
                         }
                     }
                     if ui.button("GOT IT").clicked() {
                         self.cfg.tip_seen = true;
                         if self.persist {
-                            save_config(&self.cfg);
+                            if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
                         }
                     }
                 });
@@ -2801,7 +2801,7 @@ no game folder picked
                 });
             });
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
-            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
+            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0_f32, INK));
             ui.label(type_("Pick a machine and a map, then ADD TO MAP. It goes into the launcher's own mod (mods\\my_spawns), loaded last; no other mod's files are touched.", 12.5).color(MUTED));
             // 1.4.1: the game compares every mod file when a friend joins, my_spawns included
             ui.add(egui::Label::new(RichText::new("Playing online? Machines you add here change your mod files, and the game turns away a friend whose mods differ. Friends who join you need the same machines on the same maps, or remove yours before you host or join.").size(13.0).color(AMBER)).wrap());
@@ -2828,7 +2828,7 @@ no game folder picked
                                 ui.label(bold(m.name.to_uppercase(), 14.0).color(INK));
                             }).response.interact(egui::Sense::click());
                             let y = resp.rect.bottom();
-                            ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0, LINE));
+                            ui.painter().line_segment([egui::pos2(resp.rect.left(), y), egui::pos2(resp.rect.right(), y)], Stroke::new(1.0_f32, LINE));
                             if resp.clicked() {
                                 self.map_machine = Some(m.key());
                             }
@@ -2839,7 +2839,7 @@ no game folder picked
                     });
                 });
                 let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, h), egui::Sense::hover());
-                ui.painter().line_segment([r.center_top(), r.center_bottom()], Stroke::new(1.0, LINE));
+                ui.painter().line_segment([r.center_top(), r.center_bottom()], Stroke::new(1.0_f32, LINE));
                 ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
                     egui::ScrollArea::vertical().id_source("map_right").auto_shrink([false, false]).show(ui, |ui| {
                         let w = ui.available_width().min(560.0);
@@ -2914,7 +2914,7 @@ no game folder picked
                                 });
                             });
                             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover());
-                            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0, LINE));
+                            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0_f32, LINE));
                         }
                         if !spawns.is_empty() {
                             ui.add_space(6.0);
@@ -2962,7 +2962,7 @@ no game folder picked
                 ui.label(type_("keyboard and controller, with the mods' own keys", 14.0).color(MUTED));
             });
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
-            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0, INK));
+            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0_f32, INK));
             ui.add_space(4.0);
             self.classic_keys_card(ui); // also on Settings; here so players find it where the keys are
             ui.add_space(4.0);
@@ -2970,7 +2970,7 @@ no game folder picked
                 for (i, s) in sheets.iter().enumerate() {
                     let on = i == self.sheet;
                     let b = egui::Button::new(bold(s.title.to_uppercase(), 13.5).color(if on { INK } else { MUTED })).fill(if on { TICKET } else { CARD_HI })
-                        .stroke(Stroke::new(if on { 1.6 } else { 1.0 }, if on { INK } else { LINE })).rounding(Rounding::same(2.0));
+                        .stroke(Stroke::new(if on { 1.6_f32 } else { 1.0_f32 }, if on { INK } else { LINE })).rounding(Rounding::same(2.0));
                     if ui.add(b).clicked() {
                         self.sheet = i;
                     }
@@ -2992,7 +2992,7 @@ no game folder picked
                             if t == "-" {
                                 ui.label(type_("-", 13.0).color(MUTED));
                             } else {
-                                egui::Frame::none().fill(CARD).stroke(Stroke::new(1.0, INK)).rounding(Rounding::same(3.0)).inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                                egui::Frame::none().fill(CARD).stroke(Stroke::new(1.0_f32, INK)).rounding(Rounding::same(3.0)).inner_margin(egui::Margin::symmetric(6.0, 2.0))
                                     .show(ui, |ui| { ui.add(egui::Label::new(type_(t, 13.0).color(INK)).wrap()); });
                             }
                         });
@@ -3007,7 +3007,7 @@ no game folder picked
                     });
                     for (what, key, pad) in sh.rows {
                         let (r, _) = ui.allocate_exact_size(Vec2::new(w, 1.0), egui::Sense::hover());
-                        ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0, LINE));
+                        ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0_f32, LINE));
                         ui.horizontal(|ui| {
                             ui.allocate_ui_with_layout(Vec2::new(cw, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.set_width(cw);
@@ -3140,7 +3140,7 @@ no game folder picked
                     ui.add(egui::TextEdit::singleline(&mut self.export_name).desired_width(240.0));
                     ui.label("Your name (optional)");
                     if ui.add(egui::TextEdit::singleline(&mut self.cfg.author).desired_width(160.0)).lost_focus() && self.persist {
-                        save_config(&self.cfg);
+                        if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
                     }
                 });
                 ui.checkbox(&mut self.with_game_files, RichText::new("Also allow mods built from another game's own files (RoadCraft). Those are that game's assets: do not send them to anyone.").size(12.5));
@@ -3404,17 +3404,17 @@ no game folder picked
             let mut on = self.cfg.update_check != Some(false);
             if ui.checkbox(&mut on, "Look for a new launcher, mods and news on GitHub when the launcher starts").changed() {
                 self.cfg.update_check = Some(on);
-                save_config(&self.cfg);
+                if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
             }
             let mut auto = self.cfg.auto_update_launcher != Some(false);
             if ui.add_enabled(on, egui::Checkbox::new(&mut auto, "Install launcher updates automatically when the game is closed")).changed() {
                 self.cfg.auto_update_launcher = Some(auto);
-                save_config(&self.cfg);
+                if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
             }
             let mut setup = self.cfg.auto_setup_mods != Some(false);
             if ui.add_enabled(on, egui::Checkbox::new(&mut setup, "Set up missing official mods automatically")).changed() {
                 self.cfg.auto_setup_mods = Some(setup);
-                save_config(&self.cfg);
+                if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
             }
         });
         ui.add_space(8.0);
@@ -3436,7 +3436,7 @@ no game folder picked
                         self.check_for_updates();
                         if self.persist {
                             self.cfg.game = p.display().to_string();
-                            save_config(&self.cfg);
+                            if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
                         }
                         self.data = None;
                         self.refresh();
@@ -3840,7 +3840,7 @@ impl eframe::App for App {
         }
         let n_problems = self.problems().len();
         self.sidebar(ctx, n_problems);
-        egui::TopBottomPanel::bottom("status").frame(egui::Frame::none().fill(CARD_HI).stroke(Stroke::new(1.5, INK)).inner_margin(egui::Margin::symmetric(14.0, 8.0))).show(ctx, |ui| {
+        egui::TopBottomPanel::bottom("status").frame(egui::Frame::none().fill(CARD_HI).stroke(Stroke::new(1.5_f32, INK)).inner_margin(egui::Margin::symmetric(14.0, 8.0))).show(ctx, |ui| {
             if let Some(j) = &self.job {
                 let (done, total) = (j.progress.done.load(Ordering::Relaxed), j.progress.total.load(Ordering::Relaxed).max(1));
                 let what = j.progress.what.lock().map(|s| s.clone()).unwrap_or_default();

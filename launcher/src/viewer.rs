@@ -564,12 +564,12 @@ pub fn show(ui: &mut egui::Ui, r: &Renderer, model: &Arc<Model>, orbit: &mut Orb
     // the ground: a ruled grid, as the paper's
     let mut x = rect.left() + 12.0;
     while x < rect.right() {
-        p.line_segment([egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0, grid));
+        p.line_segment([egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, grid));
         x += 12.0;
     }
     let mut y = rect.top() + 12.0;
     while y < rect.bottom() {
-        p.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], egui::Stroke::new(1.0, grid));
+        p.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], egui::Stroke::new(1.0_f32, grid));
         y += 12.0;
     }
     if resp.dragged() {
@@ -614,6 +614,6 @@ pub fn show(ui: &mut egui::Ui, r: &Renderer, model: &Arc<Model>, orbit: &mut Orb
     });
     ui.painter().add(egui::PaintCallback { rect, callback: Arc::new(cb) });
     // a ground shadow under it would need the model's footprint; a thin ink frame instead, as a photo's edge
-    ui.painter().rect_stroke(rect, 1.0, egui::Stroke::new(1.5, ink));
+    ui.painter().rect_stroke(rect, 1.0, egui::Stroke::new(1.5_f32, ink));
     orbit.spin
 }

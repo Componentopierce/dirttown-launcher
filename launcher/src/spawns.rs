@@ -261,10 +261,39 @@ fn stamp_now() -> String {
     format!("{y:04}{m:02}{d:02}-{:02}{:02}{:02}", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
+// Reserve the directory before copying. More than one operation can share a timestamp.
+fn reserve_backup(home: &Path, label: &str) -> Res<PathBuf> {
+    let root = home.join("saves_backups");
+    fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+    for n in 0..10000 {
+        let path = if n == 0 { root.join(label) } else { root.join(format!("{label}-{n}")) };
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        }
+    }
+    Err("Could not reserve a new save backup folder.".into())
+}
+
+#[test]
+fn repeated_backup_names_preserve_the_first_copy() {
+    let root = tempfile::tempdir().unwrap();
+    for label in ["20261212-121212-before-restore", "20261212-121212-before-setup"] {
+        let a = reserve_backup(root.path(), label).unwrap();
+        fs::write(a.join("map.save"), b"original").unwrap();
+        let b = reserve_backup(root.path(), label).unwrap();
+        fs::write(b.join("map.save"), b"next").unwrap();
+        assert_ne!(a, b);
+        assert_eq!(fs::read(a.join("map.save")).unwrap(), b"original");
+    }
+}
+
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
     let mut n = 0;
     fs::create_dir_all(to)?;
-    for e in fs::read_dir(from)?.flatten() {
+    for entry in fs::read_dir(from)? {
+        let e = entry?;
         let p = e.path();
         if p.is_dir() {
             n += copy_tree(&p, &to.join(e.file_name()))?;
@@ -286,7 +315,7 @@ pub fn backup_saves(game: &Path, why: &str) -> Res<Vec<PathBuf>> {
         if !has(&saves) && !has(&h.join("sites")) {
             continue;
         }
-        let to = h.join("saves_backups").join(format!("{}-{why}", stamp_now()));
+        let to = reserve_backup(&h, &format!("{}-{why}", stamp_now()))?;
         if saves.is_dir() {
             copy_tree(&saves, &to.join("saves")).map_err(|x| format!("backing up {}: {x}", saves.display()))?;
         }
@@ -396,7 +425,7 @@ pub fn restore_save(game: &Path, b: &Backup) -> Res<String> {
     let target = home.join("saves").join(&b.save_name);
     let mut kept = String::new();
     if target.is_file() {
-        let to = home.join("saves_backups").join(format!("{}-before-restore", stamp_now())).join("saves");
+        let to = reserve_backup(home, &format!("{}-before-restore", stamp_now()))?.join("saves");
         fs::create_dir_all(&to).map_err(|x| format!("{}: {x}", to.display()))?;
         fs::copy(&target, to.join(&b.save_name)).map_err(|x| format!("keeping the current {}: {x}", b.save_name))?;
         kept = format!(" The save that was there is kept in {}.", to.display());
@@ -564,7 +593,7 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
     for m in list_mods(game) {
         names.insert(m.id.clone(), m.card.name.clone());
     }
-    let mut add_config = |id: &str, dir: &Path, top: bool, out: &mut BTreeMap<String, Machine>| {
+    let add_config = |id: &str, dir: &Path, top: bool, out: &mut BTreeMap<String, Machine>| {
         let mut v: Vec<PathBuf> = crate::locked::read_dir(dir).into_iter().map(|d| d.1).collect();
         v.sort();
         for p in v {

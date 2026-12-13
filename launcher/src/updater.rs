@@ -53,7 +53,9 @@ impl Release {
     }
     /// The launcher is newer than this one.
     pub fn newer_launcher(&self) -> bool {
-        self.launcher.is_some() && self.version > own_version()
+        self.launcher.is_some() && (self.version > own_version()
+            || (self.version == own_version() && !env!("CARGO_PKG_VERSION_PRE").is_empty()
+                && self.tag.trim_start_matches(['v','V']) == self.version_text()))
     }
     pub fn anything(&self) -> bool {
         self.newer_launcher() || self.pack.is_some() || self.base.is_some()
@@ -109,6 +111,10 @@ fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Optio
     let mut scoped = false;
     for a in v.get("assets").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
         let name = a.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        // All pack variants become local filenames. Accept only plain release names.
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+            continue;
+        }
         let url = a.get("browser_download_url").and_then(|x| x.as_str()).unwrap_or("").to_string();
         let size = a.get("size").and_then(|x| x.as_u64()).unwrap_or(0);
         let sha256 = a.get("digest").and_then(|x| x.as_str()).and_then(|d| d.strip_prefix("sha256:")).map(|h| h.to_ascii_lowercase());
@@ -149,6 +155,47 @@ fn has_scoped_pack(release: &serde_json::Value) -> bool {
 #[cfg(test)]
 mod asset_tests {
     use super::*;
+
+    #[test]
+    fn pack_names_stay_in_the_launcher_directory() {
+        for name in ["../other.dtbase", r"folder\tools.dtpack", "D:tools.dtpack"] {
+            let release = serde_json::json!({"assets":[{"name": name}]});
+            let (_, tools, base) = assets_of(&release, None);
+            assert!(tools.is_none() && base.is_none());
+        }
+    }
+
+    #[test]
+    fn only_complete_verified_downloads_replace_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tools.dtpack");
+        fs::write(&path, b"previous").unwrap();
+        let a = Asset { name: "tools.dtpack".into(), size: 3, url: String::new(), sha256: None, shared_base: false };
+        let hash = crate::core::hex(&Sha256::digest(b"new"));
+        let pr = Progress::default();
+        let run = |bytes: &[u8], cancel| receive(&a, &path, &pr, &AtomicBool::new(cancel), &hash, bytes);
+        for (data, cancel) in [(&b"ne"[..], false), (b"new!", false), (b"bad", false), (b"new", true)] {
+            assert!(run(data, cancel).is_err());
+            assert_eq!(fs::read(&path).unwrap(), b"previous");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+        run(b"new", false).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+    }
+
+    #[test]
+    fn failed_swap_restores_previous_launcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let me = dir.path().join(EXE_ASSET);
+        let staged = dir.path().join("staged");
+        fs::write(&me, b"old").unwrap();
+        assert!(replace_launcher(&me, &staged, "exe.old").unwrap_err().contains("old one is back"));
+        assert_eq!(fs::read(&me).unwrap(), b"old");
+        fs::write(&staged, b"new").unwrap();
+        replace_launcher(&me, &staged, "exe.old").unwrap();
+        assert_eq!(fs::read(&me).unwrap(), b"new");
+        assert_eq!(fs::read(me.with_extension("exe.old")).unwrap(), b"old");
+    }
 
     #[test]
     fn staging_shared_asset_selects_only_the_matching_build() {
@@ -315,7 +362,23 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     let r = agent().get(&latest_url()).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call()
         .map_err(|x| format!("the update check did not reach GitHub ({x})"))?;
     let v: serde_json::Value = serde_json::from_reader(r.into_reader()).map_err(|x| format!("GitHub's answer did not read ({x})"))?;
-    check_from(&v, published, packs_here, build)
+    // This runs on the update worker. Check only assets the release actually names.
+    let mut r = check_from(&v, published, &[], build)?;
+    let paths = crate::core::bundled_packs();
+    for slot in [&mut r.pack, &mut r.base] {
+        if let Some(a) = slot {
+            if packs_here.iter().any(|(n,sz)| n.eq_ignore_ascii_case(&a.name) && *sz == a.size)
+                && paths.iter().any(|path| {
+                    let alias = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(PUBLIC_PACK_EXT)) {
+                        path.with_extension(PACK_EXT)
+                    } else { path.clone() };
+                    alias.file_name().is_some_and(|n| n.eq_ignore_ascii_case(a.name.as_str())) && verified(path, a)
+                }) {
+                *slot = None;
+            }
+        }
+    }
+    Ok(r)
 }
 /// `check` over the latest release `v` and the release list `list` (read only when `v` lacks a pack of a kind).
 fn check_from(v: &serde_json::Value, list: impl FnOnce() -> Vec<serde_json::Value>, packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
@@ -349,50 +412,154 @@ fn check_from(v: &serde_json::Value, list: impl FnOnce() -> Vec<serde_json::Valu
     Ok(Release { tag, version, name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(), launcher, pack, pack_tag, base, base_tag })
 }
 
-/// Downloads `a` to `to` through `to.part`, checking its size and SHA-256 (refused when GitHub gave no digest).
+fn verified(path: &Path, a: &Asset) -> bool {
+    let Some(hash) = &a.sha256 else { return false };
+    let Ok(mut file) = fs::File::open(path) else { return false };
+    let mut digest = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut bytes = 0u64;
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => { bytes += n as u64; digest.update(&buf[..n]); }
+            Err(_) => return false,
+        }
+    }
+    bytes == a.size && crate::core::hex(&digest.finalize()).eq_ignore_ascii_case(hash)
+}
+
+// Keep the old files until the entire set has been verified and setup succeeds.
+fn activate<T>(stage: tempfile::TempDir, dir: &Path, names: &[&str], install: impl FnOnce() -> Res<T>) -> Res<T> {
+    let mut changed = Vec::new();
+    let result = (|| {
+        for (index, name) in names.iter().enumerate() {
+            let target = dir.join(name);
+            let saved = stage.path().join(format!("previous-{index}"));
+            let old = target.is_file();
+            if old {
+                fs::rename(&target, &saved).map_err(|e| format!("Cannot set aside {name} ({e})"))?;
+            }
+            changed.push((target.clone(), old.then_some(saved)));
+            fs::rename(stage.path().join(name), &target).map_err(|e| format!("Cannot activate {name} ({e})"))?;
+        }
+        install()
+    })();
+    if let Err(reason) = &result {
+        let mut failed = Vec::new();
+        for (path, backup) in changed.into_iter().rev() {
+            let r = match backup {
+                Some(saved) => fs::rename(saved, &path),
+                None if path.is_file() => fs::remove_file(&path),
+                None => Ok(()),
+            };
+            if let Err(e) = r { failed.push(format!("{} ({e})", path.display())); }
+        }
+        if !failed.is_empty() {
+            return Err(format!("{reason}. Could not restore {}. Recovery folder {}", failed.join(", "), stage.keep().display()));
+        }
+    }
+    result
+}
+
+fn fetch_set(game: &Path, dir: &Path, assets: &[&Asset], pr: &Progress, cancel: &AtomicBool) -> Res<String> {
+    crate::core::need_closed(game)?;
+    let stage = tempfile::Builder::new().prefix("dt-update-").tempdir_in(dir).map_err(|e| e.to_string())?;
+    let mut names = Vec::new();
+    let mut set = Vec::new();
+    for a in assets {
+        let path = stage.path().join(&a.name);
+        download(a, &path, pr, cancel)?;
+        let manifest = crate::core::read_pack(&path)?;
+        names.push(a.name.as_str());
+        set.push((path, manifest));
+    }
+    let st = crate::core::game_state(game);
+    let mut all = crate::core::release_set(&st);
+    all.extend(set.iter().cloned());
+    for (path, m) in &set { crate::core::validate_setup_pack(path, m, &st, &all)?; }
+    if cancel.load(Ordering::Relaxed) { return Err("Update cancelled.".into()); }
+    crate::core::need_closed(game)?;
+    pr.say("setting up the new mods");
+    activate(stage, dir, &names, || set_up(game, &st, pr))
+}
+
+#[test]
+fn cache_rejects_same_length_damage() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("tools.dtpack");
+    let a = Asset { name: "tools.dtpack".into(), size: 3, url: String::new(),
+        sha256: Some(crate::core::hex(&Sha256::digest(b"yes"))), shared_base: false };
+    fs::write(&path, b"yes").unwrap();
+    assert!(verified(&path, &a));
+    fs::write(&path, b"bad").unwrap();
+    assert!(!verified(&path, &a));
+}
+
+#[test]
+fn restore_both_packs_on_failed_activation_or_setup() {
+    let d = tempfile::tempdir().unwrap();
+    let names = ["a.dtbase", "b.dtpack"];
+    for name in names { fs::write(d.path().join(name), b"old").unwrap(); }
+    for count in [1,2] {
+        let stage = tempfile::tempdir_in(d.path()).unwrap();
+        for name in &names[..count] { fs::write(stage.path().join(name), b"new").unwrap(); }
+        let result: Res<()> = activate(stage, d.path(), &names, || Err("simulated failure".into()));
+        assert!(result.is_err());
+        for name in names { assert_eq!(fs::read(d.path().join(name)).unwrap(), b"old"); }
+    }
+}
+
+/// Downloads `a` to `to` through a private temporary file, checking its size and SHA-256 (refused when GitHub gave no digest).
 /// A failure or `cancel` removes the part file and leaves `to` untouched.
 pub fn download(a: &Asset, to: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<()> {
     let want = a.sha256.clone().ok_or_else(|| format!("{}: GitHub gave no SHA-256 for it, so it is not downloaded", a.name))?;
-    let part = to.with_extension(format!("{}.part", to.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default()));
-    let r = (|| -> Res<()> {
-        let resp = agent().get(&a.url).set("User-Agent", &ua()).set("Accept", "application/octet-stream").call()
-            .map_err(|x| format!("{}: the download did not start ({x})", a.name))?;
-        let mut rd = resp.into_reader();
-        let mut f = fs::File::create(&part).map_err(|x| format!("{}: {x}", part.display()))?;
-        let mut h = Sha256::new();
-        let mut buf = vec![0u8; 1 << 20];
-        let mut n: u64 = 0;
-        pr.total.store(a.size.max(1), Ordering::Relaxed);
-        pr.done.store(0, Ordering::Relaxed);
-        pr.say(&format!("downloading {}", a.name));
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                return Err("Update cancelled: nothing was changed.".into());
-            }
-            let k = rd.read(&mut buf).map_err(|x| format!("{}: the download broke off ({x})", a.name))?;
-            if k == 0 {
-                break;
-            }
-            f.write_all(&buf[..k]).map_err(|x| format!("{}: {x}", part.display()))?;
-            h.update(&buf[..k]);
-            n += k as u64;
-            pr.done.store(n, Ordering::Relaxed);
-        }
-        f.flush().map_err(|x| format!("{}: {x}", part.display()))?;
-        drop(f);
-        if a.size != 0 && n != a.size {
-            return Err(format!("{}: {n} bytes came, GitHub says {}; nothing was changed", a.name, a.size));
-        }
-        let got = crate::core::hex(&h.finalize());
-        if got != want {
-            return Err(format!("{}: its SHA-256 is not the one GitHub gives ({got} against {want}); nothing was changed", a.name));
-        }
-        fs::rename(&part, to).map_err(|x| format!("{}: {x}", to.display()))
-    })();
-    if r.is_err() {
-        let _ = fs::remove_file(&part);
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Update cancelled.".into());
     }
-    r
+    let resp = agent().get(&a.url).set("User-Agent", &ua()).set("Accept", "application/octet-stream").call()
+        .map_err(|x| format!("{}: the download did not start ({x})", a.name))?;
+    receive(a, to, pr, cancel, &want, resp.into_reader())
+}
+
+fn receive(a: &Asset, to: &Path, pr: &Progress, cancel: &AtomicBool, want: &str, mut rd: impl Read) -> Res<()> {
+    let mut f = tempfile::Builder::new().suffix(".part").tempfile_in(to.parent().unwrap_or(Path::new(".")))
+        .map_err(|x| format!("{}: {x}", to.display()))?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut n: u64 = 0;
+    pr.total.store(a.size.max(1), Ordering::Relaxed);
+    pr.done.store(0, Ordering::Relaxed);
+    pr.say(&format!("downloading {}", a.name));
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Update cancelled: nothing was changed.".into());
+        }
+        let k = rd.read(&mut buf).map_err(|x| format!("{}: the download broke off ({x})", a.name))?;
+        if k == 0 {
+            break;
+        }
+        if a.size != 0 && k as u64 > a.size - n {
+            return Err(format!("{} exceeded the announced size of {} bytes", a.name, a.size));
+        }
+        f.write_all(&buf[..k]).map_err(|x| format!("{}: {x}", to.display()))?;
+        h.update(&buf[..k]);
+        n += k as u64;
+        pr.done.store(n, Ordering::Relaxed);
+    }
+    f.flush().map_err(|x| format!("{}: {x}", to.display()))?;
+    if a.size != 0 && n != a.size {
+        return Err(format!("{}: {n} bytes came, GitHub says {}; nothing was changed", a.name, a.size));
+    }
+    let got = crate::core::hex(&h.finalize());
+    if got != want {
+        return Err(format!("{}: its SHA-256 is not the one GitHub gives ({got} against {want}); nothing was changed", a.name));
+    }
+    f.as_file().sync_all().map_err(|x| format!("{}: {x}", to.display()))?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Update cancelled.".into());
+    }
+    f.persist(to).map_err(|x| format!("{}: {x}", to.display()))?;
+    Ok(())
 }
 
 /// Puts a downloaded launcher in place of the running one: the running exe becomes `<name>.old` (Windows lets a
@@ -401,11 +568,16 @@ const LAUNCHER_ONLY_BACKUP: &str = "exe.previous";
 
 fn swap_exe(new_exe: &Path, backup_extension: &str) -> Res<()> {
     let me = std::env::current_exe().map_err(|x| format!("the launcher's own path is not known ({x})"))?;
+    replace_launcher(&me, new_exe, backup_extension)
+}
+
+fn replace_launcher(me: &Path, new_exe: &Path, backup_extension: &str) -> Res<()> {
     let old = me.with_extension(backup_extension);
-    let _ = fs::remove_file(&old);
-    fs::rename(&me, &old).map_err(|x| format!("the running launcher could not be set aside ({x}); nothing was changed"))?;
-    if let Err(x) = fs::rename(new_exe, &me) {
-        let _ = fs::rename(&old, &me);
+    fs::rename(me, &old).map_err(|x| format!("the running launcher could not be set aside ({x}); nothing was changed"))?;
+    if let Err(x) = fs::rename(new_exe, me) {
+        if let Err(restore) = fs::rename(&old, me) {
+            return Err(format!("Launcher update failed ({x}). Restore failed ({restore}). Rename {} back to {} before restarting.", old.display(), me.display()));
+        }
         return Err(format!("the new launcher could not be put in place ({x}); the old one is back"));
     }
     Ok(())
@@ -476,13 +648,9 @@ pub fn setup(game: &Path, st: &crate::core::GameState, pr: &Progress, cancel: &A
         let rel = check(&packs_here(), st.stock_game().map(|g| g.build))?;
         let base = rel.base.ok_or_else(|| missing_base_message(exe_dir().ok().as_deref()))?;
         let dir = exe_dir()?;
-        for asset in [Some(base), rel.pack].into_iter().flatten() {
-            let path = dir.join(&asset.name);
-            download(&asset, &path, pr, cancel)?;
-        }
-        if crate::core::base_missing(game, &crate::core::release_set(st)) {
-            return Err("The downloaded base pack does not match the Tools pack for this Steam build.".into());
-        }
+        let mut assets = vec![&base];
+        assets.extend(rel.pack.iter());
+        return fetch_set(game, &dir, &assets, pr, cancel);
     }
     set_up(game, &crate::core::game_state(game), pr)
 }
@@ -525,6 +693,9 @@ pub fn found_base(rel: Option<&Release>, game: &Path) -> Option<PathBuf> {
 /// was done and whether the launcher must restart.
 pub fn use_found_base(found: &Path, rel: Option<&Release>, game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<(String, bool)> {
     crate::core::need_closed(game)?;
+    if let Some(asset) = rel.and_then(|r| r.base.as_ref()).filter(|a| a.sha256.is_some()) {
+        if !verified(found, asset) { return Err("The base pack did not match its release checksum.".into()); }
+    }
     let to = exe_dir()?.join(found.file_name().ok_or("the found file has no name")?);
     let how = place_file(found, &to, pr)?;
     let st = crate::core::game_state(game);
@@ -554,13 +725,11 @@ fn place_file(from: &Path, to: &Path, pr: &Progress) -> Res<String> {
     if fs::rename(from, to).is_ok() {
         return Ok(format!("{name} moved beside the launcher."));
     }
-    let part = to.with_extension(format!("{BASE_EXT}.part"));
-    let r = fs::copy(from, &part).map_err(|x| format!("{name} could not be copied beside the launcher ({x})"))
-        .and_then(|_| fs::rename(&part, to).map_err(|x| format!("{name} could not be put beside the launcher ({x})")));
-    if r.is_err() {
-        let _ = fs::remove_file(&part);
-    }
-    r?;
+    let mut part = tempfile::NamedTempFile::new_in(to.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
+    let mut source = fs::File::open(from).map_err(|e| e.to_string())?;
+    std::io::copy(&mut source, &mut part).map_err(|e| format!("{name} could not be copied ({e})"))?;
+    part.as_file().sync_all().map_err(|e| e.to_string())?;
+    part.persist(to).map_err(|e| format!("{name} could not be put beside the launcher ({e})"))?;
     Ok(format!("{name} copied beside the launcher (the original stays where it was)."))
 }
 
@@ -608,9 +777,6 @@ pub fn packs_here() -> Vec<(String, u64)> {
 
 /// Use the separate backup name for launcher-only updates so startup does not run legacy pack setup.
 pub fn run_launcher(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBool) -> Res<(String, bool)> {
-    if let Some(game) = game {
-        crate::core::need_closed(game)?;
-    }
     install_launcher(rel, game, pr, cancel, LAUNCHER_ONLY_BACKUP)
 }
 
@@ -624,6 +790,9 @@ fn install_launcher(
     let Some(asset) = rel.launcher.as_ref().filter(|_| rel.newer_launcher()) else {
         return Ok(("The launcher is up to date.".into(), false));
     };
+    if let Some(game) = game {
+        crate::core::need_closed(game)?;
+    }
     let tmp = exe_dir()?.join(format!("{EXE_ASSET}.{}.new", std::process::id()));
     download(asset, &tmp, pr, cancel)?;
     let result = (|| -> Res<()> {
@@ -658,25 +827,10 @@ pub fn run(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBoo
         if base_missing_before_update(rel, game, &crate::core::game_state(game)) {
             return Err(missing_base_message(Some(&dir)));
         }
-        for p in &packs {
-            download(p, &dir.join(&p.name), pr, cancel)?;
-        }
-        let st = crate::core::game_state(game);
-        let set = crate::core::release_set(&st);
-        for p in &packs {
-            let path = dir.join(&p.name);
-            let manifest = crate::core::read_pack(&path)?;
-            crate::core::validate_setup_pack(&path, &manifest, &st, &set)
-                .map_err(|why| format!("{} was downloaded for a different or unsupported game installation: {why}", p.name))?;
-        }
-        pr.say("setting up the new mods");
-        match set_up(game, &st, pr) {
-            Ok(s) => said.push(format!("mods updated ({s})")),
-            // the new packs stay beside the launcher; the mods are as SET UP MODS left them (it checks first)
-            Err(x) => return Err(format!("The new mods downloaded but could not be set up: {x}")),
-        }
+        let result = fetch_set(game, &dir, &packs, pr, cancel)?;
+        said.push(format!("mods updated ({result})"));
     }
-    let (launcher_status, restart) = install_launcher(rel, None, pr, cancel, "exe.old")?;
+    let (launcher_status, restart) = install_launcher(rel, game, pr, cancel, "exe.old")?;
     if restart {
         said.push(launcher_status);
     }

@@ -2405,11 +2405,36 @@ pub fn default_game(cfg: &Config) -> Res<Option<(PathBuf, String)>> {
 pub fn load_config() -> Config {
     config_path().and_then(|p| fs::read_to_string(p).ok()).and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()
 }
+fn write_config(path: &Path, c: &Config) -> Res<()> {
+    let data = toml::to_string(c).map_err(|e| e.to_string())?;
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut file, data.as_bytes()).map_err(|e| e.to_string())?;
+    file.as_file().sync_all().map_err(|e| e.to_string())?;
+    file.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn save_config_checked(c: &Config) -> Res<()> {
+    let path = config_path().ok_or("The launcher has no settings folder.")?;
+    write_config(&path, c).map_err(|e| format!("Settings could not be saved to {} ({e})", path.display()))
+}
+
 pub fn save_config(c: &Config) {
-    if let Some(p) = config_path() {
-        let _ = fs::create_dir_all(p.parent().unwrap());
-        let _ = fs::write(p, toml::to_string(c).unwrap_or_default());
-    }
+    if let Err(e) = save_config_checked(c) { eprintln!("{e}"); }
+}
+
+#[test]
+fn settings_replace_an_existing_file_without_leftovers() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings/config.toml");
+    write_config(&path, &Config::default()).unwrap();
+    let cfg = Config { game: "Dirt Town".into(), ..Config::default() };
+    write_config(&path, &cfg).unwrap();
+    let saved: Config = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved.game, cfg.game);
+    assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
 }
 
 pub fn mb(b: u64) -> String {
@@ -2867,7 +2892,7 @@ pub fn scan_mod_zip_to(game: &Path, zip_path: &Path, to: &NativeTo) -> Res<Vec<Z
     let mut total = 0u64;
     for i in 0..z.len() {
         let f = z.by_index_raw(i).map_err(|x| format!("the zip is damaged ({x})"))?;
-        let name = f.name().replace('\\', "/");
+        let name = f.name().map_err(|x| format!("Cannot read ZIP entry {i} ({x})"))?.replace('\\', "/");
         if !zip_entry_safe(&name) || f.enclosed_name().is_none() {
             unsafe_paths.push(name);
             continue;
@@ -2982,7 +3007,7 @@ pub fn install_mod_zip_to(game: &Path, zip_path: &Path, replace: &BTreeSet<Strin
             fs::create_dir_all(&dst).map_err(e("making .incoming_zip"))?;
             for i in 0..z.len() {
                 let mut f = z.by_index(i).map_err(|x| format!("the zip is damaged ({x})"))?;
-                let name = f.name().replace('\\', "/");
+                let name = f.name().map_err(|x| format!("Cannot read ZIP entry {i} ({x})"))?.replace('\\', "/");
                 let Some(rel) = name.strip_prefix(&m.prefix) else { continue };
                 if f.is_dir() || rel.is_empty() {
                     continue;

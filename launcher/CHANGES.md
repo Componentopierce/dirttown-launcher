@@ -5,6 +5,33 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.30
+### New
+- **Crew Locker** opens in game on build 27290801. Press `I` or hold Back / View and press D-pad Up.
+  - New outfits include a suit and tie, a site boss uniform and a bear costume with 3D ears.
+  - Other players need matching tools to see your outfit and on-foot name tag. Turn the model with Page Up / Down.
+- **Emotes** open on foot with Ctrl+E or Back / View and D-pad Down. Pick a gesture with 1 to 7.
+  - Choose coffee, wave, point, a cigarette, beer, dance or cheer. Matching players can see you.
+- **Smooth Grading** starts off. Hosts use Ctrl+G to toggle it and Ctrl+Shift+G to change strength.
+  - Ctrl+L levels a nearby road stick. Anchors last for this session.
+- **Spawner** checks for players and looks for level ground for large deliveries.
+  - Raise the boom and press Shift + R to refit a delivered excavator’s separate starter bucket.
+- **AP655F auto-pave** starts when you lower the screed and drive forward in single player or as host.
+  - Raise the screed to pause. Delete or Y + RT toggles auto-paving until you leave the machine.
+  - Raised the screed travel limit. Power and pulling force are up 10%. Top speed is now 1.8 m/s.
+- Smooth drum, padfoot and Terror rollers use the stock compactor's soil and weight settings across seven sites.
+- The Can-Am resists roll in corners. Excavators resist tipping while digging at low speed.
+- Page through Machine Tuner and World Radio results. Home resets the radio map.
+- The FPV drone has a new body, landing skids and spinning propellers.
+  - Hold Back / View and press X on foot to launch.
+- In the radio station list, right-click a filter to clear it. Delete clears your search, then resets filters when pressed again.
+### Fixed
+- The host handles log splitting. Guests no longer retry a delayed cut locally.
+- Two save restores in the same second now keep separate backups.
+- Settings and downloads use separate temporary files so an interrupted write keeps the previous file intact.
+- Manual launcher updates check again that the selected game is closed before replacing the launcher.
+- A failed launcher restore now tells you where to find the backup.
+
 ## 1.5.29
 ### Fixed
 - The Cat AP655F paver no longer gets stuck on its mudflaps: it drives freely again

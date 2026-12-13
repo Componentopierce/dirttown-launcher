@@ -5,6 +5,18 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.31
+### New
+- **Pick Spot** in the in-game Spawner lets you choose where a delivery lands on public build 27290801.
+  - Select Pick Spot with Tab or Y, choose a machine and move the arrow by dragging or using the D-pad.
+  - Turn with Q / E or the bumpers. Confirm with Enter / A or go back with Backspace / B.
+  - The host checks the spot again before delivering a guest's machine.
+- **AP655F** gets new cab controls, instrument markings and sharper exterior badges.
+### Fixed
+- **AP655F** settles when delivered and when you get out. Track speed and turning are faster.
+  - Lower the screed and drive forward to auto-pave. The extra toggle and status popups are gone.
+- Hosts and guests should update together. Staging keeps its existing tools.
+
 ## 1.5.30
 ### New
 - **Crew Locker** opens in game on build 27290801. Press `I` or hold Back / View and press D-pad Up.

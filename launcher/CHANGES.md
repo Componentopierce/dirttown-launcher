@@ -16,7 +16,8 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
   - Ctrl+L levels a nearby road stick. Anchors last for this session.
 - **Spawner** checks for players and looks for level ground for large deliveries.
   - Raise the boom and press Shift + R to refit a delivered excavator’s separate starter bucket.
-- **AP655F auto-pave** starts when you lower the screed and drive forward in single player or as host.
+- **AP655F auto-pave** starts when you lower the screed and drive forward, including as a guest.
+  - The host checks the driver and lays the road. Everyone needs matching tools.
   - Raise the screed to pause. Delete or Y + RT toggles auto-paving until you leave the machine.
   - Raised the screed travel limit. Power and pulling force are up 10%. Top speed is now 1.8 m/s.
 - Smooth drum, padfoot and Terror rollers use the stock compactor's soil and weight settings across seven sites.

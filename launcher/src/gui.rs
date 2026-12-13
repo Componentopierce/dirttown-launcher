@@ -2091,6 +2091,8 @@ impl App {
                 ui.label("No mods yet. Use SET UP MODS on the Start page, or add your own there.");
                 return;
             }
+            self.wardrobe_switch(ui);
+            ui.add_space(5.0);
             // the detail column: 360 points, narrower on a narrow window so the list keeps at least half
             let detail_w = (ui.available_width() * 0.42).clamp(250.0, 360.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -2637,6 +2639,22 @@ no game folder picked
         });
     }
 
+    fn wardrobe_switch(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.clone() else { return };
+        match crate::wardrobe::enabled(&game) {
+            Ok(mut on) => {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(self.job.is_none(), egui::Checkbox::new(&mut on,
+                        "Player customization (Crew Locker)")).changed() {
+                        self.say(crate::wardrobe::set(&game, on));
+                    }
+                    ui.label(type_("Ctrl+U in game. Off shows stock outfits on this PC and keeps your saved look.", 12.5).color(MUTED));
+                });
+            }
+            Err(e) => { ui.label(type_(format!("Unable to read dt_wardrobe.txt ({e})"), 12.5).color(RED)); }
+        }
+    }
+
     /// Backup beepers (1.3.7, the plug-in's beeper.rs): on or off and their volume, in dt_beeper_user.toml in the data
     /// home (outside the data stamp, so friends may differ). The plug-in rereads it every 2 s; F5 or pad Y + Back flips it.
     fn beeper_card(&mut self, ui: &mut egui::Ui) {
@@ -3052,7 +3070,7 @@ no game folder picked
                         });
                     };
                     ui.horizontal(|ui| {
-                        for (t, cwid) in [("WHAT IT DOES", cw), ("KEYBOARD", ck), ("CONTROLLER", 120.0)] {
+                        for (t, cwid) in [("WHAT IT DOES", cw), ("KEYS / MOUSE", ck), ("CONTROLLER", 120.0)] {
                             ui.allocate_ui_with_layout(Vec2::new(cwid, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.set_width(cwid);
                                 ui.label(type_(t, 12.0).color(AMBER));
@@ -3597,6 +3615,12 @@ no game folder picked
                 self.cfg.auto_setup_mods = Some(setup);
                 if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
             }
+        });
+        ui.add_space(8.0);
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("WARDROBE").size(12.0).color(MUTED));
+            self.wardrobe_switch(ui);
         });
         ui.add_space(8.0);
         self.saves_card(ui);

@@ -40,6 +40,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod classic_keys;
+mod wardrobe;
 mod controls;
 mod deps;
 mod core;

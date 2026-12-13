@@ -51,6 +51,7 @@ Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 22
 
 | What it does | Keyboard | Controller |
 |---|---|---|
+| Refit delivered starter bucket | Raise boom, hold Shift + R |  |
 | Arm (stick) out / in | W / S | Left stick up / down |
 | Boom | Up / Down | Right stick up / down |
 | Curl / dump | Left / Right, or left / right mouse button | Right stick left / right |
@@ -218,9 +219,42 @@ Walking the site with the tool belt.
 | Stick mode, or the next thing Use takes | Left / Right | D-pad left / right |
 | Call the bike | Q | Wheel |
 | Fire the charges | G | Wheel |
-| FPV drone: fly it / back to the player | B | Hold left stick click, press RB |
+| Crew Emotes on foot | Ctrl+E or click Emotes in Pause | Back / View + D-pad Down |
+| Play / stop / close | Click a row / Stop / X | D-pad, A / X / B |
+| Switch Emotes and Grading | Tab or click a tab | LB or RB |
+| Crew Locker (wardrobe) | Ctrl+U or click Crew Locker in Pause | Hold Back / View, press D-pad Up |
+| FPV drone: fly it / back to the player | B | Hold Back / View, press X |
+
+To turn Crew Locker on or off, open Library or Settings and tick or untick Player customization.
+
+For road sticks, see the C.A.E.G. Smooth Grading tab.
 
 The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one.
+
+## C.A.E.G. Smooth Grading
+
+Use three or more ROAD sticks. The grid and blade follow the same curve. In multiplayer, the host controls grading.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Open Grading on foot | Pause > Grading or Ctrl+E then Tab | Back / View + D-pad Down, then RB |
+| Choose a row | Click it or use arrows then Enter | D-pad then A |
+| 1. Toggle smoothing | F7 on foot or Ctrl+G | Smoothing |
+| 2. Cycle strength (25%, 50%, 75%, 100%) | Ctrl+Shift+G | Strength |
+| 3. Level or release a road stick | L or Ctrl+L | Level / release stick |
+| 4. Snap the mark to ground | F at stick, then G | Open stick panel, then Snap to grade |
+| Switch Grading and Emotes | Tab or click a tab | LB or RB |
+| Close the menu | Esc or click X | B |
+
+In Grading, press 1 to 4 to run the matching action. Changing strength also turns smoothing on.
+
+To level a stick, show the grid and stand within 4 m. A gold anchor flattens the curve there. Repeat to release.
+
+For Snap to grade, keep the stick panel open. Leave Up and Down bound to mark height. A teal anchor lets the slope continue through the mark.
+
+F7 keeps its attachment function in a machine. Pads use the standard grade rules.
+
+C.A.E.G. Smooth Grading 1.2.1 by Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy.
 
 ## Radio
 
@@ -267,7 +301,7 @@ A small quadcopter anyone can fly from where they stand (mods/dt_tools), on any 
 
 | What it does | Keyboard | Controller |
 |---|---|---|
-| Launch the drone and look through its camera / back to the player | B (on foot) | Hold left stick click, press RB (on foot) |
+| Launch the drone and look through its camera / back to the player | B (on foot) | Hold Back / View, press X (on foot) |
 | Throttle: climb / descend (the middle hovers) | W / S, or Space / Ctrl | Left stick up / down |
 | Turn (yaw) | A / D | Left stick left / right |
 | Pitch: nose down (fly forward) / nose up | Up / Down, or move the mouse | Right stick up / down |
@@ -285,4 +319,3 @@ It bounces off the ground, machines, trees and rocks without moving them. Hit so
 Online, every player can fly one and everybody sees everyone's drone.
 
 The key, the mouse, the camera tilt, the field of view and the battery are set in mods/dt_tools/dt_drone.toml.
-

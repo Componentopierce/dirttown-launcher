@@ -5,6 +5,16 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.43
+### Optional Crew Locker
+- **Player customization** is a checkbox in Library and Settings. Close Dirt Town before changing it.
+- **Off** shows stock outfits on your PC and keeps your saved outfit. Other players can still use their own settings.
+- **Ctrl+U** opens or closes Crew Locker. The I key no longer opens it. Pause and Back + D-pad Up still work.
+
+### C.A.E.G. Smooth Grading
+- **Controls** has a dedicated C.A.E.G. Smooth Grading tab for keyboard, mouse and controller, including road sticks and anchors.
+- **Credits** go to Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy.
+
 ## 1.5.42
 ### Dozer XL
 - **Wider tracks and lower weight** reduce wet-ground ruts. Deep cuts may slow the XL sooner.

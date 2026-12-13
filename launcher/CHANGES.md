@@ -5,6 +5,16 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.36
+### In game
+- **AP655F paint** switches the white edges and yellow centerline on or off while you keep paving.
+  - In the driver's seat, press `Ctrl+Shift+P` or open the pause menu and click **Paver Paint**.
+  - Your choice is remembered. Existing lines stay in place. The paving controls are unchanged.
+  - Hosts and guests should both update before paving together.
+### Launcher
+- **Updates and repairs** now keep Spawner favorites and recent equipment, plus Radio favorites, recent stations and host settings.
+  - Update the launcher first. Reopen it to finish the mods update before joining a game.
+
 ## 1.5.35
 ### In game
 - **Radio** lets you search stations by name, genre or location. Open Globe and roll the mouse wheel to zoom.

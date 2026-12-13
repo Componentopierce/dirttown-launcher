@@ -13,7 +13,11 @@ use std::path::Path;
 pub const STATIONS: &str = "radio_stations.toml";
 const FAVOURITES: &str = "dt_radio_favourites.txt";
 /// 1.5.21: also the radio card's choices and hide key, and the SOUND panel (per player, no part of the stamp)
-const KEPT: [&str; 4] = [FAVOURITES, "dt_radio_radius.txt", "dt_radio_card.txt", "dt_radio_sound.txt"];
+// Personal menu state lives beside the tools DLL. Only retain player files.
+const KEPT: [&str; 7] = [
+    FAVOURITES, "dt_radio_radius.txt", "dt_radio_card.txt", "dt_radio_sound.txt",
+    "dt_radio_recent.txt", "dt_radio_host.txt", "dt_spawner_library.txt",
+];
 /// Every stream url any release has shipped in radio_stations.toml: a station with one of these is ours, not theirs.
 const SHIPPED_URLS: &str = include_str!("../radio_shipped_urls.txt");
 
@@ -157,4 +161,33 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.join("dt_radio_sound.txt")).unwrap(), "preset = heavy\n");
         let _ = fs::remove_dir_all(&dir);
     }
+    #[test]
+    fn replacing_tools_preserves_personal_menus_but_keeps_shipped_bindings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let old = tmp.path().join("old");
+        let new = tmp.path().join("new");
+        fs::create_dir(&old).unwrap();
+        fs::create_dir(&new).unwrap();
+        let personal = [
+            ("dt_spawner_library.txt", "F\tdozer_d8t\nR\texcavator_kx080\n"),
+            ("dt_radio_recent.txt", "Radio One\thttps://example.invalid/stream\n"),
+            ("dt_radio_host.txt", "relay = auto\n"),
+        ];
+        for (name, text) in personal { fs::write(old.join(name), text).unwrap(); }
+        for name in ["dt_spawner.toml", "dt_radio.toml", "dt_pad.toml"] {
+            fs::write(old.join(name), "old").unwrap();
+            fs::write(new.join(name), "release").unwrap();
+        }
+        fs::write(old.join("dt_radio_view.txt"), "old").unwrap();
+        carry_in(&new, carry_out(&old));
+        let missing: Vec<_> = personal.iter()
+            .filter(|(name, text)| fs::read(new.join(name)).ok().as_deref() != Some(text.as_bytes()))
+            .map(|(name, _)| *name).collect();
+        assert!(missing.is_empty(), "settings not carried: {missing:?}");
+        for name in ["dt_spawner.toml", "dt_radio.toml", "dt_pad.toml"] {
+            assert_eq!(fs::read_to_string(new.join(name)).unwrap(), "release");
+        }
+        assert!(!new.join("dt_radio_view.txt").exists());
+    }
+
 }

@@ -120,7 +120,9 @@ fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Optio
         let sha256 = a.get("digest").and_then(|x| x.as_str()).and_then(|d| d.strip_prefix("sha256:")).map(|h| h.to_ascii_lowercase());
         let shared_staging4 = name.strip_suffix(STAGING4_SHARED_PACK_SUFFIX);
         let asset = Asset { name: name.clone(), url, size, sha256, shared_base: shared_staging4.is_some() };
-        let public_pack = name.strip_suffix(".dtpublic");
+        // Older launchers can replace dt_tools before swapping their executable.
+        // Only preference-aware launchers should select this and later packs.
+        let public_pack = name.strip_suffix(".dtpublic36").or_else(|| name.strip_suffix(".dtpublic"));
         let staging_pack = name.strip_suffix(".dtstage");
         let staging4_pack = shared_staging4.or_else(|| name.strip_suffix(STAGING4_PACK_SUFFIX));
         if public_pack.is_some() || staging_pack.is_some() || staging4_pack.is_some() {
@@ -149,7 +151,7 @@ fn assets_of(v: &serde_json::Value, build: Option<u64>) -> (Option<Asset>, Optio
 
 fn has_scoped_pack(release: &serde_json::Value) -> bool {
     release["assets"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str())
-        .any(|name| name.ends_with(".dtpublic") || name.ends_with(".dtstage") || name.ends_with(STAGING4_PACK_SUFFIX) || name.ends_with(STAGING4_SHARED_PACK_SUFFIX))
+        .any(|name| name.ends_with(".dtpublic36") || name.ends_with(".dtpublic") || name.ends_with(".dtstage") || name.ends_with(STAGING4_PACK_SUFFIX) || name.ends_with(STAGING4_SHARED_PACK_SUFFIX))
 }
 
 #[cfg(test)]
@@ -229,6 +231,17 @@ mod asset_tests {
             assert_eq!(tools.unwrap().name, expected);
         }
         assert!(assets_of(&release, None).1.is_none());
+    }
+
+    #[test]
+    fn preference_aware_pack_routes_to_public_only() {
+        let latest = rel_json("v1.5.36",&[("DirtTownLauncher.exe",5)]);
+        let recent = rel_json("v1.5.36-packs",&[("dirttown_public_1.5.36.dtpublic36",7)]);
+        let old = rel_json("v1.5.35-packs",&[("dirttown_public_1.5.35.dtpublic",9)]);
+        assert!(has_scoped_pack(&recent));
+        assert!(assets_of(&recent,Some(crate::core::STAGING4.build)).1.is_none());
+        let found = check_from(&latest,||vec![recent,old],&[],Some(crate::core::PUBLIC2.build)).unwrap();
+        assert_eq!(found.pack.unwrap().name,"dirttown_public_1.5.36.dtpack");
     }
 
     fn rel_json(tag: &str, assets: &[(&str, u64)]) -> serde_json::Value {

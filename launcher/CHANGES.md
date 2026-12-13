@@ -5,6 +5,18 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.41
+### Cat AP655F paver
+- **Steadier screed** keeps the rear plate and both extensions together while paving. Use the same controls to lift, lower and widen it.
+- **Smoother roads** follow the prepared grade, blend into adjoining lanes and reduce the effect of track ruts.
+- **Bends and bumps** leave fewer gaps. The paver can cover an earlier gravel shoulder and resume after a brief bump.
+- **Track contact** is wider, with a gentler drive response and less rocking. The paint switch is unchanged.
+
+### Performance and repair
+- **Paving** checks fewer road markings, spreads queued work across updates and skips routine disk writes while laying asphalt.
+- **Fix My Install** and Workshop protection now check the updated paver and Tools files for Steam build 27345207.
+- **Multiplayer** players should update the host and guests before joining.
+
 ## 1.5.40
 ### Workshop protection
 - **Verify files** checks the loader, overlays and 93 official mods against the public packs. Problems offers a repair when files differ.

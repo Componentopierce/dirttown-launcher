@@ -28,11 +28,11 @@ fn public_pair() -> [Asset; 2] {
             "be2a5b63292ee7384b0f21d9de88e3b3348526d90db6cd193e98ab7a063889b5",
         ),
         asset(
-            "dirttown_public_1.5.37.dtpack",
-            "v1.5.37-packs",
-            "dirttown_public_1.5.37.dtpublic36",
-            429842254,
-            "68a70e957e5cd12db0b16c50309d99160c0f2e81a63000ce91a51c0e841f2d45",
+            "dirttown_public_1.5.41.dtpack",
+            "v1.5.41-packs",
+            "dirttown_public_1.5.41.dtpublic36",
+            429852589,
+            "e407e848b13c2bc444cbc45a5036a9017ab3bf14bbee526d35e819ce5f648dcc",
         ),
     ]
 }

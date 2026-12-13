@@ -6,6 +6,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
 ## 1.5.34
+### In game
+- **Crew Locker** opens beside **Spawner** in the pause menu. Click a fabric or garment arrow to update the 3D preview.
+  - `I` and `Back + D-pad Up` open the same panel directly. In multiplayer the world keeps running.
+- **AP655F** paints white edges and a dashed yellow center as you pave. Lower the screed and drive forward.
+  - Repeat passes preserve existing asphalt. Where a pass crosses another road, the original markings take priority.
+  - The host shares a visual overlay. The mod caches the latest 8,192 sections per site separately from your save.
 ### Fixed
 - **AP655F** follows rises, dips and side slopes more closely on public build 27290801.
   - The tracks can pitch and roll while driving. The stabilizer still controls bouncing at rest and releases in midair.

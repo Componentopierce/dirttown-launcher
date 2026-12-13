@@ -5,6 +5,21 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.42
+### Dozer XL
+- **Wider tracks and lower weight** reduce wet-ground ruts. Deep cuts may slow the XL sooner.
+
+### C.A.E.G. Smooth Grading 1.2.1
+- **Original design and code** by Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy. Original loader by veilednet.
+- **Road sticks** smooth the grid and grade hold together. On foot, use F7 to toggle smoothing.
+- **Anchors** use L to level a stick. Open its panel with F and use G to snap to ground.
+- **Multiplayer** uses the host's curve. Update the whole crew together.
+
+### Crew Emotes
+- **On foot** click Emotes in Pause or use Ctrl+E. On controller hold View and press D-pad Down.
+- **Play** by clicking a row or using the D-pad and A. X stops playback and B closes the menu.
+- **Switch tabs** by clicking the title, pressing Tab or using the controller bumpers.
+
 ## 1.5.41
 ### Cat AP655F paver
 - **Steadier screed** keeps the rear plate and both extensions together while paving. Use the same controls to lift, lower and widen it.

@@ -5,6 +5,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.28
+### Fixed
+- The Cat 6090 spawns again: 1.5.27's new rams made the game refuse it
+- The Cat 6090's spawner picture shows its new rams
+
 ## 1.5.27
 ### New
 - The radio keeps every player's station in step with the host, each player streaming it themselves

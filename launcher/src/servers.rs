@@ -284,6 +284,7 @@ pub fn join(game: &Path, addr: &str, info: &ServerInfo, profile: &Path) -> Res<S
     joinable(g, info)?;
     let g = g.unwrap();
     let (h, http) = split_addr(addr);
+    crate::guard::check(game, &crate::core::Progress::default(),false)?;
     // absolute: the sideloader only takes a folder under its own <game>\profiles, which it knows as an absolute path
     let mods = std::path::absolute(profile.join("mods")).map_err(e("the profile's path"))?;
     fs::write(game.join("dt_profile.toml"), format!("# One start only: the sideloader loads this profile, then deletes this file.\nmods = {}\n", toml::Value::String(mods.display().to_string())))

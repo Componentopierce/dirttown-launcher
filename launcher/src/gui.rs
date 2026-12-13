@@ -86,6 +86,7 @@ enum Page {
 }
 
 struct Loaded {
+    health: crate::guard::Health,
     workshop: crate::workshop::Inventory,
     tools_missing: bool,
     state: GameState,
@@ -109,6 +110,7 @@ struct Job {
 }
 #[derive(PartialEq)]
 enum Confirm {
+    Workshop(crate::switches::Action),
     None,
     RemoveMod(String),
     /// Problems, REMOVE LEFTOVER MODS: mods from older releases that the one beside the launcher no longer has
@@ -216,7 +218,7 @@ struct App {
     stamp_result: Option<String>,
     workshop_filter: String,
     workshop_issues: bool,
-    workshop_rx: Option<Receiver<crate::workshop::Inventory>>,
+    workshop_rx: Option<Receiver<(crate::workshop::Inventory,crate::guard::Health)>>,
     /// what dirttown.log said about the game's own data stamp, read when the card first shows after a refresh
     game_stamps: Option<(PathBuf, GameStamps)>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
@@ -1477,7 +1479,7 @@ impl App {
             let native_here = if native_to_for(&game, state_build(&state)) == NativeTo::Install { Vec::new() } else { native_in_install(&game) };
             let home_mods = data_home(&game).map(|h| { let m = game_mods_in(&h); (h, m) });
             let base_installed = crate::core::base_installed(&game.join("mods"));
-            let _ = tx.send(Loaded { tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed });
+            let _ = tx.send(Loaded { health: crate::guard::audit(&game,false,&Progress::default()), tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed });
         });
         self.loading = Some(rx);
     }
@@ -1570,6 +1572,12 @@ impl App {
     fn problems(&self) -> Vec<(String, String)> {
         let (Some(g), Some(d)) = (&self.game, &self.data) else { return Vec::new() };
         let mut v = preflight(g, &d.state, &d.mods);
+        if let Some(path)=d.health.changed.first(){
+            v.push(("Official files".into(),format!("Changed or missing file {path}. Use Fix My Install.")));
+        }
+        for issue in crate::guard::conflicts(&d.workshop){
+            v.push(("Workshop".into(),format!("{issue} Open Workshop to isolate this mod.")));
+        }
         if let Some(l) = &d.last {
             for i in &l.issue {
                 v.push((i.mod_id.clone(), format!("at the last start: {}", i.text)));
@@ -1714,7 +1722,9 @@ impl App {
         let busy = self.job.is_some();
         // what steps 1 and 2 show as done
         let picked = self.game.is_some() && self.data.is_some();
-        let ready = self.data.as_ref().map_or(false, |d| {
+        let review=self.data.as_ref().is_some_and(|d|!d.health.changed.is_empty() || !crate::guard::conflicts(&d.workshop).is_empty() ||
+            d.workshop.unreadable || crate::switches::missed(&d.workshop) || !d.workshop.missing.is_empty());
+        let ready = !review && self.data.as_ref().map_or(false, |d| {
             let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
             let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
             let set = release_set_from(&self.bundled_ok(), &d.state);
@@ -1727,8 +1737,8 @@ impl App {
             && release_set_from(&self.bundled_ok(), &d.state).is_empty());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
-            banner_title(ui, if ready { "YOU'RE ALL SET" } else if no_mods { "GET THE MODS FIRST" } else { "LET'S GET YOU DIGGING" });
-            ui.label(type_(if ready { "Press PLAY, or start Dirt Town from Steam as usual. The mods load either way." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
+            banner_title(ui, if review {"CHECK YOUR MODS"} else if ready { "YOU'RE ALL SET" } else if no_mods { "GET THE MODS FIRST" } else { "LET'S GET YOU DIGGING" });
+            ui.label(type_(if review {"Review Workshop protection before playing. Use Problems to repair official files."} else if ready { "Press PLAY to verify official files and check Workshop mods before starting Dirt Town." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
             ui.add_space(16.0);
             self.stuck_card(ui);
             // with no mods at all, step 2 offers the pack itself; the ticket shows only for a new launcher
@@ -1800,8 +1810,8 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(st.wrong_build_help()).size(15.0).color(RED)).wrap());
                     ui.add_space(6.0);
                     if big_button(ui, "PLAY WITHOUT MODS", AMBER, INK, !busy) {
-                        let r = play(&game);
-                        self.say(r);
+                        let g=game.clone();
+                        self.run_job("Verifying official mods",move |pr| {pr.say("checking loader, overlays and mods");play(&g)});
                     }
                     return;
                 }
@@ -1856,8 +1866,8 @@ impl App {
                         });
                     } else {
                         if big_button(ui, "PLAY", AMBER, INK, !busy) {
-                            let r = play(&game);
-                            self.say(r);
+                            let g=game.clone();
+                            self.run_job("Verifying official mods",move |pr| {pr.say("checking loader, overlays and mods");play(&g)});
                         }
                         ui.add_space(10.0);
                         ui.vertical(|ui| {
@@ -1971,8 +1981,8 @@ impl App {
             let busy = self.job.is_some();
             ui.horizontal(|ui| {
                 if big_button(ui, if ready { "PLAY" } else { "PLAY WITHOUT MODS" }, AMBER, INK, !busy) {
-                    let r = play(&game);
-                    self.say(r);
+                    let g=game.clone();
+                    self.run_job("Verifying official mods",move |pr| {pr.say("checking loader, overlays and mods");play(&g)});
                 }
                 ui.add_space(10.0);
                 ui.vertical(|ui| {
@@ -2934,8 +2944,8 @@ no game folder picked
                                 ui.add_space(8.0);
                                 if ui.add_enabled(!site_id.is_empty() && self.job.is_none(), egui::Button::new(bold("PLAY THIS MAP", 16.0).color(INK)).min_size(Vec2::new(180.0, 60.0)))
                                     .on_hover_text("Starts the game straight on this map. It continues your save there if you have one.").clicked() {
-                                    let r = play_map(&game, &site_id, &spawns);
-                                    self.say(r);
+                                    let (g,id,entries)=(game.clone(),site_id.to_string(),spawns.to_vec());
+                                    self.run_job("Verifying official mods",move |_|play_map(&g,&id,&entries));
                                 }
                             });
                         }
@@ -3265,14 +3275,58 @@ no game folder picked
                 self.stamp_result=None;
                 let (tx,rx)=channel();
                 let g=game.clone();
-                std::thread::spawn(move||{let _=tx.send(crate::workshop::scan(&g));});
+                std::thread::spawn(move||{let _=tx.send((crate::workshop::scan(&g),crate::guard::audit(&g,false,&Progress::default())));});
                 self.workshop_rx=Some(rx);
             }
             ui.hyperlink_to("Browse Steam Workshop","https://steamcommunity.com/app/5275590/workshop/");
             if self.workshop_rx.is_some(){ui.spinner();}
         });
         ui.add_space(6.0);
+        use crate::switches::Action;
+        let idle=self.loading.is_none() && self.job.is_none() && self.workshop_rx.is_none();
         egui::ScrollArea::vertical().id_source("workshop-list").show(ui,|ui|{
+            let mut verify=false;
+            if let Some(d)=&self.data {
+                let inv=&d.workshop;
+                let h=&d.health;
+                card(ui,|ui|{
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui|{
+                        ui.label(bold("WORKSHOP PROTECTION",16.0).color(INK));
+                        if inv.safe {chip(ui,"SAFE MODE",INK);}
+                        if !inv.paused.is_empty(){chip(ui,&format!("{} PAUSED",inv.paused.len()),MUTED);}
+                    });
+                    if h.applicable {
+                        ui.horizontal_wrapped(|ui|{
+                            chip(ui,if h.loader{"LOADER VERIFIED"}else{"CHECK LOADER"},if h.loader{INK}else{RED});
+                            chip(ui,if h.plugin{"OVERLAYS VERIFIED"}else{"CHECK TOOLS"},if h.plugin{INK}else{RED});
+                            ui.label(type_(format!("{} / 93 mods passed the quick check",h.checked),13.0).color(INK));
+                        });
+                        if let Some(path)=h.changed.first(){
+                            ui.label(type_(format!("Check {path}. Open Problems and choose Fix My Install."),13.0).color(RED));
+                        }
+                    } else {ui.label(type_("Official file checks require the public packs on build 27345207.",13.0).color(MUTED));}
+                    ui.label(type_("Play checks official files and Workshop conflicts. Safe Mode pauses Workshop mods and keeps local mods and subscriptions in place.",13.0).color(MUTED));
+                    if let Some(issue)=crate::guard::conflicts(inv).first(){ui.label(type_(issue,13.0).color(RED));}
+                    if crate::switches::missed(inv){ui.label(type_("Workshop switches changed. Reapply Safe Mode or restore.",13.0).color(RED));}
+                    if !inv.missing.is_empty(){ui.label(type_(format!("Missing since last launch: {}. Restore these mods before resaving older worlds.",inv.missing.join(", ")),13.0).color(RED));}
+                    ui.add_enabled_ui(idle,|ui|ui.horizontal_wrapped(|ui|{
+                        verify=ui.add_enabled(h.applicable,egui::Button::new("Verify all files")).clicked();
+                        if ui.button(if inv.safe {"Reapply Safe Mode"}else{"Workshop Safe Mode"}).clicked(){self.confirm=Confirm::Workshop(Action::Safe);}
+                        if (inv.safe || !inv.paused.is_empty()) && ui.button("Restore paused").clicked(){self.confirm=Confirm::Workshop(Action::Restore);}
+                        if !inv.missing.is_empty() && ui.button("Accept current mods").clicked(){self.confirm=Confirm::Workshop(Action::Accept);}
+                    }));
+                });
+                ui.add_space(8.0);
+            }
+            if verify{
+                let g=game.clone();
+                self.run_job("Verifying all official files",move |pr|{
+                    let h=crate::guard::check(&g,pr,false)?;
+                    if !h.applicable{return Err("No managed installation found.".into());}
+                    Ok(format!("Verified the loader and {} official mods. {} customized settings retained.",h.checked,h.custom.len()))
+                });
+            }
             card(ui,|ui|{
                 ui.set_width(ui.available_width());
                 ui.label(bold("MULTIPLAYER CHECK",16.0).color(INK));
@@ -3314,7 +3368,12 @@ no game folder picked
                         chip(ui,status,col);
                         ui.label(bold(&m.name,15.0).color(INK));
                         ui.label(type_(format!("v{}   {}",m.version,m.id),12.5).color(MUTED));
-                        if let Some(id)=m.workshop_id{workshop_link(ui,id);}else{chip(ui,"LOCAL",MUTED);}
+                        if let Some(id)=m.workshop_id{
+                            workshop_link(ui,id);
+                            if idle && !m.shadowed && m.enabled!=Some(false) && ui.small_button("Isolate").clicked(){
+                                self.confirm=Confirm::Workshop(Action::Isolate(m.id.clone()));
+                            }
+                        }else{chip(ui,"LOCAL",MUTED);}
                         if ui.small_button("Folder").on_hover_text(m.path.display().to_string()).clicked(){open_in_explorer(&m.path);}
                     });
                     if !m.requires.is_empty(){
@@ -3632,6 +3691,29 @@ no game folder picked
         let mut close = false;
         match &self.confirm {
             Confirm::None => {}
+            Confirm::Workshop(action) => {
+                use crate::switches::Action;
+                let action=action.clone();
+                let description=match &action{
+                    Action::Safe=>"Pause Workshop mods until restored. Local copies that share an ID keep priority.".to_owned(),
+                    Action::Restore=>"Remove the switches this launcher added. Keep mods you had already switched off disabled.".to_owned(),
+                    Action::Isolate(id)=>format!("Pause all Workshop copies of {id}. Mods requiring it may stop working."),
+                    Action::Accept=>"Use the currently enabled mods as your new save check. Missing machines may be lost if you resave an older world.".to_owned(),
+                };
+                egui::Window::new("Back up saves and continue?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER,[0.0,0.0]).show(ctx,|ui|{
+                    ui.set_width(390.0);
+                    ui.label(description);
+                    ui.add_space(6.0);
+                    ui.label("Close Dirt Town first. Saves and sites will be backed up. Steam subscriptions stay in place. Avoid resaving worlds that need paused mods.");
+                    ui.horizontal(|ui|{
+                        if ui.add_enabled(self.job.is_none(),egui::Button::new("Back up and continue")).clicked(){
+                            self.run_job("Protecting saves", move |_| crate::switches::apply(&game,action));
+                            close=true;
+                        }
+                        if ui.button("Cancel").clicked(){close=true;}
+                    });
+                });
+            }
             Confirm::RemoveMod(id) => {
                 let id = id.clone();
                 egui::Window::new("Remove this mod?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
@@ -3893,7 +3975,7 @@ impl eframe::App for App {
         // results from the worker threads
         if let Some(rx)=&self.workshop_rx {
             match rx.try_recv() {
-                Ok(inv)=>{if let Some(d)=self.data.as_mut(){d.workshop=inv;} self.workshop_rx=None;}
+                Ok((inv,health))=>{if let Some(d)=self.data.as_mut(){d.workshop=inv;d.health=health;} self.workshop_rx=None;}
                 Err(std::sync::mpsc::TryRecvError::Empty)=>ctx.request_repaint_after(std::time::Duration::from_millis(100)),
                 Err(_)=>{self.toast=("Workshop scan failed. Try again.".into(),true);self.workshop_rx=None;}
             }

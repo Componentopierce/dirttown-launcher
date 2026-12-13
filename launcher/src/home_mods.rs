@@ -105,6 +105,10 @@ pub fn sync_to(game: &Path, to: &NativeTo) -> Option<String> {
 
 fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String>> {
     let want = hashes(src)?;
+    if crate::guard::managed(game) && crate::core::which_game(game).map(|g|g.build)==Some(crate::core::PUBLIC3.build)
+        && !crate::guard::native_source_ok(id,&want){
+        return Err("The official source files changed. Use Fix My Install before copying them.".into());
+    }
     let mods = home.join("mods");
     let target = mods.join(id);
     let mut note = String::new();

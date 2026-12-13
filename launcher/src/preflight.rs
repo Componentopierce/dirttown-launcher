@@ -18,6 +18,8 @@ struct Extra {
     native: Vec<Entry>,
     incomplete: bool,
     missing_tools: bool,
+    #[serde(default)]
+    safe_mode: bool,
 }
 #[derive(Serialize, Deserialize, Default)]
 struct Entry {
@@ -99,6 +101,7 @@ pub fn make(
             .filter(|m| m.on)
             .map(|m| (m.id.clone(), m.card.version.clone()))
             .collect(),
+        safe_mode: inv.safe,
         missing_tools: mods.iter().any(|m| m.id == "dt_tools" && m.on)
             && public_tools_missing(game, state),
         incomplete: !inv.warnings.is_empty() || !inv.pending.is_empty(),
@@ -216,6 +219,11 @@ pub fn compare(host: &str, guest: &str) -> Res<Vec<String>> {
     let h = parse(host)?;
     let g = parse(guest)?;
     let mut lines = Vec::new();
+    if h.safe_mode != g.safe_mode {
+        lines.push(
+            "Workshop Safe Mode differs. Check which native mods each player enabled.".into(),
+        );
+    }
     if h.launcher != g.launcher {
         lines.push(format!(
             "Launcher versions differ. Host {}. Yours {}. Update both launchers.",

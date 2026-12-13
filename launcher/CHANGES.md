@@ -5,6 +5,13 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.40
+### Workshop protection
+- **Verify files** checks the loader, overlays and 93 official mods against the public packs. Problems offers a repair when files differ.
+- **Workshop Safe Mode** pauses independent Workshop mod IDs until you restore them. Steam subscriptions and local copies stay in place.
+- **Save protection** backs up saves before changes to Workshop switches and warns when the last launch used mods now missing.
+- **Multiplayer** stamps include Workshop conflicts and safe mode status.
+
 ## 1.5.39
 ### Repair
 - **Fix My Install** finds matching packs beside the launcher, in the game folder or in Downloads. It also checks packs subfolders.

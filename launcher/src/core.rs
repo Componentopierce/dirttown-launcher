@@ -2388,6 +2388,7 @@ pub fn play(game: &Path) -> Res<String> {
             "Dirt Town is already running.".into()
         });
     }
+    crate::guard::check(game,&Progress::default(),true)?;
     // the first start with mods from this launcher: the saves are copied first (1.3.7)
     let kept = crate::spawns::backup_saves_once(game)?;
     if started_directly(game) {

@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Default)]
 pub struct Inventory {
+    pub paused: BTreeSet<String>,
+    pub missing: Vec<String>,
+    pub safe: bool,
+    pub unreadable: bool,
     pub mods: Vec<Mod>,
     pub warnings: Vec<String>,
     /// Steam items still without an identifiable local card or site.
@@ -18,6 +22,8 @@ pub struct Inventory {
 
 #[derive(Clone, Debug, Default)]
 pub struct Mod {
+    pub items: Vec<String>,
+    pub shadowed: bool,
     pub id: String,
     pub name: String,
     pub version: String,
@@ -38,7 +44,7 @@ const MAX_ACF: usize = 4 * 1024 * 1024;
 const MAX_TOTAL: usize = 16 * 1024 * 1024;
 const MAX_REQUIRES: usize = 128;
 
-fn regular(path: &Path, dir: bool) -> io::Result<bool> {
+pub(crate) fn regular(path: &Path, dir: bool) -> io::Result<bool> {
     let m = fs::symlink_metadata(path)?;
     #[cfg(windows)]
     {
@@ -59,7 +65,10 @@ impl Scan {
     fn warn(&mut self, msg: String) {
         match self.out.warnings.len() {
             0..=30 => self.out.warnings.push(msg),
-            31 => self.out.warnings.push("Other inventory warnings were omitted.".into()),
+            31 => self
+                .out
+                .warnings
+                .push("Other inventory warnings were omitted.".into()),
             _ => {}
         }
     }
@@ -119,7 +128,10 @@ impl Scan {
             Ok(text) => Some(text),
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(_) => {
-                self.warn(format!("Cannot read {} within the inventory limits.", path.display()));
+                self.warn(format!(
+                    "Cannot read {} within the inventory limits.",
+                    path.display()
+                ));
                 None
             }
         }
@@ -160,7 +172,11 @@ fn value_text(value: &toml::Value) -> Option<String> {
 }
 
 fn number(path: &Path) -> Option<u64> {
-    path.file_name()?.to_str()?.parse().ok().filter(|id| *id > 0)
+    path.file_name()?
+        .to_str()?
+        .parse()
+        .ok()
+        .filter(|id| *id > 0)
 }
 
 #[derive(Default)]
@@ -267,10 +283,17 @@ impl Scan {
             return None;
         };
         let mut entry = Mod {
-            name: card.get("name").and_then(value_text).unwrap_or_else(|| id.clone()),
+            name: card
+                .get("name")
+                .and_then(value_text)
+                .unwrap_or_else(|| id.clone()),
             version: card
                 .get("version")
-                .and_then(|v| v.as_integer().map(|i| i.to_string()).or_else(|| value_text(v)))
+                .and_then(|v| {
+                    v.as_integer()
+                        .map(|i| i.to_string())
+                        .or_else(|| value_text(v))
+                })
                 .unwrap_or_default(),
             workshop_id,
             path: dir.to_owned(),
@@ -289,15 +312,51 @@ impl Scan {
         {
             entry.issues.push("No items declared in mod.toml.".into());
         }
+        if workshop_id.is_some()
+            && ["plugins", "plugin", "home_mod", "files_root"]
+                .iter()
+                .any(|key| card.contains_key(*key))
+        {
+            entry
+                .issues
+                .push("Workshop card declares launcher-only settings.".into());
+        }
+        if let Some(items) = card.get("item").and_then(|x| x.as_array()) {
+            if items.len() > 256 {
+                entry.issues.push("Too many items to verify.".into());
+            }
+            for item in items.iter().take(256) {
+                let Some(item_id) = item.get("id").and_then(value_text) else {
+                    entry.issues.push("Missing item ID.".into());
+                    continue;
+                };
+                if entry.items.iter().any(|v| v.eq_ignore_ascii_case(&item_id)) {
+                    entry.issues.push(format!("Repeated item {item_id}."));
+                    continue;
+                }
+                entry.items.push(item_id);
+                if workshop_id.is_some() {
+                    let valid = item.get("file").and_then(value_text).is_some_and(|file| {
+                        let s = file.replace('\\', "/");
+                        s.to_ascii_lowercase().ends_with(".toml")
+                            && !s.contains(':')
+                            && s.split('/').all(|part| !matches!(part, "" | "." | ".."))
+                    });
+                    if !valid {
+                        entry.issues.push("Unsafe or invalid item path.".into());
+                    }
+                }
+            }
+        }
         if let Some(requires) = card.get("requires") {
             let Some(rows) = requires.as_array() else {
                 entry.issues.push("Invalid [[requires]] list.".into());
                 return Some(entry);
             };
             if rows.len() > MAX_REQUIRES {
-                entry
-                    .issues
-                    .push(format!("Only the first {MAX_REQUIRES} dependencies were checked."));
+                entry.issues.push(format!(
+                    "Only the first {MAX_REQUIRES} dependencies were checked."
+                ));
             }
             for row in rows.iter().take(MAX_REQUIRES) {
                 let Some(id) = row.get("id").and_then(value_text) else {
@@ -314,7 +373,9 @@ impl Scan {
                             Some(v) => {
                                 entry.minimum.insert(id.clone(), v);
                             }
-                            None => entry.issues.push(format!("Invalid minimum version for {id}.")),
+                            None => entry
+                                .issues
+                                .push(format!("Invalid minimum version for {id}.")),
                         }
                     }
                     entry.requires.push(id);
@@ -347,6 +408,11 @@ impl Scan {
             }
         }
         let disabled = home.and_then(|h| self.disabled(h));
+        if let Some(h) = home {
+            if disabled.is_none() && h.join("settings.machine.toml").exists() {
+                self.out.unreadable = true;
+            }
+        }
         if let Some(home) = home {
             for dir in self.dirs(&home.join("mods")) {
                 if let Some(m) = self.card(&dir, None, disabled.as_ref(), false) {
@@ -382,14 +448,55 @@ impl Scan {
                 .and_then(|dir| self.card(dir, Some(id), None, true));
             if let Some(mut m) = snapshot {
                 if let Some(s) = source {
-                    if s.id != m.id || s.version != m.version {
+                    // A renamed update needs a separate switch, even before the game imports it.
+                    if s.id != m.id {
+                        let mut next = s;
+                        if disabled.as_ref().is_some_and(|off| off.contains(&next.id)) {
+                            next.enabled = Some(false);
+                        }
+                        next.issues
+                            .push("Steam has the files. This update changes the mod ID.".into());
+                        self.out.mods.push(next);
                         m.pending = true;
-                        m.issues
-                            .push("Steam's copy differs from the game snapshot. Reload the Mods page.".into());
+                    } else {
+                        // Protect against an update introducing new items under an existing ID.
+                        for item in s.items {
+                            if !m.items.contains(&item) {
+                                m.items.push(item);
+                                m.pending = true;
+                            }
+                        }
+                        for issue in s.issues {
+                            if !m.issues.contains(&issue) {
+                                m.issues.push(issue);
+                            }
+                        }
+                        for req in s.requires {
+                            if !m.requires.contains(&req) {
+                                m.requires.push(req);
+                            }
+                        }
+                        for (req, min) in s.minimum {
+                            let v = m.minimum.entry(req).or_default();
+                            *v = (*v).max(min);
+                        }
+                        if s.version != m.version {
+                            m.pending = true;
+                        }
+                    }
+                    if m.pending {
+                        m.pending = true;
+                        m.issues.push(
+                            "Steam's copy differs from the game snapshot. Reload the Mods page."
+                                .into(),
+                        );
                     }
                 }
                 self.out.mods.push(m);
             } else if let Some(mut m) = source {
+                if disabled.as_ref().is_some_and(|off| off.contains(&m.id)) {
+                    m.enabled = Some(false);
+                }
                 m.issues
                     .push("Steam has the files. Open the game's Mods page to import them.".into());
                 self.out.mods.push(m);
@@ -403,6 +510,10 @@ impl Scan {
             .mods
             .sort_by(|a, b| (&a.id, a.workshop_id).cmp(&(&b.id, b.workshop_id)));
         diagnose(&mut self.out.mods);
+        crate::guard::inspect(&mut self.out);
+        if let Some(h) = home {
+            crate::switches::annotate(h, &mut self.out);
+        }
         self.out
     }
 }
@@ -440,7 +551,9 @@ fn diagnose(mods: &mut [Mod]) {
             }
             if let Some(&min) = m.minimum.get(req) {
                 match dep.version.parse::<u64>() {
-                    Ok(v) if v < min => issues.push(format!("{req} needs version {min} or later. Found {v}.")),
+                    Ok(v) if v < min => {
+                        issues.push(format!("{req} needs version {min} or later. Found {v}."))
+                    }
                     Err(_) => issues.push(format!("Cannot verify {req} meets version {min}.")),
                     _ => {}
                 }
@@ -456,7 +569,10 @@ pub fn scan(game: &Path) -> Inventory {
     let workshop = game
         .parent()
         .and_then(Path::parent)
-        .filter(|p| p.file_name().is_some_and(|s| s.eq_ignore_ascii_case("steamapps")))
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|s| s.eq_ignore_ascii_case("steamapps"))
+        })
         .map(|p| p.join("workshop"));
     let home = crate::core::data_home(game);
     inventory(home.as_deref(), workshop.as_deref())
@@ -485,6 +601,76 @@ mod tests {
     }
 
     #[test]
+    fn reserved_and_overlapping_items_and_transitive_requirements() {
+        let root = tempfile::tempdir().unwrap();
+        let h = root.path();
+        put(h, "settings.machine.toml", "volume=0.2");
+        for (i, card) in [
+            native("dt_tools", 1),
+            native("truck", 1).replace("machine", "cat_ap655f"),
+            native("front", 1).replace("machine", "fork_one") + "[[requires]]\nid='truck'\n",
+            native("small", 1).replace("machine", "fork_two") + "[[requires]]\nid='front'\n",
+            native("other", 1).replace("machine", "CAT_AP655F"),
+            native("bad", 1).replace("machine.toml", "../bad.toml"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            put(h, &format!("workshop-mods/{}/mod.toml", i + 1), card);
+        }
+        let inv = inventory(Some(h), None);
+        let msg = crate::guard::conflicts(&inv).join(" ");
+        for term in [
+            "reserved",
+            "official catalog",
+            "Dependency truck",
+            "Dependency front",
+            "Unsafe",
+        ] {
+            assert!(msg.contains(term), "{msg}");
+        }
+        assert!(inv
+            .mods
+            .iter()
+            .any(|m| m.issues.iter().any(|i| i.contains("also appears"))));
+    }
+
+    #[test]
+    fn staged_steam_update_cannot_hide_a_catalog_collision() {
+        let root = tempfile::tempdir().unwrap();
+        let h = root.path();
+        put(h, "settings.machine.toml", "volume=0.2");
+        put(h, "workshop-mods/70/mod.toml", &native("kit", 1));
+        put(
+            h,
+            "content/5275590/70/mod.toml",
+            &native("kit", 2).replace("machine", "dozer_d8t"),
+        );
+        let inv = inventory(Some(h), Some(h));
+        assert_eq!(inv.mods.len(), 1);
+        assert!(crate::guard::conflicts(&inv)[0].contains("official catalog"));
+        put(h, "settings.machine.toml", "[[mod_off]]\nid='kit'");
+        assert!(crate::guard::conflicts(&inventory(Some(h), Some(h))).is_empty());
+    }
+
+    #[test]
+    fn local_shared_switch_keeps_local_dependency_available() {
+        let root = tempfile::tempdir().unwrap();
+        let h = root.path();
+        put(h, "settings.machine.toml", "volume=0.2");
+        put(h, "mods/truck/mod.toml", &native("truck", 2));
+        put(h, "workshop-mods/70/mod.toml", &native("truck", 1));
+        put(
+            h,
+            "workshop-mods/80/mod.toml",
+            &(native("addon", 1).replace("machine", "wheelkit") + "[[requires]]\nid='truck'"),
+        );
+        let inv = inventory(Some(h), None);
+        assert!(inv.mods.iter().any(|m| m.shadowed));
+        assert!(crate::guard::conflicts(&inv).is_empty());
+    }
+
+    #[test]
     fn sites_and_session_downloads_do_not_become_mods() {
         let root = tempfile::tempdir().unwrap();
         let h = root.path().join("home");
@@ -492,13 +678,25 @@ mod tests {
         let a = native("truck", 3);
         put(&h, "mods/truck-on-disk/mod.toml", &a);
         put(&h, "mods/.incoming_launcher/mod.toml", &a);
-        put(&h, "mods/legacy/mod.toml", "id = 'sideloader'\nplugins = []");
+        put(
+            &h,
+            "mods/legacy/mod.toml",
+            "id = 'sideloader'\nplugins = []",
+        );
         put(&h, "remote-mods/1/mod.toml", &a);
         put(&h, "mods_backup/saved/mod.toml", &a);
         put(&h, "settings.machine.toml", "volume = 0.2");
         put(&h, "workshop/3851263065/workshop.toml", "author = 'site'");
-        put(&w, "content/5275590/3851263065/workshop.toml", "author = 'site'");
-        put(&w, "content/5275590/3999999999/workshop.toml", "author = 'site'");
+        put(
+            &w,
+            "content/5275590/3851263065/workshop.toml",
+            "author = 'site'",
+        );
+        put(
+            &w,
+            "content/5275590/3999999999/workshop.toml",
+            "author = 'site'",
+        );
         put(&w, "content/9999/88/mod.toml", &a);
         let got = inventory(Some(&h), Some(&w));
         assert_eq!(got.sites, [3851263065, 3999999999]);
@@ -557,8 +755,8 @@ mod tests {
         put(h, "settings.machine.toml", "[[mod_off]]\nid = 'loader'\n");
         put(h, "mods/local/mod.toml", &native("loader", 1));
         put(h, "workshop-mods/22/mod.toml", &native("loader", 9));
-        let card =
-            native("bucket", 2) + "[[requires]]\nid = 'loader'\nmin_version = 3\n[[requires]]\nid = 'forks'\n";
+        let card = native("bucket", 2)
+            + "[[requires]]\nid = 'loader'\nmin_version = 3\n[[requires]]\nid = 'forks'\n";
         put(h, "mods/addon/mod.toml", &card);
         let got = inventory(Some(h), None);
         assert_eq!(got.mods.len(), 3);
@@ -583,7 +781,11 @@ mod tests {
         put(h, "mods/sound/mod.toml", &native("sound", 1));
         put(h, "mods/large/mod.toml", &"x".repeat(MAX_CARD + 1));
         put(h, "mods/invalid/mod.toml", "id = ");
-        put(h, "appworkshop_5275590.acf", "\"AppWorkshop\" { \"appid\" \"5275590\"");
+        put(
+            h,
+            "appworkshop_5275590.acf",
+            "\"AppWorkshop\" { \"appid\" \"5275590\"",
+        );
         let got = inventory(Some(h), Some(h));
         assert_eq!(got.mods.len(), 1);
         assert_eq!(got.mods[0].enabled, None);

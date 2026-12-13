@@ -56,6 +56,8 @@ mod stuck;
 mod updater;
 mod viewer;
 mod workshop;
+mod guard;
+mod switches;
 mod preflight;
 mod tools_health;
 
@@ -180,12 +182,33 @@ fn cli(args: &[String]) -> Res<()> {
         }
         return Ok(());
     }
+    if matches!(cmd, "workshop-safe"|"workshop-isolate"|"workshop-restore"|"workshop-accept") {
+        use switches::Action;
+        if !has("--confirm"){return Err("Close the game and pass --confirm to back up saves and change Workshop settings.".into());}
+        let game = resolve_game(opt("--game"))?;
+        let action=match cmd{
+            "workshop-safe"=>Action::Safe,
+            "workshop-isolate"=>Action::Isolate(pos.first().ok_or("Specify a Workshop mod ID.")?.clone()),
+            "workshop-restore"=>Action::Restore,
+            _=>Action::Accept,
+        };
+        println!("{}",switches::apply(&game,action)?);
+        return Ok(());
+    }
+    if cmd == "protection" {
+        let game = resolve_game(opt("--game"))?;
+        let result = guard::check(&game, &Progress::default(), false)?;
+        if !result.applicable {return Err("No managed public installation on build 27345207 was found.".into());}
+        println!("Loader verified. Tools active {}. {} official mods checked. Custom settings {:?}.",result.plugin,result.checked,result.custom);
+        return Ok(());
+    }
     if cmd == "workshop" || cmd == "stamp" {
         let game = resolve_game(opt("--game"))?;
         let inv = workshop::scan(&game);
         if cmd == "stamp" {
             println!("{}", preflight::make(&game, &game_state(&game), &Progress::default(), &list_mods(&game), &inv));
         } else {
+            println!("Safe mode {}. Paused {:?}. Missing since last launch {:?}.",inv.safe,inv.paused,inv.missing);
             println!("{} native mods, {} Workshop sites, {} pending",inv.mods.len(),inv.sites.len(),inv.pending.len());
             for m in inv.mods {
                 println!("{} ({}) v{}  {:?}  enabled {:?}  needs {:?}  {:?}", m.name,m.id,m.version,m.workshop_id,m.enabled,m.requires,m.issues);

@@ -5,6 +5,21 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.27
+### New
+- The radio keeps every player's station in step with the host, each player streaming it themselves
+- The radio's station list with genre, country and tag filters is an option; the old layout is the default again
+- The Cat 6090 draws grade lines like the other excavators
+### Fixed
+- Clicks on a radio window no longer reach the game behind it
+- The radio's World map draws less and gives its memory back when it closes
+- Hosts send songs to guests at a steady pace instead of all at once
+- The Cat 6090's chase camera sits far enough back to show the whole machine
+- The Cat 6090's rams no longer stick out past their pins
+- Steam names in fancy letters, Korean or Japanese show up online instead of "Player"
+- The launcher no longer says Dirt Town is still running after it closed or crashed
+- A Dirt Town stuck in the background can be ended from the Start page
+
 ## 1.5.26
 ### Fixed
 - The radio no longer slows the game: the now-playing card stops re-uploading pictures every frame and its memory stops growing

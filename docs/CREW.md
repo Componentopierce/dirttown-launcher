@@ -1,6 +1,6 @@
-# Dirt Town Launcher 1.5.46
+# Dirt Town Launcher 1.5.47
 
-Close Dirt Town and choose **Update** in the launcher. For a first install, [download the Windows launcher](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) into its own folder. This version uses the 1.5.45 Tools pack and sideloader 2.2.10.
+Close Dirt Town and choose **Update** in the launcher. For a first install, [download the Windows launcher](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) into its own folder. This version uses the 1.5.47 Tools pack and sideloader 2.2.10.
 
 ## Finding things
 

@@ -5,6 +5,15 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.47
+### Chainsaw and portable radio
+- On Steam build **27366926**, the chainsaw and portable radio now use their own models again. Regular trailers keep their normal appearance.
+- Taking out and putting away both items works again when the game reports an incorrect on-foot state.
+- Controls are unchanged. The default keys are `9` for the chainsaw and `P` for the radio.
+### Updating
+- Close Dirt Town and choose **Update**. Update each player before joining a multiplayer session.
+- **Fix My Install** now verifies the corrected Tools 1.5.47 pack. The sideloader stays at 2.2.10.
+
 ## 1.5.46
 ### Launcher and Crew HQ
 - This launcher update keeps the 1.5.45 Tools pack and sideloader 2.2.10. Close Dirt Town before updating.

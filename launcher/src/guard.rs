@@ -14,7 +14,7 @@ type Index = BTreeMap<&'static str, (u64, &'static str)>;
 fn index() -> &'static Index {
     static INDEX: OnceLock<Index> = OnceLock::new();
     INDEX.get_or_init(|| {
-        include_str!("official_1545.tsv")
+        include_str!("official_1547.tsv")
             .lines()
             .map(|s| {
                 let mut parts = s.split('\t');

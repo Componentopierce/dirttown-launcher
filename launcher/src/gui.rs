@@ -1796,7 +1796,7 @@ impl App {
                                 if big_button(ui,"RECOVER MODS",AMBER,INK,!busy){
                                     self.start_setup(Some(crate::updater::recovery_release(&game)));
                                 }
-                                ui.label("Use the verified 1.5.45 packs for this build. Up to 2.2 GB.");
+                                ui.label("Use the verified 1.5.47 packs for this build. Up to 2.2 GB.");
                             }else{
                                 ui.label(type_(if self.update_rx.is_some() { "Looking for compatible packs ..." } else { "No matching packs found. Check More > Settings." }, 13.0).color(MUTED));
                             }

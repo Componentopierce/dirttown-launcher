@@ -1,4 +1,4 @@
-# Dirt Town Launcher 1.5.46-preview.1
+# Dirt Town Launcher 1.5.46-preview.2
 
 Keep the preview executable in its own folder. It uses the game and mods selected in the launcher. Setup, repairs and profile changes affect the selected game, including when the stable launcher starts it later. Automatic updates and mod setup follow your existing preferences. Keep your stable download.
 
@@ -10,7 +10,6 @@ Keep the preview executable in its own folder. It uses the game and mods selecte
 | Mods | Browse the library, review Steam Workshop content, share packs or open installation details. |
 | Garage | Pick equipment for a fleet, try a preview color or place a machine on a map. Featured maps links to Tamarack Ridges and Kingfisher Reach. |
 | Crew HQ | Create work orders, share a setup or browse dedicated servers. Full-game sessions still use Steam Host and Join. |
-| World Radio | Search the installed station directory by name, genre or country. Click a station to open it in your browser. Close the game to change favorites, overlay settings or range. |
 | More | Find settings, controls, screenshots, repair tools, support and release notes. Stable and beta downloads are under Support. |
 
 Select a highlighted section to return to its menu. With controller navigation enabled in Settings, bumpers move keyboard focus and A selects. Text fields and file pickers may need a keyboard or mouse.
@@ -35,5 +34,5 @@ The crew file is stored next to config.toml in the launcher's settings folder. K
 
 - On a disposable install, test a clean setup, an update from a previous executable, interrupted transport, insufficient storage, a missing base pack, rollback and cancellation.
 - Recheck reports [#1](https://github.com/Componentopierce/dirttown-launcher/issues/1), [#2](https://github.com/Componentopierce/dirttown-launcher/issues/2) and [#3](https://github.com/Componentopierce/dirttown-launcher/issues/3). In a two-player session, test Esc while the spawner is open and closed, guest spawning on and off, and a preplaced truck versus a newly spawned one.
-- Confirm controller focus, radio playback and save recovery on a test installation. Review any support report before sharing it.
+- Confirm controller focus and save recovery on a test installation. Review any support report before sharing it.
 - Public Discord release notifications remain separate from branch checks and preview builds.

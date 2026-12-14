@@ -4,20 +4,19 @@ use std::fs;
 const MODS: &str = "https://discord.gg/5VGJ7zu8WS";
 const CREW: &str = "https://discord.com/channels/1371273090486767707/1582132813656891504";
 const BUGS: &str = "https://discord.com/channels/1371273090486767707/1582132903712923783";
-const TABS: [&str; 11] = [
+const TABS: [&str; 10] = [
     "Crew HQ",
     "Crew setups",
     "Equipment",
     "Work orders",
-    "World Radio",
+    "Featured maps",
     "Gallery",
     "Support",
     "Mods",
     "Garage",
     "More",
-    "Featured maps",
 ];
-const SHOTS: [(&str, &[u8]); 8] = [
+const SHOTS: [(&str, &[u8]); 7] = [
     (
         "Kingfisher Reach   /   Paving",
         include_bytes!("../../../docs/gameplay/kingfisher-paver.jpg"),
@@ -29,10 +28,6 @@ const SHOTS: [(&str, &[u8]); 8] = [
     (
         "Spawner   /   Kubota",
         include_bytes!("../../../docs/gameplay/spawner-kubota.jpg"),
-    ),
-    (
-        "World Radio",
-        include_bytes!("../../../docs/gameplay/world-radio.jpg"),
     ),
     (
         "Weather and time",
@@ -68,21 +63,11 @@ pub(super) struct Desk {
     shot: usize,
     custom: Vec<PathBuf>,
     texture: Option<(usize, egui::TextureHandle)>,
-    radio: Option<Vec<crew::Station>>,
-    card: crew::CardSettings,
-    radio_page: usize,
-    radio_fav: bool,
-    favorites: String,
-    url: String,
-    station: String,
-    search: String,
     report: String,
     buttons: u16,
     pub(super) update_error: Option<String>,
     only_favorites: bool,
     confirm: bool,
-    radio_result: Option<Receiver<String>>,
-    radio_status: String,
 }
 impl Desk {
     pub(super) fn new() -> Self {
@@ -111,7 +96,6 @@ impl Desk {
         d
     }
     pub(super) fn reset_game(&mut self) {
-        self.radio = None;
         self.preview = None;
         self.report.clear();
         self.confirm = false;
@@ -259,11 +243,10 @@ impl App {
                         ui.set_width(ui.available_width());
                         match self.desk.tab {
                             0 | 7 | 8 | 9 => self.menu(ui),
-                            10 => self.featured(ui),
+                            4 => self.featured(ui),
                             1 => self.profiles(ui),
                             2 => self.garage(ui),
                             3 => self.orders(ui),
-                            4 => self.radio(ui),
                             5 => self.gallery(ui),
                             _ => self.support(ui),
                         }
@@ -818,225 +801,6 @@ impl App {
         }
     }
 
-    fn radio(&mut self, ui: &mut egui::Ui) {
-        let Some(game) = &self.game else {
-            ui.label("Choose your game on Start first.");
-            return;
-        };
-        let dir = game.join("mods/dt_tools");
-        let d = &mut self.desk;
-        ui.horizontal_wrapped(|ui| {
-            if !d.book.last_station.is_empty() {
-                ui.label(format!("Last preview  {}", d.book.last_station));
-            }
-            if ui.button("Reload").clicked() {
-                d.radio = None
-            }
-            if ui.button("Radio controls").clicked() {
-                self.sheet = crate::controls::SHEETS
-                    .iter()
-                    .position(|x| x.id == "radio")
-                    .unwrap_or(0);
-                self.page = Page::Controls
-            }
-            if dir.join("radio_music").is_dir() && ui.button("Tape folder").clicked() {
-                open_in_explorer(&dir.join("radio_music"))
-            }
-        });
-        if d.radio.is_none() {
-            let Ok(text) = fs::read_to_string(dir.join("radio_stations.toml")) else {
-                ui.label("World Radio needs the installed dt_tools station catalog.");
-                return;
-            };
-            d.favorites =
-                fs::read_to_string(dir.join("dt_radio_favourites.txt")).unwrap_or_default();
-            d.card = crew::CardSettings::load(&dir);
-            let mut stations: Vec<_> = crate::radio_keep::stations(&text)
-                .into_iter()
-                .filter_map(|(n, u)| {
-                    Some(crew::Station::new(
-                        &n,
-                        &u.into_iter().find(|v| crew::stream(v))?,
-                        "",
-                        "Dial",
-                    ))
-                })
-                .collect();
-            let world = fs::read_to_string(dir.join("radio_world.txt")).unwrap_or_default();
-            stations.extend(crew::world(&world));
-            for (n, u) in d.favorites.lines().filter_map(|s| s.split_once('\t')) {
-                if crew::stream(u) && !stations.iter().any(|s| s.url == u) {
-                    stations.push(crew::Station::new(n, u, "", "Custom"))
-                }
-            }
-            d.radio = Some(stations);
-        }
-        let mut change = None;
-        let idle = self.job.is_none() && self.loading.is_none();
-        ui.collapsing("Radio overlay and range", |ui| {
-            ui.checkbox(&mut d.card.hidden, "Hide radio overlay");
-            ui.checkbox(&mut d.card.expanded, "Show key guide");
-            field(ui, "Toggle key", &mut d.card.key);
-            ui.horizontal_wrapped(|ui| {
-                for m in [10, 20, 30, 50, 90, 99999] {
-                    ui.selectable_value(
-                        &mut d.card.radius,
-                        m,
-                        if m == 99999 {
-                            "Whole map".into()
-                        } else {
-                            format!("{m} m")
-                        },
-                    );
-                }
-            });
-            if ui
-                .add_enabled(idle, egui::Button::new("Save radio settings"))
-                .clicked()
-            {
-                self.toast = match d.card.save(game) {
-                    Ok(m) => (m, false),
-                    Err(e) => (e, true),
-                }
-            }
-        });
-        ui.collapsing("Custom stream", |ui| {
-            field(ui, "Station", &mut d.station);
-            field(ui, "Stream URL", &mut d.url);
-
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(idle, egui::Button::new("Add favorite"))
-                    .clicked()
-                {
-                    change = Some((d.station.clone(), d.url.clone(), true))
-                }
-                if ui
-                    .add_enabled(
-                        crew::stream(&d.url) && d.radio_result.is_none(),
-                        egui::Button::new("Test stream"),
-                    )
-                    .clicked()
-                {
-                    let url = d.url.clone();
-                    let (tx, rx) = channel();
-                    d.radio_result = Some(rx);
-                    d.radio_status = "Connecting...".into();
-                    std::thread::spawn(move || {
-                        let result = ureq::AgentBuilder::new()
-                            .timeout(std::time::Duration::from_secs(8))
-                            .build()
-                            .get(&url)
-                            .call();
-                        let _ = tx.send(match result {
-                            Ok(r) => format!("Responded   {}", r.content_type()),
-                            Err(_) => "Station did not respond successfully".into(),
-                        });
-                    });
-                }
-                if crew::stream(&d.url) {
-                    ui.hyperlink_to("Preview in browser", &d.url);
-                }
-            });
-        });
-        if let Some(rx) = &d.radio_result {
-            if let Ok(t) = rx.try_recv() {
-                d.radio_status = t;
-                d.radio_result = None
-            } else {
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(150))
-            }
-        }
-        if !d.radio_status.is_empty() {
-            ui.label(&d.radio_status);
-        }
-        ui.add_space(10.);
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add(
-                    egui::TextEdit::singleline(&mut d.search)
-                        .hint_text("Station, country or genre")
-                        .desired_width(290.),
-                )
-                .changed()
-            {
-                d.radio_page = 0;
-            }
-            if ui.checkbox(&mut d.radio_fav, "Favorites").changed() {
-                d.radio_page = 0;
-            }
-        });
-        let fav: BTreeSet<_> = d
-            .favorites
-            .lines()
-            .filter_map(|s| s.split_once('\t').map(|(_, u)| u))
-            .collect();
-        let query = d.search.to_lowercase();
-        let found: Vec<_> = d
-            .radio
-            .iter()
-            .flatten()
-            .filter(|s| (!d.radio_fav || fav.contains(s.url.as_str())) && s.index.contains(&query))
-            .collect();
-        d.radio_page = d.radio_page.min(found.len().saturating_sub(1) / 20);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!(
-                "{} stations    /    Page {} of {}",
-                found.len(),
-                d.radio_page + 1,
-                found.len().div_ceil(20).max(1)
-            ));
-            if ui
-                .add_enabled(d.radio_page > 0, egui::Button::new("Previous"))
-                .clicked()
-            {
-                d.radio_page -= 1
-            }
-            if ui
-                .add_enabled(
-                    found.len() > (d.radio_page + 1) * 20,
-                    egui::Button::new("Next"),
-                )
-                .clicked()
-            {
-                d.radio_page += 1
-            }
-        });
-        for st in found.iter().skip(d.radio_page * 20).take(20) {
-            ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                let on = fav.contains(st.url.as_str());
-                if ui
-                    .add_enabled(idle, egui::Button::new(if on { "Remove" } else { "+ Fav" }))
-                    .clicked()
-                {
-                    change = Some((st.name.clone(), st.url.clone(), !on))
-                }
-                if ui
-                    .link(&st.name)
-                    .on_hover_text("Preview in your browser")
-                    .clicked()
-                {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(&st.url));
-                    d.book.last_station = st.name.clone();
-                    if let Err(e) = crew::save(&d.book) {
-                        self.toast = (e, true)
-                    }
-                }
-                ui.label(type_(format!("{}   {}", st.genre, st.place), 13.).color(MUTED));
-            });
-        }
-        if let Some((n, u, a)) = change {
-            match crew::favorite(game, &n, &u, a) {
-                Ok(_) => {
-                    d.radio = None;
-                    self.toast = ("Updated World Radio favorites".into(), false)
-                }
-                Err(e) => self.toast = (e, true),
-            }
-        }
-    }
     fn support(&mut self, ui: &mut egui::Ui) {
         ui.collapsing("Stable and beta downloads",|ui|{
             ui.label("Download a separate verified launcher. Both use the same game folder. Save your setup in Crew HQ before testing.");
@@ -1148,13 +912,13 @@ impl Desk {
 impl App {
     fn section(&self) -> usize {
         match self.page {
-            Page::Start => 11,
+            Page::Start => 10,
             Page::Home | Page::Library | Page::Packs | Page::Workshop => 7,
             Page::Maps => 8,
             Page::Servers => 0,
             Page::Crew => match self.desk.tab {
                 1 | 3 => 0,
-                2 | 10 => 8,
+                2 | 4 => 8,
                 5 | 6 => 9,
                 t => t,
             },
@@ -1162,7 +926,7 @@ impl App {
         }
     }
     fn open_section(&mut self, i: usize) {
-        if i == 11 {
+        if i == 10 {
             self.page = Page::Start;
             self.desk.setup_details = false
         } else {
@@ -1178,13 +942,12 @@ impl App {
         } else {
             self.page != Page::Start
         };
-        let h = ((ui.available_height() - 132.) / 7.).clamp(28., 46.);
+        let h = ((ui.available_height() - 132.) / 6.).clamp(28., 46.);
         for (index, title) in [
-            (11, "Start"),
+            (10, "Start"),
             (7, "Mods"),
             (8, "Garage"),
             (0, "Crew HQ"),
-            (4, "World Radio"),
             (9, "More"),
         ] {
             let active = parent == index;
@@ -1326,7 +1089,7 @@ impl App {
                     "Featured maps",
                     "Explore Workshop maps and plan a job",
                     Page::Crew,
-                    10,
+                    4,
                 ),
             ],
             _ => &[

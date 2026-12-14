@@ -37,5 +37,6 @@ jobs:
         run: |
           $env:DT_LAUNCHER_CONFIG = Join-Path $env:RUNNER_TEMP "test-config.toml"
           $env:DT_LAUNCHER_STEAM_ROOT = $env:RUNNER_TEMP
-          $manual = & ./target/debug/DirtTownLauncher.exe controls-md
-          if ($LASTEXITCODE -ne 0 -or -not ($manual -match 'Radio')) { throw 'Missing radio controls' }
+          $manual = Join-Path $env:RUNNER_TEMP 'launcher-controls.md'
+          $process = Start-Process -FilePath ./target/debug/DirtTownLauncher.exe -ArgumentList 'controls-md' -WindowStyle Hidden -RedirectStandardOutput $manual -Wait -PassThru
+          if ($process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $manual -Pattern 'Radio' -Quiet)) { throw 'Missing game controls' }

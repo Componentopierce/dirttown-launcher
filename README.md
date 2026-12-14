@@ -60,10 +60,6 @@ Open **Spawner** to search stock and modded equipment together. Select a machine
 | [![Weather controls with rain off and time held at noon](docs/gameplay/weather-time.jpg)](docs/gameplay/weather-time.jpg) | [![C.A.E.G. Smooth Grading settings with strength at 25 percent](docs/gameplay/smooth-grading.jpg)](docs/gameplay/smooth-grading.jpg) |
 | The host controls weather. Changing the hour only affects your view. | Adjust smoothing strength or snap to grade with the grading mod. |
 
-![Overhead view of the AP655F with red and blue grade contours beside the screed](docs/gameplay/cut-fill.jpg)
-
-*The cut and fill overlay shows where the ground changes height on either side of the paving pass.*
-
 ## What's in the launcher
 
 - **Library:** every mod in load order, switched on and off with a tick. A mod's machine turns in a 3D viewer

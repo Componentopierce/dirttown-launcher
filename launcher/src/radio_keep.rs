@@ -78,7 +78,7 @@ pub fn favourites_with(have: &str, new: &str, old: &str) -> Option<String> {
 }
 
 /// Each [[station]] block: its name and its urls, read as the plug-in reads them.
-fn stations(text: &str) -> Vec<(String, Vec<String>)> {
+pub(crate) fn stations(text: &str) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     let mut cur: Option<(String, Vec<String>)> = None;
     for line in text.lines() {

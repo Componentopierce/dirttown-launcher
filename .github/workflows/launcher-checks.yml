@@ -1,0 +1,41 @@
+name: Launcher checks
+on:
+  pull_request:
+  push:
+    paths:
+      - "launcher/**"
+      - "loader/**"
+      - "dtcrypt/**"
+      - "docs/gameplay/**"
+      - ".github/workflows/launcher-checks.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build public loader
+        working-directory: loader
+        run: cargo build --release --locked --target-dir target_sideload
+      - name: Run launcher tests
+        working-directory: launcher
+        run: cargo test --locked
+      - name: Build launcher
+        working-directory: launcher
+        run: cargo build --locked
+      - name: Check bundled commands
+        working-directory: launcher
+        shell: pwsh
+        run: |
+          $env:DT_LAUNCHER_CONFIG = Join-Path $env:RUNNER_TEMP "test-config.toml"
+          $env:DT_LAUNCHER_STEAM_ROOT = $env:RUNNER_TEMP
+          $manual = & ./target/debug/DirtTownLauncher.exe controls-md
+          if ($LASTEXITCODE -ne 0 -or -not ($manual -match 'Radio')) { throw 'Missing radio controls' }

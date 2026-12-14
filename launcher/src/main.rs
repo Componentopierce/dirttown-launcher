@@ -44,6 +44,7 @@ mod wardrobe;
 mod controls;
 mod deps;
 mod core;
+mod crew;
 mod gui;
 mod home_mods;
 mod locked;

@@ -12,7 +12,7 @@ type Set = Vec<(PathBuf, PackManifest)>;
 
 // The same public pair as the updater. Pin both hashes so a player with the
 // files can still repair offline, even if Steam or GitHub is unavailable.
-fn public_pair() -> [Asset; 2] {
+pub(super) fn public_pair() -> [Asset; 2] {
     let asset = |name: &str, tag: &str, remote: &str, size, hash: &str| {
         Asset{
         name:name.into(),size,sha256:Some(hash.into()),shared_base:false,

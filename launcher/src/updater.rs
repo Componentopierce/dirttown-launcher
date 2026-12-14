@@ -14,6 +14,8 @@
 //! DT_LAUNCHER_RELEASES_URL=<url of a releases list> for the pack of an earlier release (a release with no pack).
 
 pub(crate) mod repair;
+mod transfer;
+pub(crate) mod channels;
 use crate::core::{Progress, Res, BASE_EXT, PACK_EXT, PUBLIC_PACK_EXT, PUBLIC36_PACK_EXT};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -391,6 +393,14 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     let v: serde_json::Value = serde_json::from_reader(r.into_reader()).map_err(|x| format!("GitHub's answer did not read ({x})"))?;
     // This runs on the update worker. Check only assets the release actually names.
     let mut r = check_from(&v, published, &[], build)?;
+    // Current public build can recover even if GitHub only returns part of its release history.
+    if r.base.is_none() && matches!(build,Some(27345207|27366926)) && r.version==(1,5,45)
+        && latest_url()==LATEST && std::env::var_os("DT_LAUNCHER_RELEASES_URL").is_none() {
+        let [base,tools]=repair::public_pair();
+        r.base=Some(base);
+        r.base_tag="v1.5.24-packs".into();
+        if r.pack.is_none(){r.pack=Some(tools);r.pack_tag="v1.5.45-packs".into();}
+    }
     let paths = crate::core::bundled_packs();
     for slot in [&mut r.pack, &mut r.base] {
         if let Some(a) = slot {
@@ -488,6 +498,7 @@ fn activate<T>(stage: tempfile::TempDir, dir: &Path, names: &[&str], install: im
 
 fn fetch_set(game: &Path, dir: &Path, assets: &[&Asset], pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     crate::core::need_closed(game)?;
+    transfer::check_space(dir,assets.iter().fold(0u64,|n,a|n.saturating_add(a.size)))?;
     let stage = tempfile::Builder::new().prefix("dt-update-").tempdir_in(dir).map_err(|e| e.to_string())?;
     let mut names = Vec::new();
     let mut set = Vec::new();
@@ -541,9 +552,8 @@ pub fn download(a: &Asset, to: &Path, pr: &Progress, cancel: &AtomicBool) -> Res
     if cancel.load(Ordering::Relaxed) {
         return Err("Update cancelled.".into());
     }
-    let resp = agent().get(&a.url).set("User-Agent", &ua()).set("Accept", "application/octet-stream").call()
-        .map_err(|x| format!("{}: the download did not start ({x})", a.name))?;
-    receive(a, to, pr, cancel, &want, resp.into_reader())
+    transfer::check_space(to.parent().unwrap_or(Path::new(".")),a.size)?;
+    receive(a, to, pr, cancel, &want, transfer::Stream::new(a,cancel,pr))
 }
 
 fn receive(a: &Asset, to: &Path, pr: &Progress, cancel: &AtomicBool, want: &str, mut rd: impl Read) -> Res<()> {
@@ -882,4 +892,14 @@ pub fn run(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBoo
         return Ok(("Nothing to update.".into(), false));
     }
     Ok((format!("Updated to {}: {}.", rel.tag, said.join("; ")), restart))
+}
+
+pub(crate) fn recovery_release(game: &Path) -> Release {
+    let [base, tools] = repair::public_pair();
+    Release {
+        tag: "v1.5.45".into(), version: (1,5,45), name: "Public recovery".into(),
+        launcher: None, pack: Some(tools), pack_tag: "v1.5.45-packs".into(),
+        base: (!crate::core::base_installed(&game.join("mods")) && !base_beside_launcher()).then_some(base),
+        base_tag: "v1.5.24-packs".into(),
+    }
 }

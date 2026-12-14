@@ -2452,7 +2452,7 @@ pub struct Config {
     #[serde(default)]
     pub after_update_for: String,
 }
-fn config_path() -> Option<PathBuf> {
+pub(crate) fn config_path() -> Option<PathBuf> {
     // for tests: a settings file of their own, so the person's is neither read nor written
     if let Some(p) = std::env::var_os("DT_LAUNCHER_CONFIG") {
         return Some(PathBuf::from(p));

@@ -1,6 +1,6 @@
 [package]
 name = "dirttown-launcher"
-version = "1.5.45"
+version = "1.5.46-preview.1"
 edition = "2021"
 description = "Dirt Town mod launcher (demo and supported full-game Steam builds): installs the sideloader (version.dll), manages mods and share packs, starts the game. Joins dtserver servers (HTTP to the address given or found on the LAN). Updates itself and the mods pack from its GitHub releases (HTTPS, configurable launcher auto-update)."
 
@@ -9,6 +9,7 @@ name = "DirtTownLauncher"
 path = "src/main.rs"
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 eframe = { version = "0.28", default-features = false, features = ["glow", "default_fonts"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
@@ -28,7 +29,7 @@ tempfile = { version = "3", default-features = false }
 winreg = "0.52"
 # raw-window-handle (already eframe's): the window's handle, to give it the exe's own icon frames (1.5.22)
 raw-window-handle = "0.6"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_UI_Input_XboxController", "Win32_Foundation", "Win32_Globalization", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 winresource = "0.1"

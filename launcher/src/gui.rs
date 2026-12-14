@@ -5,6 +5,7 @@
 //! Bahnschrift, then egui's own font, and a drawn logo).
 //! Long jobs (hashing the pack, import, export) run on a worker thread; the window shows their progress.
 
+mod dispatch;
 use crate::core::*;
 use eframe::egui::{self, Color32, RichText, Rounding, Stroke, Vec2};
 use std::collections::BTreeSet;
@@ -52,13 +53,20 @@ struct SidebarLink {
     width: f32,
 }
 
-const SIDEBAR_LINKS: [SidebarLink; 2] = [
+const SIDEBAR_LINKS: [SidebarLink; 3] = [
     SidebarLink {
-        label: "Discord",
+        label: "Crew",
+        tooltip: "MrNiceGuy Mods Discord",
+        url: "https://discord.gg/5VGJ7zu8WS",
+        icon: include_bytes!("icons/discord.png"),
+        width: 54.0,
+    },
+    SidebarLink {
+        label: "Game",
         tooltip: "Join the Dirt Town Discord",
         url: "https://discord.gg/dirttown",
         icon: include_bytes!("icons/discord.png"),
-        width: 64.0,
+        width: 55.0,
     },
     SidebarLink {
         label: "Steam",
@@ -71,6 +79,7 @@ const SIDEBAR_LINKS: [SidebarLink; 2] = [
 
 #[derive(PartialEq, Clone, Copy)]
 enum Page {
+    Crew,
     Start,
     Home,
     Library,
@@ -126,6 +135,7 @@ enum Confirm {
 }
 
 struct App {
+    desk: dispatch::Desk,
     game: Option<PathBuf>,
     persist: bool,
     cfg: Config,
@@ -230,6 +240,7 @@ struct App {
     /// the exe's icon frames put on the window (1.5.22), once
     icon_set: bool,
     /// the after-update step waits for the first refresh (the sideloader put right first), then runs once
+    continue_update: bool,
     after_update: bool,
 }
 
@@ -249,6 +260,7 @@ pub fn run(o: Opts) -> Res<()> {
     let persist = o.game.is_none();
     // --game, else the saved folder, else what Steam has (the full game before the demo)
     let game = o.game.clone().or_else(|| default_game(&cfg).ok().flatten().map(|x| x.0));
+    let game_for_resume=game.clone().filter(|_|o.shot.is_none());
     let page = match o.page.as_deref() {
         Some("library") => Page::Library,
         Some("workshop") => Page::Workshop,
@@ -261,6 +273,7 @@ pub fn run(o: Opts) -> Res<()> {
         Some("notes") => Page::Notes,
         Some("servers") => Page::Servers,
         Some("home") => Page::Home,
+        Some("crew") => Page::Crew,
         _ if o.pack.is_some() => Page::Packs,
         _ => Page::Start,
     };
@@ -269,7 +282,7 @@ pub fn run(o: Opts) -> Res<()> {
     let map_machine = if page == Page::Maps { o.pick.clone() } else { None };
     let mut app = App {
         game_text: game.as_ref().map(|g| g.display().to_string()).unwrap_or_default(),
-        game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), stuck: Default::default(), running_toast_look: None, picked: o.pick, search: String::new(),
+        desk: dispatch::Desk::new(), game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), stuck: Default::default(), running_toast_look: None, picked: o.pick, search: String::new(),
         pack_path: None, pack: None, pack_pick: BTreeSet::new(), allow_plugins: false, export_pick: None, export_name: "My Dirt Town mods".to_string(),
         with_game_files: false, confirm: Confirm::None, purge: false, shot: o.shot, frames: 0, shot_asked: false,
         srv_addr: String::new(), srv_list: Vec::new(), srv_note: String::new(), found: find_games(),
@@ -325,6 +338,7 @@ pub fn run(o: Opts) -> Res<()> {
         whats_new: false,
         click_frame: 0,
         icon_set: false,
+        continue_update: std::env::var_os("DT_FINISH_MOD_UPDATE").is_some_and(|v| game_for_resume.as_ref().is_some_and(|p|p.as_os_str()==v)),
         after_update: o.after_update,
     };
     // what's new: shown once after an update; a first install only remembers the version
@@ -981,11 +995,12 @@ fn sheet<R>(ui: &mut egui::Ui, fill: Color32, clip: bool, add: impl FnOnce(&mut 
         egui::Shape::rect_filled(rect, Rounding::same(2.0), fill),
     ];
     // the grid: a light line every 14 px, a slightly stronger one every 5th, as the game's notes
+    let strong_grid = if fill == TICKET { Color32::from_rgba_premultiplied(29,22,4,36) } else { Color32::from_rgba_premultiplied(11,18,25,40) };
     let grid = if fill == TICKET { Color32::from_rgba_premultiplied(0x10, 0x0c, 0x02, 14) } else { Color32::from_rgba_premultiplied(0x06, 0x10, 0x14, 16) };
     let mut k = 0;
     let mut y = rect.top() + 14.0;
     while y < rect.bottom() - 2.0 {
-        let s = if k % 5 == 4 { Stroke::new(1.0_f32, grid.gamma_multiply(1.8)) } else { Stroke::new(1.0_f32, grid) };
+        let s = if k % 5 == 4 { Stroke::new(1.0_f32, strong_grid) } else { Stroke::new(1.0_f32, grid) };
         shapes.push(egui::Shape::line_segment([egui::pos2(rect.left() + 1.0, y), egui::pos2(rect.right() - 1.0, y)], s));
         y += 14.0;
         k += 1;
@@ -993,7 +1008,7 @@ fn sheet<R>(ui: &mut egui::Ui, fill: Color32, clip: bool, add: impl FnOnce(&mut 
     let mut x = rect.left() + 14.0;
     k = 0;
     while x < rect.right() - 2.0 {
-        let s = if k % 5 == 4 { Stroke::new(1.0_f32, grid.gamma_multiply(1.8)) } else { Stroke::new(1.0_f32, grid) };
+        let s = if k % 5 == 4 { Stroke::new(1.0_f32, strong_grid) } else { Stroke::new(1.0_f32, grid) };
         shapes.push(egui::Shape::line_segment([egui::pos2(x, rect.top() + 1.0), egui::pos2(x, rect.bottom() - 1.0)], s));
         x += 14.0;
         k += 1;
@@ -1365,6 +1380,7 @@ impl App {
         self.update_rx = Some(rx);
     }
     fn maybe_auto_update_launcher(&mut self, ctx: &egui::Context) {
+        if self.continue_update {return;}
         if self.auto_update_checked || self.cfg.update_check == Some(false)
             || self.cfg.auto_update_launcher == Some(false) || self.shot.is_some()
             || self.update_later || self.loading.is_some() || self.job.is_some()
@@ -1404,7 +1420,7 @@ impl App {
         if self.auto_setup_attempted || self.cfg.auto_setup_mods == Some(false)
             || self.cfg.update_check == Some(false) || self.shot.is_some() || self.update_later
             || self.loading.is_some() || self.update_rx.is_some() || self.job.is_some()
-            || self.pack_path.is_some() || self.page != Page::Start
+            || self.pack_path.is_some() || (!self.continue_update && self.page != Page::Start)
         {
             return;
         }
@@ -1485,6 +1501,7 @@ impl App {
     }
     /// The cheap part of a refresh (no hashing): after a toggle or a move.
     fn reload_mods(&mut self) {
+        self.maps=None; self.maps_rx=None;
         self.ready=None;
         self.stamp_result=None;
         if let (Some(g), Some(d)) = (&self.game, self.data.as_mut()) {
@@ -1609,75 +1626,7 @@ impl App {
                 p.text(rect.center(), egui::Align2::CENTER_CENTER, "DIRT TOWN", egui::FontId::new(30.0, egui::FontFamily::Name(BOLD.into())), CARD);
             }
             ui.add_space(4.0);
-            let heading = ui.label(type_("MOD LAUNCHER", 14.0).color(YELLOW));
-            // Use the gap below the heading without moving the tab buttons.
-            let links = egui::Rect::from_min_size(heading.rect.left_bottom() + Vec2::new(0.0, 4.0), Vec2::new(186.0, 20.0));
-            let mut row = ui.child_ui(links, egui::Layout::left_to_right(egui::Align::Center), None);
-            sidebar_links(&mut row, &self.sidebar_icons);
-            ui.add_space(18.0);
-            let n_on = self.data.as_ref().map(|d| d.mods.iter().filter(|m| m.on).count()).unwrap_or(0);
-            let items = [
-                (Page::Start, "Start".to_string()),
-                (Page::Home, "Home".to_string()),
-                (Page::Library, format!("Library   {n_on}")),
-                (Page::Workshop, "Workshop".to_string()),
-                (Page::Maps, "Maps".to_string()),
-                (Page::Controls, "Controls".to_string()),
-                (Page::Packs, "Packs".to_string()),
-                (Page::Problems, if n_problems > 0 { format!("Problems   {n_problems}") } else { "Problems".to_string() }),
-                (Page::Servers, format!("Servers   {}", self.srv_list.len())),
-                (Page::Settings, "Settings".to_string()),
-                (Page::Help, "Help".to_string()),
-                (Page::Notes, "Release notes".to_string()),
-            ];
-            // 1.5.21: the buttons get shorter on a short window (38 points down to 28), so all of them fit above the
-            // footer, which before drew over the lower ones
-            let gap = ui.spacing().item_spacing.y;
-            let item_h = ((ui.available_height() - 20.0) / items.len() as f32 - gap).clamp(28.0, 38.0);
-            for (p, label) in items {
-                let on = self.page == p;
-                // the page you are on is a slip of paper; the others are chalk on the board
-                let col = if on { INK } else if p == Page::Problems && n_problems > 0 { Color32::from_rgb(0xf0, 0x7a, 0x62) } else { SIDE_MUTED };
-                let b = egui::Button::new(bold(label.to_uppercase(), 15.5).color(col)).fill(if on { CARD } else { SIDE }).stroke(Stroke::NONE).min_size(Vec2::new(186.0, item_h)).rounding(Rounding::same(2.0));
-                let r = ui.add(b);
-                if r.hovered() && !on {
-                    ui.painter().rect_stroke(r.rect, Rounding::same(2.0), Stroke::new(1.2_f32, SIDE_TEXT.gamma_multiply(0.5)));
-                }
-                if r.clicked() {
-                    self.page = p;
-                }
-            }
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                let build = match self.data.as_ref().and_then(|d| d.state.game.map(|g| (g.build, d.state.stock()))) {
-                    Some((b, true)) => format!("game build {b}"),
-                    Some((b, false)) => format!("game not stock (knows build {b})"),
-                    None => format!("knows builds {}", known_builds()),
-                };
-                let version = format!("launcher {} / sideloader {SIDELOADER_VERSION} / {build}", env!("CARGO_PKG_VERSION"));
-                // About (2026-12-06): the licence line, and whether this build opens locked packs. From the bottom up, and
-                // only the lines that fit under the buttons (1.5.21: they drew over the buttons); the version line first,
-                // and every line's words are in the version line's hover when they do not fit
-                let lines = [version.as_str(), crate::core::ABOUT_BUILD, crate::core::MADE_BY, crate::core::ABOUT_SHORT];
-                let w = ui.available_width();
-                let font = egui::FontId::new(11.0, egui::FontFamily::Monospace);
-                let mut left_out = Vec::new();
-                for (k, text) in lines.iter().enumerate() {
-                    let h = ui.fonts(|f| f.layout(text.to_string(), font.clone(), SIDE_MUTED, w).size().y);
-                    if !left_out.is_empty() || ui.available_height() < h + ui.spacing().item_spacing.y + 6.0 {
-                        left_out.push(*text);
-                        continue;
-                    }
-                    let r = ui.add(egui::Label::new(type_(*text, 11.0).color(SIDE_MUTED)).wrap());
-                    if k == 1 || k == 3 {
-                        r.on_hover_text(crate::core::ABOUT_LICENCE);
-                    }
-                }
-                if !left_out.is_empty() {
-                    // the lines left out, readable on the last line shown
-                    let rest = left_out.join("\n");
-                    ui.interact(ui.min_rect(), egui::Id::new("side_footer"), egui::Sense::hover()).on_hover_text(format!("{rest}\n\n{}", crate::core::ABOUT_LICENCE));
-                }
-            });
+            self.navigation(ui,n_problems);
         });
     }
 
@@ -1688,6 +1637,9 @@ impl App {
             if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
         }
         self.game_text = p.display().to_string();
+        self.desk.reset_game();
+        self.continue_update=false;
+        self.maps=None; self.maps_rx=None;
         self.game = Some(p);
         self.check_for_updates();
         self.data = None;
@@ -1737,16 +1689,26 @@ impl App {
             && release_set_from(&self.bundled_ok(), &d.state).is_empty());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
+            if ready && !self.desk.setup_details {
+                if let Some(game)=self.game.clone(){
+                    self.quick_play(ui,game);
+                    return;
+                }
+            }
+            if self.desk.setup_details && ui.button(if ready {"Back to Play"}else{"Back to Start"}).clicked(){self.desk.setup_details=false}
             banner_title(ui, if review {"CHECK YOUR MODS"} else if ready { "YOU'RE ALL SET" } else if no_mods { "GET THE MODS FIRST" } else { "LET'S GET YOU DIGGING" });
-            ui.label(type_(if review {"Review Workshop protection before playing. Use Problems to repair official files."} else if ready { "Press PLAY to verify official files and check Workshop mods before starting Dirt Town." } else { "Three steps. The launcher does the rest." }, 14.5).color(INK));
+            ui.label(type_(if review {"Review Workshop protection before playing. Use Problems to repair official files."} else if ready { "Press PLAY to verify official files and check Workshop mods before starting Dirt Town." } else { "Choose your game and follow the setup prompt." }, 14.5).color(INK));
             ui.add_space(16.0);
+            self.crash_warning(ui);
+            self.update_warning(ui);
             self.stuck_card(ui);
             // with no mods at all, step 2 offers the pack itself; the ticket shows only for a new launcher
             self.base_card(ui);
             if !no_mods || self.update.as_ref().map_or(false, |u| u.newer_launcher()) {
                 self.update_banner(ui);
             }
-            self.start_notes(ui);
+            if self.desk.setup_details { self.start_notes(ui); }
+            if !picked || self.desk.setup_details {
             // ---------------- 1. the game
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1775,6 +1737,7 @@ impl App {
                 });
             });
             ui.add_space(16.0);
+            }
             let Some(game) = self.game.clone() else {
                 news_card(ui, &self.news, &mut self.news_more);
                 return;
@@ -1828,7 +1791,14 @@ impl App {
                             ui.label(type_("Close the game first. It downloads beside the launcher, is checked, then set up.", 12.5).color(MUTED));
                         }
                         None => {
-                            ui.label(type_(if self.update_rx.is_some() { "Looking for the packs for your Steam build ..." } else { "The matching packs could not be found online. Check that update checks are enabled in Settings." }, 13.0).color(MUTED));
+                            if self.update_rx.is_none() && crate::core::is_public3(&st) && !installed.contains("dt_tools") {
+                                if big_button(ui,"RECOVER MODS",AMBER,INK,!busy){
+                                    self.start_setup(Some(crate::updater::recovery_release(&game)));
+                                }
+                                ui.label("Use the verified 1.5.45 packs for this build. Up to 2.2 GB.");
+                            }else{
+                                ui.label(type_(if self.update_rx.is_some() { "Looking for compatible packs ..." } else { "No matching packs found. Check More > Settings." }, 13.0).color(MUTED));
+                            }
                         }
                     }
                     return;
@@ -1880,6 +1850,10 @@ impl App {
                 });
             });
             ui.add_space(16.0);
+            if !self.desk.setup_details {
+                if ui.button("Game folder, custom mods and news").clicked(){self.desk.setup_details=true;}
+                return;
+            }
             // the News box sits under the PLAY ticket, so it never pushes the main buttons down
             news_card(ui, &self.news, &mut self.news_more);
             // ---------------- 3. your own mods
@@ -2385,6 +2359,8 @@ impl App {
                 step_head(ui, "", "Models and maps pack missing", false);
                 ui.add(egui::Label::new(type_(crate::updater::missing_base_message(dir.as_deref()), 13.5).color(RED)).wrap());
                 ui.add_space(6.0);
+                ui.hyperlink_to("Get the verified base pack from GitHub", "https://github.com/Componentopierce/dirttown-launcher/releases/tag/v1.5.24-packs");
+                if ui.add_enabled(!busy,egui::Button::new("Retry detection")).clicked(){self.check_for_updates()}
                 if let Some(dir) = dir {
                     if ui.add_enabled(!busy, egui::Button::new("OPEN FOLDER")).clicked() {
                         open_in_explorer(&dir);
@@ -2403,7 +2379,7 @@ impl App {
         if self.update_later || (self.base_gone && !u.newer_launcher()) {
             return;
         }
-        let launcher_only = self.base_gone;
+        let launcher_only = self.base_gone || (u.newer_launcher() && self.data.as_ref().is_some_and(|d|d.state.stock_game().is_none()));
         let busy = self.job.is_some();
         paper(ui, TICKET, |ui| {
             ui.set_width(ui.available_width());
@@ -2412,6 +2388,9 @@ impl App {
             let mut what = Vec::new();
             if let Some(p) = &u.base {
                 what.push(format!("the models and maps pack ({})", mb(p.size)));
+            }
+            if launcher_only && self.cfg.auto_setup_mods!=Some(false) {
+                ui.label("After restart the launcher will check for compatible mods and finish setup.");
             }
             if let Some(p) = u.pack.as_ref().filter(|_| !launcher_only) {
                 what.push(format!("the mods pack ({})", mb(p.size)));
@@ -2619,6 +2598,7 @@ no game folder picked
             egui::ScrollArea::vertical().id_source("backups").max_height(220.0).show(ui, |ui| {
                 for (i, b) in list.iter().enumerate().take(60) {
                     ui.horizontal(|ui| {
+                        self.desk.backup_photo(ui,b);
                         if ui.button("RESTORE").clicked() {
                             pick = Some(i);
                         }
@@ -2916,11 +2896,13 @@ no game folder picked
                     egui::ScrollArea::vertical().id_source("map_right").auto_shrink([false, false]).show(ui, |ui| {
                         let w = ui.available_width().min(560.0);
                         if let Some(m) = &picked {
-                            let key = format!("machine:{}", m.key());
+                            let mut paint=paint_of(m.paint);
+                            if let Some(color)=self.desk.preview_color(&m.key()){paint.paint=color}
+                            let key = format!("machine:{}:{:?}", m.key(),paint.paint);
                             let (g2, on2, m2) = (game.clone(), on.clone(), m.clone());
                             self.want_model(key, move |k| {
                                 let b = crate::spawns::machine_mesh(&g2, &on2, &m2).ok_or_else(|| format!("{} is not in the mods or the game", m2.mesh))?;
-                                crate::viewer::parse(&b, paint_of(m2.paint), k)
+                                crate::viewer::parse(&b, paint, k)
                             });
                             self.view_box(ui, Vec2::new(w - 12.0, 190.0));
                             ui.add_space(4.0);
@@ -3600,6 +3582,7 @@ no game folder picked
             ui.set_width(ui.available_width());
             ui.label(RichText::new("UPDATES").size(12.0).color(MUTED));
             // (the saves and beepers cards follow this one)
+            self.controller_setting(ui);
             let mut on = self.cfg.update_check != Some(false);
             if ui.checkbox(&mut on, "Look for a new launcher, mods and news on GitHub when the launcher starts").changed() {
                 self.cfg.update_check = Some(on);
@@ -3964,6 +3947,7 @@ impl eframe::App for App {
     /// counted from the first frame with the data in; "frame:@text" types text instead. A picture run then waits
     /// DT_LAUNCHER_SHOT_FRAME frames.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.desk.controller(_ctx,raw);
         let Ok(spec) = std::env::var("DT_LAUNCHER_CLICKS") else { return };
         if self.data.is_none() {
             return;
@@ -4030,6 +4014,7 @@ impl eframe::App for App {
         }
         if let Some(rx) = &self.update_rx {
             if let Ok(r) = rx.try_recv() {
+                if let Err(e)=&r { self.desk.update_error=Some(e.clone()); } else { self.desk.update_error=None; }
                 self.update = r.ok().filter(|u| u.anything());
                 self.update_rx = None;
                 self.look_for_base();
@@ -4042,7 +4027,12 @@ impl eframe::App for App {
                     // the new launcher is in place: start it and close this one
                     // with the arguments it was started with (a .dtpack to open, or a test's --shot)
                     if self.launcher_path.as_ref().is_some_and(|path| {
-                        std::process::Command::new(path).args(std::env::args_os().skip(1)).spawn().is_ok()
+                        let mut next=std::process::Command::new(path);
+                        next.env_remove("DT_FINISH_MOD_UPDATE");
+                        if let Some(game)=self.game.as_ref().filter(|_| self.cfg.auto_setup_mods!=Some(false)){
+                            next.env("DT_FINISH_MOD_UPDATE",game);
+                        }
+                        next.args(std::env::args_os().skip(1)).spawn().is_ok()
                     }) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         return;
@@ -4100,6 +4090,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(18.0))).show(ctx, |ui| { scene(ui, ui.clip_rect()); match self.page {
             Page::Start => self.start(ui),
             Page::Home => self.home(ui),
+            Page::Crew => self.dispatch(ui),
             Page::Library => self.library(ui),
             Page::Workshop => self.workshop_page(ui),
             Page::Maps => self.maps_page(ui),

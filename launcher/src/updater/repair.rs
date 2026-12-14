@@ -31,8 +31,8 @@ fn public_pair() -> [Asset; 2] {
             "dirttown_public_1.5.45.dtpack",
             "v1.5.45-packs",
             "dirttown_public_1.5.45.dtpublic36",
-            498764934,
-            "8636a42e030df5ef46a99c5c61efadd5d7db58c60fafda918303699fc9f74a23",
+            498764931,
+            "7190c8d79d8f29520472f6178d4b1e339fad5e748fb4fbb44430300b9aace5a5",
         ),
     ]
 }

@@ -14,7 +14,7 @@ type Index = BTreeMap<&'static str, (u64, &'static str)>;
 fn index() -> &'static Index {
     static INDEX: OnceLock<Index> = OnceLock::new();
     INDEX.get_or_init(|| {
-        include_str!("official_1544.tsv")
+        include_str!("official_1545.tsv")
             .lines()
             .map(|s| {
                 let mut parts = s.split('\t');
@@ -64,9 +64,10 @@ fn matches_file(path: &Path, len: u64, digest: &str, check: bool) -> bool {
 }
 
 pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
-    if !managed(game) || which_game(game).map(|g| g.build) != Some(PUBLIC3.build) {
+    if !managed(game) || !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926)) {
         return Health::default();
     }
+    let plugin_path=if which_game(game).is_some_and(|g|g.build==27366926){"dt_tools/dt_breaker_27366926.dll"}else{"dt_tools/dt_breaker_27345207.dll"};
     let mut out = Health {
         applicable: true,
         ..Default::default()
@@ -164,7 +165,7 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
             if out.changed.len() < 16 {
                 out.changed.push(path);
             }
-        } else if path == "dt_tools/dt_breaker_27345207.dll" {
+        } else if path == plugin_path {
             out.plugin = true;
         }
     }
@@ -264,7 +265,7 @@ pub fn conflicts(inv: &Inventory) -> Vec<String> {
 
 pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
     let state = audit(game, true, pr);
-    if !state.applicable && which_game(game).map(|g| g.build) != Some(PUBLIC3.build) {
+    if !state.applicable && !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926)) {
         return Ok(state);
     }
     if !state.changed.is_empty() {
@@ -311,7 +312,7 @@ mod tests {
     #[test]
     fn public_baseline_is_complete() {
         assert_eq!(reserved().len(), 93);
-        assert_eq!(index().len(), 918);
+        assert_eq!(index().len(), 1041);
         assert!(index()
             .values()
             .all(|(_, hash)| hash.len() == 64 && hash.bytes().all(|x| x.is_ascii_hexdigit())));

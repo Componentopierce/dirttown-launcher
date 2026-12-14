@@ -130,6 +130,17 @@ pub static PUBLIC3: KnownGame = KnownGame {
     installer_route: false,
     dtserver_join: false,
 };
+pub static PUBLIC4: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27366926,
+    exe_sha256: "c8569b9d05f75550d7adc4ef868e2826fe792bcf194290c20979ca76e01acf35",
+    pack_sha256: "fe1d13fd40eba34f324d5a571d3856a35e6f75bfa8083e9235ca8c1be89ce6aa",
+    exe_size: 33303552,
+    pack_size: 308961907,
+    installer_route: false,
+    dtserver_join: false,
+};
 pub static DEMO: KnownGame = KnownGame {
     name: "Dirt Town Demo",
     app_id: 5471710,
@@ -143,10 +154,10 @@ pub static DEMO: KnownGame = KnownGame {
 };
 /// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
 /// --game or the saved setting names the other.
-pub static GAMES: [&KnownGame; 8] = [&FULL, &PUBLIC3, &PUBLIC2, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
+pub static GAMES: [&KnownGame; 9] = [&FULL, &PUBLIC4, &PUBLIC3, &PUBLIC2, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
 /// Builds of one game whose mods are the same files: a pack made on one of them imports on the other (2026-12-06,
 /// the full game's public and staging branches; the sideloader ports the exe side per build).
-pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622, 27290801, 27345207]];
+pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622, 27290801, 27345207, 27366926]];
 pub fn same_family(a: u64, b: u64) -> bool {
     a == b || FAMILIES.iter().any(|f| f.contains(&a) && f.contains(&b))
 }
@@ -188,20 +199,24 @@ pub const PACK_EXTENSIONS: [&str; 4] = [PACK_EXT, BASE_EXT, PUBLIC_PACK_EXT, PUB
 // Public packs share the older family build in pack.toml. The plug-in list tells us
 // whether the Tools in that pack actually support the December 13 game.
 const PUBLIC3_DLL: &str = "dt_breaker_27345207.dll";
+const PUBLIC4_DLL: &str = "dt_breaker_27366926.dll";
+pub(crate) fn public_dll(st: &GameState) -> &'static str {
+    if st.stock_game().is_some_and(|g| g.build==PUBLIC4.build) { PUBLIC4_DLL } else { PUBLIC3_DLL }
+}
 pub(crate) fn is_public3(st: &GameState) -> bool {
-    st.stock_game().is_some_and(|g| g.build == PUBLIC3.build)
+    st.stock_game().is_some_and(|g| g.build == PUBLIC3.build || g.build == PUBLIC4.build)
 }
 
 pub fn public_tools_missing(game: &Path, st: &GameState) -> bool {
     if !is_public3(st) { return false; }
     let dir = game.join("mods/dt_tools");
-    !fs::metadata(dir.join(PUBLIC3_DLL)).is_ok_and(|m| m.is_file() && m.len() > 0)
-        || !read_card(&dir, "dt_tools").plugins.iter().any(|p| p == PUBLIC3_DLL)
+    !fs::metadata(dir.join(public_dll(st))).is_ok_and(|m| m.is_file() && m.len() > 0)
+        || !read_card(&dir, "dt_tools").plugins.iter().any(|p| p == public_dll(st))
 }
 
-fn public_tools_fit(m: &PackManifest) -> bool {
-    m.mods.iter().any(|md| md.id == "dt_tools" && md.plugins.iter().any(|p| p == PUBLIC3_DLL)
-        && md.files.iter().any(|f| f.path == PUBLIC3_DLL && f.size > 0))
+fn public_tools_fit(st:&GameState, m: &PackManifest) -> bool {
+    m.mods.iter().any(|md| md.id == "dt_tools" && md.plugins.iter().any(|p| p == public_dll(st))
+        && md.files.iter().any(|f| f.path == public_dll(st) && f.size > 0))
 }
 
 fn check_tools_version(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)]) -> Res<()> {
@@ -1765,8 +1780,8 @@ pub fn read_pack(path: &Path) -> Res<PackManifest> {
 /// Why a pack cannot go into this game, if it cannot: the build it was made for, the files in the game folder.
 pub fn pack_fits(m: &PackManifest, st: &GameState) -> Res<()> {
     if is_public3(st) && official(m) && (public_tools_update(m) || m.mods.iter().any(|md| md.id == "dt_tools"))
-        && !public_tools_fit(m) {
-        return Err(format!("This Tools pack lacks {PUBLIC3_DLL}. Press UPDATE to get Tools for Steam build {}.", PUBLIC3.build));
+        && !public_tools_fit(st,m) {
+        return Err(format!("This Tools pack lacks {}. Restore the matching pack beside this launcher.",public_dll(st)));
     }
     // a pack is for one build: the demo's mods do not go into the full game, nor the other way (2026-12-04)
     if let Some(g) = st.game {
@@ -4336,4 +4351,18 @@ fn december_13_public_build_uses_public_mods_only() {
     assert!(same_family(PUBLIC3.build, PUBLIC2.build));
     assert!(!same_family(PUBLIC3.build, STAGING4.build));
     assert!(!same_family(PUBLIC3.build, 27345208));
+}
+
+#[cfg(test)] mod steam_december_13 {
+    use super::*;
+    #[test] fn latest_game_needs_its_own_tools(){
+        let state = GameState {game:Some(&PUBLIC4),sure:true,told_by:"",steam_build:Some(27366926),steam_beta:None,exe:FileState::Stock,pack:FileState::Stock,exe_orig:false,pack_orig:false,sideloader:Sideloader::Current,old_route:Vec::new()};
+        assert!(is_public3(&state));
+        assert!(same_family(PUBLIC4.build,PUBLIC3.build));
+        assert!(!same_family(PUBLIC4.build,27366927));
+        assert_eq!(public_dll(&state),PUBLIC4_DLL);
+        assert!(GAMES.iter().any(|g| g.build==PUBLIC4.build));
+        assert!(SIDELOADER.windows(64).any(|x| x==PUBLIC4.exe_sha256.as_bytes()));
+        assert!(SIDELOADER.windows(64).any(|x| x==PUBLIC4.pack_sha256.as_bytes()));
+    }
 }

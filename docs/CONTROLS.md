@@ -231,6 +231,12 @@ For road sticks, see the C.A.E.G. Smooth Grading tab.
 
 The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one.
 
+## Weather and road work
+
+Open **Pause → Weather & Time**. Choose **No rain** to stop new rainfall, then **Done** and resume. The host controls rain, snow and temperature for the site. The time setting changes your own lighting. **Reset to site** clears the overrides.
+
+On the XL dozer, tap a steering key for a small correction or hold it for full steering. To loosen exposed asphalt, move forward with the blade lowered or hold the rock breaker against the surface while it runs. The AP655F uses the game's grade grid and respects the game's grid setting.
+
 ## C.A.E.G. Smooth Grading
 
 Use three or more ROAD sticks. The grid and blade follow the same curve. The host and guests can use all four grading actions.

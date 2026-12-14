@@ -73,7 +73,7 @@ pub struct Build {
     /// the owner colour site: add r,3 ; and r,3 ; lea ..,[r+r*2] ; lea ..,[rip+table] (register differs per build)
     pub colour_use: &'static [u8; 13],
 }
-pub const BUILDS: [Build; 7] = [
+pub const BUILDS: [Build; 8] = [
     // public 27140130: lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg (RVA 0xb53d8b)
     Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID, colour_use: &COLOUR_USE },
     // staging 27184849: lea r15,[rsp+250h] ; cmp r8d,3 ; jg (RVA 0xb9487a, function 0xb91780 = public 0xb50db0);
@@ -89,6 +89,7 @@ pub const BUILDS: [Build; 7] = [
     Build { id: 27290801, stamp: 0x6b1a_bb12, image_size: 0x0217_3000, cap: &CAP_PATTERN_STAGING3, cap_cmp_at: 8, away_mid: &AWAY_MID_STAGING3, colour_use: &COLOUR_USE_STAGING2 },
     // December 13 uses cmp r10d,3 followed by jle, test sil,sil, jne.
     Build { id: 27345207, stamp: 0x6b1d_9278, image_size: 0x021f_b000, cap: &[0x8d, 0x51, 0x18, 0x49, 0x39, 0xd0, 0x75, 0xa8, 0x41, 0x83, 0xfa, 0x3, 0x7e, 0x9, 0x40, 0x84, 0xf6, 0xf, 0x85], cap_cmp_at: 8, away_mid: &[0x2, 0x0, 0x0, 0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x2, 0x0, 0x0, 0xe8, 0x63, 0x65, 0xe2, 0x0, 0x48, 0x8b, 0xbc, 0x24, 0x88, 0x0, 0x0, 0x0, 0xba], colour_use: &COLOUR_USE_STAGING2 },
+    Build { id: 27366926, stamp: 0x6b1f_24c2, image_size: 0x021f_c000, cap: &[0x8d, 0x51, 0x18, 0x49, 0x39, 0xd0, 0x75, 0xa8, 0x41, 0x83, 0xfa, 0x3, 0x7e, 0x9, 0x40, 0x84, 0xf6, 0xf, 0x85], cap_cmp_at: 8, away_mid: &[0x2, 0x0, 0x0, 0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x2, 0x0, 0x0, 0xe8, 0xe3, 0x70, 0xe2, 0x0, 0x48, 0x8b, 0xbc, 0x24, 0x88, 0x0, 0x0, 0x0, 0xba], colour_use: &COLOUR_USE_STAGING2 },
 ];
 const CAP_PATTERN_STAGING3: [u8; 14] = [0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x02, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
 const AWAY_MID_STAGING3: [u8; 17] = [0x48, 0x8b, 0xbc, 0x24, 0xd0, 0x00, 0x00, 0x00, 0x41, 0xc7, 0x46, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
@@ -208,7 +209,7 @@ fn find_all(hay: &[u8], needle: &[u8]) -> Vec<usize> {
 
 /// Find the patch points in the .text bytes. `text_rva` is the section's RVA.
 pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
-    let cap_jg_rel_at = b.cap_cmp_at + if b.id == 27345207 { 11 } else { 6 };
+    let cap_jg_rel_at = b.cap_cmp_at + if matches!(b.id, 27345207 | 27366926) { 11 } else { 6 };
     let away_imm2_at = AWAY_MID_AT + b.away_mid.len();
     let hits = find_all(text, b.cap);
     if hits.len() != 1 {
@@ -260,10 +261,11 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
         27267753 => Some((0xaf4ec4, 0xb17ac4)),
         27290801 => Some((0xb2ee84, 0xb51a84)),
         27345207 => Some((0xba1aa4, 0xbc4ce2)),
+        27366926 => Some((0xba1ae4, 0xbc4d22)),
         _ => None,
     };
     let guest_welcome = if let Some((welcome_rva, _)) = guest_checks {
-        let (welcome, limit_at, rejection): (&[u8], usize, &[u8]) = if b.id == 27345207 {
+        let (welcome, limit_at, rejection): (&[u8], usize, &[u8]) = if matches!(b.id, 27345207 | 27366926) {
             // This build reads the guest slot into r9d instead of esi.
             (&[0x44,0x8b,0x8c,0x24,0xb0,1,0,0,0x41,0x8d,0x41,0xff,0x83,0xf8,2,0x0f,0x87], 14,
              &[0x41,0xb8,4,0,0,0,0x44,0x89,0xca,0x48,0x8d,0x0d])

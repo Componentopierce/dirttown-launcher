@@ -5,6 +5,25 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.45
+### Steam and the launcher
+- **Steam build 27366926** is supported. Update the launcher and Tools on each computer before playing together.
+- **Fix My Install** checks files for your build and downloads missing packs.
+- Workshop publishing checks remain in the game.
+
+### Weather and time
+- Open **Weather & Time** from pause. The host controls rain, snow and temperature. Water drains naturally.
+- Set local lighting by the hour or choose Dawn, Noon, Dusk or Night. **Reset to site** restores defaults.
+
+### Road work
+- **AP655F** uses the game's grade grid and transitions gradually from low pavement to the marked height.
+- Lower a moving dozer blade or run a rock breaker to loosen exposed asphalt up to 30 cm thick.
+- **Dozer XL** turns gently on short taps. Hold for full steering. Blade weight and pushing power are unchanged.
+
+### Ground paint
+- Ground spray paint is visible again, including after reloading a site.
+- On builds 27345207 and 27366926 the game's shaders replace the old Groomed Snow ridges.
+
 ## 1.5.44
 ### Dozer XL
 - **Original push** restores the 1.5.41 weight and track settings. Wet ground can show deeper ruts again.

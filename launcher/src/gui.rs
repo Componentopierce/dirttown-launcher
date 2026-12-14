@@ -1835,7 +1835,7 @@ impl App {
                 }
                 if tools_gap {
                     ui.label(bold("TOOLS UPDATE REQUIRED",16.0).color(RED));
-                    ui.label(type_("Steam build 27345207 needs dt_breaker_27345207.dll. Set up the matching Tools pack, then start the game once and refresh Problems.",14.0).color(INK));
+                    ui.label(type_("Tools must include the DLL for your Steam build. Set up the matching Tools pack, then start the game once and refresh Problems.",14.0).color(INK));
                 } else if fitting.is_none() {
                     let name = st.game.map_or("this game", |g| g.name);
                     ui.label(RichText::new(if self.bundled.is_empty() {
@@ -2289,7 +2289,7 @@ impl App {
                                     open_in_explorer(&home.join("mods"));
                                 }
                             });
-                            ui.add(egui::Label::new(type_("These are local mods. On build 27345207, joining downloads the host's game mods for that session. All players still need matching launcher tools.", 12.0).color(MUTED)).wrap());
+                            ui.add(egui::Label::new(type_("These are local mods. On supported Workshop builds, joining downloads the host's game mods for that session. All players still need matching launcher tools.", 12.0).color(MUTED)).wrap());
                             for g in gm {
                                 if !needle.is_empty() && !g.name.to_lowercase().contains(&needle) && !g.id.contains(&needle) {
                                     continue;
@@ -2584,7 +2584,7 @@ impl App {
                 "They only open with the official launcher from the releases page.",
             ]);
             section(ui, "Steam branches and game updates", &[
-                "The mods support Steam build 27345207 and earlier compatible builds. Mods stay off if Steam installs an unknown build. Press UPDATE to check for a compatible release.",
+                "The mods support Steam build 27366926 and earlier compatible builds. Mods stay off if Steam installs an unknown build. Press UPDATE to check for a compatible release.",
                 "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
             ]);
             section(ui, "Help and bugs", &[
@@ -3323,7 +3323,7 @@ no game folder picked
                         if let Some(path)=h.changed.first(){
                             ui.label(type_(format!("Check {path}. Open Problems and choose Fix My Install."),13.0).color(RED));
                         }
-                    } else {ui.label(type_("Official file checks require the public packs on build 27345207.",13.0).color(MUTED));}
+                    } else {ui.label(type_("Official file checks require the matching packs on build 27345207 or 27366926.",13.0).color(MUTED));}
                     ui.label(type_("Play checks official files and Workshop conflicts. Safe Mode pauses Workshop mods and keeps local mods and subscriptions in place.",13.0).color(MUTED));
                     if let Some(issue)=crate::guard::conflicts(inv).first(){ui.label(type_(issue,13.0).color(RED));}
                     if crate::switches::missed(inv){ui.label(type_("Workshop switches changed. Reapply Safe Mode or restore.",13.0).color(RED));}

@@ -100,6 +100,20 @@ const LOADERS_PUBLIC3: [(usize, usize, usize); 11] = [
     (0x1a6b68c, 0x1a6b7e8, 0x1a6b848), // dozer
     (0x1a6be51, 0x1a6bfb8, 0x1a6c018), // truck
 ];
+// Steam build 27366926
+const LOADERS_PUBLIC4: [(usize, usize, usize); 11] = [
+    (0x1a66b1c, 0x1a66c7b, 0x1a66cde), // feeder
+    (0x1a674e1, 0x1a67648, 0x1a676a8), // hauler
+    (0x1a67ea2, 0x1a6800b, 0x1a6806e), // wheel loaders
+    (0x1a68a71, 0x1a68bd8, 0x1a68c38), // bandvagn
+    (0x1a693bc, 0x1a69518, 0x1a69578), // dirtbike
+    (0x1a69c21, 0x1a69d88, 0x1a69de8), // hooklift
+    (0x1a6a6a1, 0x1a6a808, 0x1a6a868), // compactor
+    (0x1a6ae27, 0x1a6af8b, 0x1a6afee), // excavator
+    (0x1a6bb8c, 0x1a6bce8, 0x1a6bd48), // snowmobile
+    (0x1a6c24c, 0x1a6c3a8, 0x1a6c408), // dozer
+    (0x1a6ca11, 0x1a6cb78, 0x1a6cbd8), // truck
+];
 
 unsafe fn rd(base: usize, rva: usize, n: usize) -> &'static [u8] {
     std::slice::from_raw_parts((base + rva) as *const u8, n)
@@ -177,6 +191,7 @@ pub unsafe fn apply(base: usize, build: u32) -> Result<(usize, String), String> 
         crate::BUILD_STAGING4 => (0x5aa9e4, 0x10, 0xe2de40, 0x1b0e710, 0x150, &LOADERS_STAGING4),
         crate::BUILD_PUBLIC2 => (0x5e2ae4, 0x10, 0xe688c0, 0x1b4e510, 0x150, &LOADERS_PUBLIC2),
         crate::BUILD_PUBLIC3 => (0x650ac4, 0x10, 0xed1dc0, 0x1bc8a50, 0x150, &LOADERS_PUBLIC3),
+        crate::BUILD_PUBLIC4 => (0x650ac4, 0x10, 0xed1e00, 0x1bc9610, 0x150, &LOADERS_PUBLIC4),
         _ => return Err(format!("variants are unavailable on build {build}")),
     };
     let pe = base + *((base + 0x3c) as *const u32) as usize;

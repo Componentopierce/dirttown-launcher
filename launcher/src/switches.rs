@@ -222,8 +222,8 @@ fn change(home: &Path, inv: &Inventory, action: Action) -> Res<String> {
 }
 pub fn apply(game: &Path, action: Action) -> Res<String> {
     need_closed(game)?;
-    if which_game(game).map(|g| g.build) != Some(PUBLIC3.build) {
-        return Err("Workshop switching requires build 27345207.".into());
+    if !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926)) {
+        return Err("Workshop switching requires build 27345207 or 27366926.".into());
     }
     let h =
         data_home(game).ok_or("Start Dirt Town once to create your settings, then close it.")?;

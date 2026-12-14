@@ -6,9 +6,7 @@ A small launcher that puts mods into **Dirt Town** (Steam) for you. You need the
 
 ## For players: set up in three clicks
 
-1. Download the ZIP for your Steam branch from the [latest release](https://github.com/Componentopierce/dirttown-launcher/releases/latest).
-   Use `DirtTown-Mods-1.5.0.zip` on public, or `DirtTown-Mods-Staging-27236198-1.5.0.zip` on staging build 27236198.
-   Extract it and keep the included `.dtpack` beside `DirtTownLauncher.exe`.
+1. Download [DirtTownLauncher.exe](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) into its own folder. If you already have the launcher, close Dirt Town and choose **Update**.
 2. Start `DirtTownLauncher.exe`.
    - **Step 1:** click your game, **Dirt Town** or **Dirt Town Demo**. The launcher finds them through Steam.
      If yours isn't listed, use **Somewhere else ...** and pick the folder that holds `dirttown.exe`.
@@ -27,9 +25,9 @@ Installed Files > Verify integrity of game files**.
 After a Steam update, the mods switch themselves off and the game runs without them until a new release comes out.
 
 **Which build do I have?** The Problems page shows your Steam build. The full collection works on
-27345207 (the public build since 2026-12-13), 27290801, 27140130, 27184849 and 27212622. Build 27236198 uses its own smaller pack. If you switched to staging
+27366926, 27345207, 27290801, 27140130, 27184849 and 27212622. Build 27236198 uses its own smaller pack. If you switched to staging
 with mods already installed, turn off any mods the launcher lists as incompatible, then press **Set Up Mods**.
-For multiplayer, use matching Steam builds, launcher tools and mod order. On build 27345207, joining a host downloads native game mods for that session. Update the launcher on each computer to get the compatible tools.
+For multiplayer, use matching Steam builds, launcher tools and mod order. On builds 27345207 and 27366926, joining a host downloads native game mods for that session. Update the launcher on each computer to get the compatible tools.
 
 ## What's in the launcher
 

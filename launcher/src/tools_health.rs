@@ -10,20 +10,21 @@ const OLD: [&str; 4] = [
 ];
 const RELEASE_37: &str = "a2645025a9b726c65ca32cce4a87bed7229b539d47fb4dfb878e1830e20fa133";
 
-fn old_issue(i: &StartIssue) -> bool {
+fn old_issue(i: &StartIssue,build:&str) -> bool {
     if i.mod_id != "dt_tools" {
         return false;
     }
     let Some(p) = i.text.strip_prefix("the plug-in ").and_then(|s| {
-        s.strip_suffix(
-            " was not made for build 27345207 (no dt_build_27345207 in the file); not loaded",
-        )
+        s.strip_suffix(&format!(" was not made for build {build} (no dt_build_{build} in the file); not loaded")[..])
     }) else {
         return false;
     };
-    OLD.contains(&p.rsplit(['\\', '/']).next().unwrap_or(""))
+    (build=="27366926" && p.ends_with(DLL)) || OLD.contains(&p.rsplit(['\\', '/']).next().unwrap_or(""))
 }
-fn check(game: &Path) -> Result<(), String> {
+#[cfg(test)]
+fn check(game:&Path)->Result<(),String>{check_build(game,DLL,"27345207")}
+fn check_build(game:&Path,dll:&str,build:&str)->Result<(),String>{
+    let marker=format!("dt_build_{build}");
     let dir = game.join("mods/dt_tools");
     let card = fs::read_to_string(dir.join("mod.toml"))
         .ok()
@@ -32,16 +33,16 @@ fn check(game: &Path) -> Result<(), String> {
     if !card
         .get("plugins")
         .and_then(|x| x.as_array())
-        .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(DLL)))
+        .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(dll)))
     {
-        return Err(format!("The installed Tools pack does not list {DLL}."));
+        return Err(format!("The installed Tools pack does not list {dll}."));
     }
-    let p = dir.join(DLL);
+    let p = dir.join(dll);
     if !p.is_file() {
-        return Err(format!("The installed Tools pack is missing {DLL}."));
+        return Err(format!("The installed Tools pack is missing {dll}."));
     }
-    let digest = sha_file(&p).map_err(|_| format!("Windows could not read {DLL}."))?;
-    if digest != RELEASE_37 {
+    let digest = sha_file(&p).map_err(|_| format!("Windows could not read {dll}."))?;
+    if build!="27345207" || digest != RELEASE_37 {
         let list = fs::read_to_string(game.join("mods/.installed/dt_tools.toml"))
             .ok()
             .and_then(|s| s.parse::<toml::Table>().ok());
@@ -49,39 +50,43 @@ fn check(game: &Path) -> Result<(), String> {
             l.get("file")?
                 .as_array()?
                 .iter()
-                .find(|f| f.get("path").and_then(|x| x.as_str()) == Some(DLL))?
+                .find(|f| f.get("path").and_then(|x| x.as_str()) == Some(dll))?
                 .get("sha256")?
                 .as_str()
         });
         if expected != Some(&digest)
             || !fs::read(&p).is_ok_and(|v| {
-                v.windows(b"dt_build_27345207".len())
-                    .any(|w| w == b"dt_build_27345207")
+                v.windows(marker.as_bytes().len())
+                    .any(|w| w == marker.as_bytes())
             })
         {
-            return Err(format!("Could not verify {DLL} against the tools pack."));
+            return Err(format!("Could not verify {dll} against the tools pack."));
         }
     }
     Ok(())
 }
 pub fn explain(game: &Path, last: &mut LastStart) {
+    let (build,dll)=match last.build_note.as_str(){
+        "stock build 27366926"=>("27366926","dt_breaker_27366926.dll"),
+        "stock build 27345207"=>("27345207",DLL),
+        _=>return,
+    };
     if !last.build_ok
-        || last.build_note != "stock build 27345207"
-        || !last.issue.iter().any(old_issue)
+        || !last.issue.iter().any(|i|old_issue(i,build))
     {
         return;
     }
     let running = last
         .features
         .iter()
-        .any(|f| f == "plugin:dt_breaker_27345207.dll");
-    last.issue.retain(|i| !old_issue(i));
+        .any(|f| f == &format!("plugin:{dll}"));
+    last.issue.retain(|i| !old_issue(i,build));
     if running {
         return;
     }
-    let text=match check(game){
-        Err(reason)=>format!("Tools did not run. {reason} Close Dirt Town, update the launcher and mods to 1.5.37 or later, then use FIX MY INSTALL. Leave older DLLs in place."),
-        Ok(())=>format!("Tools did not run at the last start. {DLL} is now installed and verified. Start Dirt Town once, then refresh Problems to confirm it loaded. If it still fails, use COPY REPORT."),
+    let text=match check_build(game,dll,build){
+        Err(reason)=>format!("Tools did not run. {reason} Close Dirt Town, restore the matching Tools and launcher, then use FIX MY INSTALL. Leave older DLLs in place."),
+        Ok(())=>format!("Tools did not run at the last start. {dll} is now installed and verified. Start Dirt Town once, then refresh Problems to confirm it loaded. If it still fails, use COPY REPORT."),
     };
     last.issue.push(StartIssue {
         mod_id: "dt_tools".into(),

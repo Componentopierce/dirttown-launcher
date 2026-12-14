@@ -199,7 +199,7 @@ fn cli(args: &[String]) -> Res<()> {
     if cmd == "protection" {
         let game = resolve_game(opt("--game"))?;
         let result = guard::check(&game, &Progress::default(), false)?;
-        if !result.applicable {return Err("No managed public installation on build 27345207 was found.".into());}
+        if !result.applicable {return Err("No managed public installation on build 27345207 or 27366926 was found.".into());}
         println!("Loader verified. Tools active {}. {} official mods checked. Custom settings {:?}.",result.plugin,result.checked,result.custom);
         return Ok(());
     }

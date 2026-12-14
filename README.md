@@ -1,8 +1,15 @@
-# Dirt Town Launcher
+<p align="center"><img src="launcher/icons/launcher_256.png" width="96" alt="DT"></p>
+<h1 align="center">Dirt Town Launcher</h1>
+<p align="center">Install mods, pick your machines and build roads with friends in Dirt Town on Steam.</p>
+<p align="center">
+  <strong><a href="https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe">Download for Windows</a></strong> ·
+  <a href="https://github.com/Componentopierce/dirttown-launcher/releases/latest">Release notes</a> ·
+  <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
+</p>
 
-A small launcher that puts mods into **Dirt Town** (Steam) for you. You need the game and this launcher. Nothing else.
+![The Cat AP655F laying a strip of asphalt on Kingfisher Reach](docs/gameplay/kingfisher-paver.jpg)
 
-![The launcher, then the game starting with the mods](docs/launcher.gif)
+*Kingfisher Reach with the optional Cat AP655F paver mod.* [See the spawner and overlays](#in-game-gallery)
 
 ## For players: set up in three clicks
 
@@ -29,6 +36,34 @@ After a Steam update, the mods switch themselves off and the game runs without t
 with mods already installed, turn off any mods the launcher lists as incompatible, then press **Set Up Mods**.
 For multiplayer, use matching Steam builds, launcher tools and mod order. On builds 27345207 and 27366926, joining a host downloads native game mods for that session. Update the launcher on each computer to get the compatible tools.
 
+## In-game gallery
+
+### Pick a machine
+
+Open **Spawner** to search stock and modded equipment together. Select a machine, choose a setup and use **Bring to me** or **Pick spot** to place it. The setups you see depend on your installed packs.
+
+| Kubota KX080-4 | Cat D8T |
+| --- | --- |
+| [![Excavator setup picker with a tilt bucket, drill and hammer](docs/gameplay/spawner-kubota.jpg)](docs/gameplay/spawner-kubota.jpg) | [![D8T setup picker with Heavy Weathering selected](docs/gameplay/spawner-d8t.jpg)](docs/gameplay/spawner-d8t.jpg) |
+| Change attachments before delivery. | Choose a finish and preview the machine. |
+
+### From the spawner to the job site
+
+| Five D8T finishes | Heavy Weathering in use |
+| --- | --- |
+| ![Five dozers parked side by side, from Factory Yellow to Boneyard Edition](docs/gameplay/d8t-lineup.jpg) | ![Close view of the weathered D8T cutting into the soil](docs/gameplay/d8t-weathering.jpg) |
+
+### In-game overlays
+
+| Weather & Time | Smooth Grading |
+| --- | --- |
+| [![Weather controls with rain off and time held at noon](docs/gameplay/weather-time.jpg)](docs/gameplay/weather-time.jpg) | [![C.A.E.G. Smooth Grading settings with strength at 25 percent](docs/gameplay/smooth-grading.jpg)](docs/gameplay/smooth-grading.jpg) |
+| The host controls weather. Changing the hour only affects your view. | Adjust smoothing strength or snap to grade with the grading mod. |
+
+![Overhead view of the AP655F with red and blue grade contours beside the screed](docs/gameplay/cut-fill.jpg)
+
+*The cut and fill overlay shows where the ground changes height on either side of the paving pass.*
+
 ## What's in the launcher
 
 - **Library:** every mod in load order, switched on and off with a tick. A mod's machine turns in a 3D viewer
@@ -41,6 +76,11 @@ For multiplayer, use matching Steam builds, launcher tools and mod order. On bui
   menu that Home opens, comes with the mods but is unticked. Tick **Dirt Town Trainer** in the Library to use it. It's
   for single player: it changes game data, so friends who join you need it ticked too.
 
+<details>
+<summary>Launcher walkthrough, library, maps and controls</summary>
+
+![The launcher, then the game starting with the mods](docs/launcher.gif)
+
 ![The library with the 3D viewer](docs/library.png)
 
 ![Machines on any map](docs/maps.png)
@@ -48,6 +88,8 @@ For multiplayer, use matching Steam builds, launcher tools and mod order. On bui
 ![The controls](docs/controls.png)
 
 ![The mod manager in the game](docs/ingame_manager.png)
+
+</details>
 
 ## Adding your own mods
 
@@ -110,5 +152,7 @@ can open them. The key isn't in this repository. A launcher you build from this 
 and tells you that a locked pack needs the official launcher.
 
 ## Support
+
+[Join the Dirt Town crew in Paedros community](https://discord.gg/5VGJ7zu8WS) to find a multiplayer crew in **#dt-general**, check **#dt-updates** or pick up a job in **#dt-work-orders**. Open **Channels & Roles → Customize** to opt into beta testing or mod announcements.
 
 If you like these mods, you can [buy me a coffee on Ko-fi](https://ko-fi.com/mrniceguy412).

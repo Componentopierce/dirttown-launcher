@@ -1,0 +1,79 @@
+name: Discord launcher releases
+on:
+  release:
+    types: [published]
+  workflow_dispatch: {} # Read-only check of the latest launcher and its pack release.
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    if: github.repository == 'Componentopierce/dirttown-launcher' && (github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !github.event.release.draft && !endsWith(github.event.release.tag_name, '-packs')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check the download and announce stable launcher releases
+        env:
+          DISCORD_URL: ${{ secrets.DT_LAUNCHER_RELEASE_WEBHOOK }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time
+          from urllib.request import Request, urlopen
+
+          base = "https://api.github.com/repos/Componentopierce/dirttown-launcher/releases/"
+          def github(path):
+              req = Request(base + path, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]})
+              with urlopen(req, timeout=15) as response:
+                  return json.load(response)
+
+          def download(release):
+              if (release["draft"] or release["prerelease"] or not release["published_at"]
+                      or release["tag_name"].lower().endswith("-packs")):
+                  return None
+              return next((a["browser_download_url"] for a in release["assets"]
+                           if a["name"] == "DirtTownLauncher.exe" and a["state"] == "uploaded"
+                           and a["size"] > 0), None)
+
+          hook = os.environ["DISCORD_URL"]
+          if not re.fullmatch(r"https://discord\.com/api/webhooks/[0-9]+/[A-Za-z0-9._-]+", hook):
+              raise SystemExit("Missing or invalid Discord webhook")
+          def discord(body=None):
+              req = Request(hook + ("?wait=true" if body else ""),
+                            data=json.dumps(body).encode() if body else None,
+                            headers={"Content-Type":"application/json", "User-Agent":"DirtTownLauncher/1.0"})
+              with urlopen(req, timeout=20) as response:
+                  if json.load(response)["channel_id"] != "1582130786469945434":
+                      raise SystemExit("Unexpected Discord channel")
+
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              release = github("latest")
+              assert download(release)
+              assert not download(github("tags/" + release["tag_name"] + "-packs"))
+              for change in ({"draft": True}, {"prerelease": True}, {"assets": []}):
+                  assert not download({**release, **change})
+              discord()
+              print("Verified", release["tag_name"], "and #dt-updates. Excluded packs, drafts, prereleases and missing downloads. No post sent.")
+              raise SystemExit(0)
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+              event = json.load(f)
+          if event.get("action") != "published":
+              raise SystemExit(0)
+          for delay in (0, 10, 20, 30):
+              time.sleep(delay)
+              release = github(str(event["release"]["id"]))
+              url = download(release)
+              if url:
+                  break
+          if not url:
+              print("No uploaded launcher found. No post sent.")
+              raise SystemExit(0)
+          discord()
+          discord({"allowed_mentions": {"parse": []}, "embeds": [{
+              "title": "Dirt Town Launcher " + release["tag_name"][:100],
+              "url": release["html_url"], "color": 16365600,
+              "description": f"[Download DirtTownLauncher.exe]({url}) • [Release notes]({release['html_url']})\n\nAlready installed? Close Dirt Town and choose **Update** in the launcher."
+          }]})
+          PY

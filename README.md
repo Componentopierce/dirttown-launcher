@@ -60,6 +60,12 @@ Open **Spawner** to search stock and modded equipment together. Select a machine
 | [![Weather controls with rain off and time held at noon](docs/gameplay/weather-time.jpg)](docs/gameplay/weather-time.jpg) | [![C.A.E.G. Smooth Grading settings with strength at 25 percent](docs/gameplay/smooth-grading.jpg)](docs/gameplay/smooth-grading.jpg) |
 | The host controls weather. Changing the hour only affects your view. | Adjust smoothing strength or snap to grade with the grading mod. |
 
+### World Radio
+
+Drag the globe and scroll to zoom in on a cluster of stations. Press **S** to search, **F** to save a favourite and **L** to find it again.
+
+![World Radio showing station clusters across North America and the live player](docs/gameplay/world-radio.jpg)
+
 ## What's in the launcher
 
 - **Library:** every mod in load order, switched on and off with a tick. A mod's machine turns in a 3D viewer

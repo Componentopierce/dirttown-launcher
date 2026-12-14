@@ -394,7 +394,7 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     // This runs on the update worker. Check only assets the release actually names.
     let mut r = check_from(&v, published, &[], build)?;
     // Current public build can recover even if GitHub only returns part of its release history.
-    if r.base.is_none() && matches!(build,Some(27345207|27366926)) && r.version==(1,5,45)
+    if r.base.is_none() && matches!(build,Some(27345207|27366926)) && matches!(r.version,(1,5,45 | 46))
         && latest_url()==LATEST && std::env::var_os("DT_LAUNCHER_RELEASES_URL").is_none() {
         let [base,tools]=repair::public_pair();
         r.base=Some(base);

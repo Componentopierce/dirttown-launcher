@@ -50,7 +50,8 @@ jobs:
           if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
               release = github("latest")
               assert download(release)
-              assert not download(github("tags/" + release["tag_name"] + "-packs"))
+              # Launcher-only releases reuse a previous pack. Test the tag filter independently.
+              assert not download({**release, "tag_name": release["tag_name"] + "-packs"})
               for change in ({"draft": True}, {"prerelease": True}, {"assets": []}):
                   assert not download({**release, **change})
               discord()

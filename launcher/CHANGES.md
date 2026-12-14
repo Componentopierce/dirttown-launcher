@@ -5,8 +5,9 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
-## 1.5.46-preview.3
-### Crew preview
+## 1.5.46
+### Launcher and Crew HQ
+- This launcher update keeps the 1.5.45 Tools pack and sideloader 2.2.10. Close Dirt Town before updating.
 - **Start** takes you straight to Play when mods are ready. Choose Setup and news for the full checklist.
 - **Work orders** is a wishlist for new mods, upgrades and other ideas. Use **Report a bug** for problems.
 - **Crew HQ** copies your draft and opens the matching Discord channel. Paste, review and send it there.

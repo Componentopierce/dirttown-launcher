@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "dirttown-launcher"
-version = "1.5.46-preview.3"
+version = "1.5.46"
 dependencies = [
  "dtcrypt",
  "eframe",

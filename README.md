@@ -11,7 +11,7 @@
 
 *Kingfisher Reach with the optional Cat AP655F paver mod.* [See the spawner and overlays](#in-game-gallery)
 
-## For players: set up in three clicks
+## Installing and updating
 
 1. Download [DirtTownLauncher.exe](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) into its own folder. If you already have the launcher, close Dirt Town and choose **Update**.
 2. Start `DirtTownLauncher.exe`.
@@ -26,12 +26,12 @@ To play together, everyone needs the same mods. One of you presses **HOST** in t
 ### What it changes
 
 It adds one file, `version.dll`, next to the game, plus a `mods` folder. It never changes `dirttown.exe` or
-`data.pack`. To go back to the plain game, open **Settings** and press **Remove**, or in Steam run **Properties >
+`data.pack`. To go back to the plain game, open **More > Settings** and press **Remove**, or in Steam run **Properties >
 Installed Files > Verify integrity of game files**.
 
 After a Steam update, the mods switch themselves off and the game runs without them until a new release comes out.
 
-**Which build do I have?** The Problems page shows your Steam build. The full collection works on
+**Which build do I have?** **More > Problems** shows your Steam build. The full collection works on
 27366926, 27345207, 27290801, 27140130, 27184849 and 27212622. Build 27236198 uses its own smaller pack. If you switched to staging
 with mods already installed, turn off any mods the launcher lists as incompatible, then press **Set Up Mods**.
 For multiplayer, use matching Steam builds, launcher tools and mod order. On builds 27345207 and 27366926, joining a host downloads native game mods for that session. Update the launcher on each computer to get the compatible tools.
@@ -68,18 +68,24 @@ Drag the globe and scroll to zoom in on a cluster of stations. Press **S** to se
 
 ## What's in the launcher
 
-- **Library:** every mod in load order, switched on and off with a tick. A mod's machine turns in a 3D viewer
+[Read the launcher and Crew HQ guide](docs/CREW.md) for installation, shared setups and Discord help.
+
+- **Crew HQ > Work orders** opens the mod wishlist. Suggest a new mod, upgrade or other idea.
+- **Crew HQ > Report a bug** prepares a separate message for the bug channel. Select **Copy & open Discord**, paste with Ctrl+V, review and send.
+- **Crew HQ > Crew setups** lets friends compare saved mod lists and load order. Importing a setup shows a preview before you apply it.
+
+- **Mods > Library** shows every mod in load order, switched on and off with a tick. A mod's machine turns in a 3D viewer
   (drag to turn, wheel to zoom), read straight from the mod.
-- **Maps:** put any machine on any map. Pick a machine, pick a map, press **ADD TO MAP**. The launcher keeps it in
+- **Garage > Maps** lets you put any machine on any map. Pick a machine, pick a map, press **ADD TO MAP**. The launcher keeps it in
   its own mod (`mods\my_spawns`), so no other mod's files change.
-- **Controls:** the keyboard and controller keys for every kind of machine, the mods' own keys included.
+- **More > Controls** lists the keyboard and controller keys for every kind of machine, the mods' own keys included.
 - **In the game:** a **MODS** button on the start screen opens the same mod manager, in the same look.
 - **Optional trainer:** [Dirt Town Trainer](https://github.com/veilednet/DirtTownTrainer) by veilednet (MIT), a cheat
   menu that Home opens, comes with the mods but is unticked. Tick **Dirt Town Trainer** in the Library to use it. It's
   for single player: it changes game data, so friends who join you need it ticked too.
 
 <details>
-<summary>Launcher walkthrough, library, maps and controls</summary>
+<summary>Earlier launcher walkthrough, library, maps and controls</summary>
 
 ![The launcher, then the game starting with the mods](docs/launcher.gif)
 
@@ -95,7 +101,7 @@ Drag the globe and scroll to zoom in on a cluster of stations. Press **S** to se
 
 ## Adding your own mods
 
-On the start page, under **3. Your own mods**:
+On **Start**, open **Setup and news** or **Game folder, custom mods and news**. Look under **Your own mods**.
 
 - **Add a mod folder ...**: a folder that holds a `mod.toml`.
 - **Add a mod .zip ...**: a zip you downloaded. The launcher finds the mod inside it.
@@ -155,6 +161,6 @@ and tells you that a locked pack needs the official launcher.
 
 ## Support
 
-[Join the Dirt Town crew in Paedros community](https://discord.gg/5VGJ7zu8WS) to find a multiplayer crew in **#dt-general**, check **#dt-updates** or pick up a job in **#dt-work-orders**. Open **Channels & Roles → Customize** to opt into beta testing or mod announcements.
+[Join the Dirt Town crew in Paedros community](https://discord.gg/5VGJ7zu8WS) to find a multiplayer crew in **#dt-general**, check **#dt-updates** or suggest a mod in **#dt-work-orders**. Open **Channels & Roles → Customize** to opt into beta testing or mod announcements.
 
 If you like these mods, you can [buy me a coffee on Ko-fi](https://ko-fi.com/mrniceguy412).

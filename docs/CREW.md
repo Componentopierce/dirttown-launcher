@@ -1,6 +1,6 @@
-# Dirt Town Launcher 1.5.46-preview.3
+# Dirt Town Launcher 1.5.46
 
-Keep the preview executable in its own folder. It uses the game and mods selected in the launcher. Setup, repairs and profile changes affect the selected game, including when the stable launcher starts it later. Automatic updates and mod setup follow your existing preferences. Keep your stable download.
+Close Dirt Town and choose **Update** in the launcher. For a first install, [download the Windows launcher](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) into its own folder. This version uses the 1.5.45 Tools pack and sideloader 2.2.10.
 
 ## Finding things
 
@@ -34,10 +34,3 @@ Mark a setup as working before experimenting. To undo a switch, choose Preview p
 ## Local settings and save backups
 
 The crew file is stored next to config.toml in the launcher's settings folder. Keep a copy of crew.json if you move to another PC. In the save restoration list, + Photo attaches a local thumbnail to an existing backup. It does not modify the save.
-
-## Before a public release
-
-- On a disposable install, test a clean setup, an update from a previous executable, interrupted transport, insufficient storage, a missing base pack, rollback and cancellation.
-- Recheck reports [#1](https://github.com/Componentopierce/dirttown-launcher/issues/1), [#2](https://github.com/Componentopierce/dirttown-launcher/issues/2) and [#3](https://github.com/Componentopierce/dirttown-launcher/issues/3). In a two-player session, test Esc while the spawner is open and closed, guest spawning on and off, and a preplaced truck versus a newly spawned one.
-- Confirm controller focus and save recovery on a test installation. Review any support report before sharing it.
-- Public Discord release notifications remain separate from branch checks and preview builds.

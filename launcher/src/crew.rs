@@ -20,27 +20,16 @@ pub struct Profile {
     pub fleet: BTreeSet<String>,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct Order {
-    pub title: String,
-    pub map: String,
-    pub equipment: String,
-    pub crew: String,
-    pub hours: f32,
-    pub profile: String,
-    pub stage: usize,
-    #[serde(default)]
-    pub notes: String,
-}
-#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Book {
-    pub company: String,
+    // Keep older local records intact when saving new settings.
+    #[serde(flatten)]
+    legacy: BTreeMap<String, serde_json::Value>,
     pub profiles: Vec<Profile>,
     pub previous: Option<Profile>,
     pub favorites: BTreeSet<String>,
     pub fleets: BTreeMap<String, BTreeSet<String>>,
     pub fleet: String,
-    pub orders: Vec<Order>,
     pub pad: bool,
     pub paint: BTreeMap<String, [u8; 3]>,
 

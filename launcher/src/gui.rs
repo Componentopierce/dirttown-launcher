@@ -6,6 +6,7 @@
 //! Long jobs (hashing the pack, import, export) run on a worker thread; the window shows their progress.
 
 mod dispatch;
+mod feedback;
 use crate::core::*;
 use eframe::egui::{self, Color32, RichText, Rounding, Stroke, Vec2};
 use std::collections::BTreeSet;

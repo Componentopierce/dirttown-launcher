@@ -1,10 +1,11 @@
 use super::*;
-use crate::crew::{self, Book, Order, Profile};
+use crate::crew::{self, Book, Profile};
 use std::fs;
 const MODS: &str = "https://discord.gg/5VGJ7zu8WS";
 const CREW: &str = "https://discord.com/channels/1371273090486767707/1582132813656891504";
-const BUGS: &str = "https://discord.com/channels/1371273090486767707/1582132903712923783";
-const TABS: [&str; 10] = [
+const REPORT: usize = 10;
+const START: usize = 11;
+const TABS: [&str; 11] = [
     "Crew HQ",
     "Crew setups",
     "Equipment",
@@ -15,6 +16,7 @@ const TABS: [&str; 10] = [
     "Mods",
     "Garage",
     "More",
+    "Report a bug",
 ];
 const SHOTS: [(&str, &[u8]); 7] = [
     (
@@ -58,8 +60,8 @@ pub(super) struct Desk {
     filter: String,
     fleet_name: String,
     preview: Option<Profile>,
-    order: Order,
-    new_job: bool,
+    request: feedback::Draft,
+    bug: feedback::Draft,
     shot: usize,
     custom: Vec<PathBuf>,
     texture: Option<(usize, egui::TextureHandle)>,
@@ -71,7 +73,10 @@ pub(super) struct Desk {
 }
 impl Desk {
     pub(super) fn new() -> Self {
-        let mut d = Self::default();
+        let mut d = Self {
+            bug: feedback::Draft::bug(),
+            ..Self::default()
+        };
         d.recent_crash = std::env::var_os("LOCALAPPDATA").is_some_and(|root| {
             fs::read_dir(PathBuf::from(root).join("CrashDumps"))
                 .into_iter()
@@ -246,7 +251,13 @@ impl App {
                             4 => self.featured(ui),
                             1 => self.profiles(ui),
                             2 => self.garage(ui),
-                            3 => self.orders(ui),
+                            3 => self.desk.request.show(ui, None),
+                            REPORT => self.desk.bug.show(
+                                ui,
+                                self.data
+                                    .as_ref()
+                                    .and_then(|d| d.state.game.map(|g| g.build)),
+                            ),
                             5 => self.gallery(ui),
                             _ => self.support(ui),
                         }
@@ -273,9 +284,8 @@ impl App {
                     format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}"),
                 );
                 ui.label(tip);
-                if ui.button("Plan job").clicked() {
-                    d.new_job = true;
-                    d.order.map = name.into();
+                if ui.button("Suggest upgrade").clicked() {
+                    d.request.suggest_map(name);
                     d.tab = 3
                 }
             });
@@ -647,160 +657,6 @@ impl App {
             }
         }
     }
-    fn orders(&mut self, ui: &mut egui::Ui) {
-        let d = &mut self.desk;
-        let mut dirty = false;
-        ui.collapsing("Company and statistics", |ui| {
-            field(ui, "Company", &mut d.book.company);
-            if ui.button("Save company").clicked() {
-                dirty = true
-            }
-            let complete: Vec<_> = d.book.orders.iter().filter(|o| o.stage == 3).collect();
-            ui.label(
-                bold(
-                    format!(
-                        "{} completed   /   {:.1} logged hours   /   {} fleets",
-                        complete.len(),
-                        complete.iter().map(|o| o.hours).sum::<f32>(),
-                        d.book.fleets.len()
-                    ),
-                    17.,
-                )
-                .color(INK),
-            );
-        });
-        ui.label(
-            "Local job board. Copy a listing and paste it in #dt-work-orders to recruit a crew.",
-        );
-        ui.horizontal_wrapped(|ui| {
-            ui.hyperlink_to("Open crew chat", CREW);
-            if ui.button("Import job").clicked() {
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Work order", &["json"])
-                    .pick_file()
-                {
-                    match crew::read::<Order>(&path) {
-                        Ok(o)
-                            if crew::clean(&o.title)
-                                && crew::clean(&o.map)
-                                && o.stage < 4
-                                && (0.0..=10000.).contains(&o.hours) =>
-                        {
-                            d.order = o;
-                            d.new_job = true
-                        }
-                        _ => self.toast = ("Invalid work order".into(), true),
-                    }
-                }
-            }
-        });
-        egui::CollapsingHeader::new("New work order")
-            .open(d.new_job.then_some(true))
-            .show(ui, |ui| {
-                d.new_job = false;
-                let o = &mut d.order;
-                field(ui, "Job", &mut o.title);
-                field(ui, "Map", &mut o.map);
-                field(ui, "Equipment", &mut o.equipment);
-                field(ui, "Crew size", &mut o.crew);
-                field(ui, "Brief / difficulty", &mut o.notes);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Setup");
-                    ui.selectable_value(&mut o.profile, String::new(), "None");
-                    for p in &d.book.profiles {
-                        ui.selectable_value(&mut o.profile, p.name.clone(), &p.name);
-                    }
-                });
-                if ui
-                    .add_enabled(
-                        crew::clean(&o.title) && crew::clean(&o.map),
-                        egui::Button::new("Add to board"),
-                    )
-                    .clicked()
-                {
-                    d.book.orders.push(std::mem::take(o));
-                    dirty = true
-                }
-            });
-        let mut remove = None;
-        for (i, o) in d.book.orders.iter_mut().enumerate().rev() {
-            ui.push_id(i, |ui| {
-                ui.separator();
-                ui.label(bold(format!("{}   /   {}", o.title, o.map), 17.).color(INK));
-                ui.label(format!(
-                    "{}   /   Crew {}   /   {}",
-                    o.equipment, o.crew, o.notes
-                ));
-                let states = ["Open", "Recruiting", "In progress", "Completed"];
-                ui.horizontal_wrapped(|ui| {
-                    for (i, t) in states.iter().enumerate() {
-                        dirty |= ui.selectable_value(&mut o.stage, i, *t).changed()
-                    }
-                    ui.label("Hours");
-                    dirty |= ui
-                        .add(
-                            egui::DragValue::new(&mut o.hours)
-                                .speed(0.25)
-                                .range(0.0..=10000.),
-                        )
-                        .changed()
-                });
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Copy Discord listing").clicked() {
-                        copy(
-                            ui,
-                            format!(
-                                "**{} | {}**\n{} • {} • Crew {}\nEquipment: {}\n{}\nSetup: {}",
-                                d.book.company,
-                                o.title,
-                                o.map,
-                                states.get(o.stage).unwrap_or(&"Open"),
-                                o.crew,
-                                o.equipment,
-                                o.notes,
-                                o.profile
-                            )
-                            .replace('@', "＠"),
-                        )
-                    }
-                    if let Some(p) = d.book.profiles.iter().find(|p| p.name == o.profile) {
-                        if ui.button("Prepare mods").clicked() {
-                            d.preview = Some(p.clone());
-                            d.confirm = false;
-                            d.tab = 1
-                        }
-                    }
-                    ui.menu_button("Manage", |ui| {
-                        if ui.button("Export job").clicked() {
-                            if let Some(path) = rfd::FileDialog::new()
-                                .set_file_name("Work-order.json")
-                                .save_file()
-                            {
-                                if let Err(e) = crew::store(&path, o) {
-                                    self.toast = (e, true)
-                                }
-                            }
-                            ui.close_menu();
-                        }
-                        if ui.button("Delete this local job").clicked() {
-                            remove = Some(i);
-                            ui.close_menu()
-                        }
-                    });
-                });
-            });
-        }
-        if let Some(i) = remove {
-            d.book.orders.remove(i);
-            dirty = true
-        }
-        if dirty {
-            if let Err(e) = d.save() {
-                self.toast = (e, true)
-            }
-        }
-    }
-
     fn support(&mut self, ui: &mut egui::Ui) {
         ui.collapsing("Stable and beta downloads",|ui|{
             ui.label("Download a separate verified launcher. Both use the same game folder. Save your setup in Crew HQ before testing.");
@@ -816,7 +672,9 @@ impl App {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.hyperlink_to("Bug reports", BUGS);
+            if ui.button("Report a bug").clicked() {
+                self.desk.tab = REPORT;
+            }
             ui.hyperlink_to(
                 "Release downloads",
                 "https://github.com/Componentopierce/dirttown-launcher/releases",
@@ -912,12 +770,12 @@ impl Desk {
 impl App {
     fn section(&self) -> usize {
         match self.page {
-            Page::Start => 10,
+            Page::Start => START,
             Page::Home | Page::Library | Page::Packs | Page::Workshop => 7,
             Page::Maps => 8,
-            Page::Servers => 0,
+            Page::Servers => 9,
             Page::Crew => match self.desk.tab {
-                1 | 3 => 0,
+                1 | 3 | REPORT => 0,
                 2 | 4 => 8,
                 5 | 6 => 9,
                 t => t,
@@ -926,7 +784,7 @@ impl App {
         }
     }
     fn open_section(&mut self, i: usize) {
-        if i == 10 {
+        if i == START {
             self.page = Page::Start;
             self.desk.setup_details = false
         } else {
@@ -944,7 +802,7 @@ impl App {
         };
         let h = ((ui.available_height() - 132.) / 6.).clamp(28., 46.);
         for (index, title) in [
-            (10, "Start"),
+            (START, "Start"),
             (7, "Mods"),
             (8, "Garage"),
             (0, "Crew HQ"),
@@ -1039,21 +897,21 @@ impl App {
             0 => &[
                 (
                     "Work orders",
-                    "Plan a job or update your crew’s progress",
+                    "Request a new mod or suggest an upgrade",
                     Page::Crew,
                     3,
+                ),
+                (
+                    "Report a bug",
+                    "Tell us what broke and how to reproduce it",
+                    Page::Crew,
+                    REPORT,
                 ),
                 (
                     "Crew setups",
                     "Save mods or match a friend’s setup",
                     Page::Crew,
                     1,
-                ),
-                (
-                    "Servers",
-                    "Browse local and dedicated servers",
-                    Page::Servers,
-                    0,
                 ),
             ],
             7 => &[
@@ -1087,7 +945,7 @@ impl App {
                 ("Maps", "Preview and place equipment", Page::Maps, 0),
                 (
                     "Featured maps",
-                    "Explore Workshop maps and plan a job",
+                    "Explore Workshop maps and suggest improvements",
                     Page::Crew,
                     4,
                 ),
@@ -1103,6 +961,12 @@ impl App {
                     "Controls",
                     "Keyboard and controller guides",
                     Page::Controls,
+                    0,
+                ),
+                (
+                    "Servers",
+                    "Browse local and dedicated servers",
+                    Page::Servers,
                     0,
                 ),
                 ("Gallery", "Gameplay and your screenshots", Page::Crew, 5),
@@ -1172,8 +1036,13 @@ impl App {
         }
         if tab == 0 {
             ui.add_space(14.);
-            ui.hyperlink_to("Join the crew on Discord", MODS)
-                .on_hover_text("Pick Beta Tester or Mod Update Notifications in Channels & Roles.");
+            ui.horizontal_wrapped(|ui| {
+                ui.hyperlink_to("Join the crew on Discord", MODS)
+                    .on_hover_text(
+                        "Pick Beta Tester or Mod Update Notifications in Channels & Roles.",
+                    );
+                ui.hyperlink_to("Crew chat", CREW);
+            });
         }
     }
     pub(super) fn quick_play(&mut self, ui: &mut egui::Ui, game: PathBuf) {

@@ -5,10 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
-## 1.5.46-preview.2
+## 1.5.46-preview.3
 ### Crew preview
 - **Start** takes you straight to Play when mods are ready. Choose Setup and news for the full checklist.
-- **Crew HQ** keeps work orders and shareable mod setups in one place. Review changes before applying a setup.
+- **Work orders** is a wishlist for new mods, upgrades and other ideas. Use **Report a bug** for problems.
+- **Crew HQ** copies your draft and opens the matching Discord channel. Paste, review and send it there.
+- **Crew setups** let friends share mod lists. Review changes before applying a setup.
 - **Garage** lets you save fleets, preview colors and place machines on maps.
 - **More** holds controls, settings, screenshots, repair tools and support.
 - Downloads retry interrupted transfers and verify the completed file before installation.

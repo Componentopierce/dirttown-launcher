@@ -28,11 +28,11 @@ pub(super) fn public_pair() -> [Asset; 2] {
             "be2a5b63292ee7384b0f21d9de88e3b3348526d90db6cd193e98ab7a063889b5",
         ),
         asset(
-            "dirttown_public_1.5.47.dtpack",
-            "v1.5.47-packs",
-            "dirttown_public_1.5.47.dtpublic36",
-            498767682,
-            "16824ca5bdcb548bfba90e57aef27f622dd32dd7d9748ebc5794e4241679d663",
+            "dirttown_public_1.5.48.dtpack",
+            "v1.5.48-packs",
+            "dirttown_public_1.5.48.dtpublic36",
+            498781842,
+            "b4a26f842a37021c56ce52e0b165665eb7224c7ad437e60c6a6b027636b65d91",
         ),
     ]
 }
@@ -155,7 +155,7 @@ pub(crate) fn packs(game: &Path, st: &GameState, pr: &Progress, stop: &AtomicBoo
             && super::parse_version(
                 &core::read_card(&game.join("mods/dt_tools"), "dt_tools").version,
             )
-            .is_some_and(|v| v > (1, 5, 47))
+            .is_some_and(|v| v > (1, 5, 48))
         {
             return Err("Your installed Tools are newer than this launcher's public repair packs. Update the launcher to keep your newer installation.".into());
         }

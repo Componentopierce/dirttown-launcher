@@ -44,6 +44,8 @@ mod wardrobe;
 mod controls;
 mod deps;
 mod core;
+mod scaling;
+mod perf_settings;
 mod crew;
 mod gui;
 mod home_mods;

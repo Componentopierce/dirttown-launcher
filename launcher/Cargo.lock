@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "dirttown-launcher"
-version = "1.5.47"
+version = "1.5.48"
 dependencies = [
  "dtcrypt",
  "eframe",
@@ -493,9 +493,11 @@ dependencies = [
  "toml 0.8.23",
  "toml_edit 0.22.27",
  "ureq",
+ "winapi",
  "windows-sys 0.59.0",
  "winreg",
  "winresource",
+ "xml-rs",
  "zip",
 ]
 

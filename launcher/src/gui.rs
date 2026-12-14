@@ -1796,7 +1796,7 @@ impl App {
                                 if big_button(ui,"RECOVER MODS",AMBER,INK,!busy){
                                     self.start_setup(Some(crate::updater::recovery_release(&game)));
                                 }
-                                ui.label("Use the verified 1.5.47 packs for this build. Up to 2.2 GB.");
+                                ui.label("Use the verified 1.5.48 packs for this build. Up to 2.2 GB.");
                             }else{
                                 ui.label(type_(if self.update_rx.is_some() { "Looking for compatible packs ..." } else { "No matching packs found. Check More > Settings." }, 13.0).color(MUTED));
                             }
@@ -3301,7 +3301,7 @@ no game folder picked
                         ui.horizontal_wrapped(|ui|{
                             chip(ui,if h.loader{"LOADER VERIFIED"}else{"CHECK LOADER"},if h.loader{INK}else{RED});
                             chip(ui,if h.plugin{"OVERLAYS VERIFIED"}else{"CHECK TOOLS"},if h.plugin{INK}else{RED});
-                            ui.label(type_(format!("{} / 93 mods passed the quick check",h.checked),13.0).color(INK));
+                            ui.label(type_(format!("{} / {} mods passed the quick check",h.checked,h.total),13.0).color(INK));
                         });
                         if let Some(path)=h.changed.first(){
                             ui.label(type_(format!("Check {path}. Open Problems and choose Fix My Install."),13.0).color(RED));
@@ -3391,6 +3391,9 @@ no game folder picked
     fn servers_page(&mut self, ui: &mut egui::Ui) {
         use crate::servers;
         banner_title(ui, "SERVERS");
+        ui.collapsing("Graphics and frame generation on this PC", |ui| {
+            crate::perf_settings::performance_settings(ui, self.game.as_deref(), self.job.is_some());
+        });
         if ui.button("CHECK MODS WITH A FRIEND").clicked(){self.page=Page::Workshop;}
         ui.add(egui::Label::new(RichText::new("Join a Dirt Town server (dtserver). The server's mods are downloaded, checked against the hashes it names and kept in a profile of their own beside the game (the profiles folder, one folder a server): your own mods folder is not touched. Then the game starts with +connect.").size(13.0).color(INK)).wrap());
         ui.add_space(6.0);
@@ -3579,6 +3582,11 @@ no game folder picked
         banner_title(ui, "SETTINGS");
         ui.add_space(4.0);
         let busy = self.job.is_some();
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            crate::perf_settings::performance_settings(ui, self.game.as_deref(), busy);
+        });
+        ui.add_space(6.0);
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("UPDATES").size(12.0).color(MUTED));

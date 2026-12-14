@@ -14,7 +14,7 @@ type Index = BTreeMap<&'static str, (u64, &'static str)>;
 fn index() -> &'static Index {
     static INDEX: OnceLock<Index> = OnceLock::new();
     INDEX.get_or_init(|| {
-        include_str!("official_1547.tsv")
+        include_str!("official_1548.tsv")
             .lines()
             .map(|s| {
                 let mut parts = s.split('\t');
@@ -54,6 +54,7 @@ pub struct Health {
     pub loader: bool,
     pub plugin: bool,
     pub checked: usize,
+    pub total: usize,
     pub changed: Vec<String>,
     pub custom: Vec<String>,
 }
@@ -83,6 +84,7 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
     }
     let dirs = game.join("mods");
     let ids = reserved();
+    out.total = ids.len();
     let installed: BTreeSet<_> = list_mods(game)
         .into_iter()
         .filter(|m| m.on)
@@ -311,8 +313,8 @@ mod tests {
     use super::*;
     #[test]
     fn public_baseline_is_complete() {
-        assert_eq!(reserved().len(), 93);
-        assert_eq!(index().len(), 1041);
+        assert_eq!(reserved().len(), 94);
+        assert_eq!(index().len(), 1046);
         assert!(index()
             .values()
             .all(|(_, hash)| hash.len() == 64 && hash.bytes().all(|x| x.is_ascii_hexdigit())));

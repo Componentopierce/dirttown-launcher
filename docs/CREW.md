@@ -1,6 +1,13 @@
-# Dirt Town Launcher 1.5.47
+# Dirt Town Launcher 1.5.48
 
-Close Dirt Town and choose **Update** in the launcher. For a first install, [download the Windows launcher](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) into its own folder. This version uses the 1.5.47 Tools pack and sideloader 2.2.10.
+Close Dirt Town and choose **Update** in the launcher. For a first install, [download the Windows launcher](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) into its own folder. This version uses the 1.5.48 Tools pack and sideloader 2.2.10.
+
+### Multiplayer performance
+- Adaptive mode reuses unchanged equipment and terrain data and reduces distant detail under load. Choose **Settings → Multiplayer Performance** to turn it off or record local diagnostics.
+- **Site Performance** is a separate mod for Steam build 27366926. It speeds up loose soil settling and reduces scenery and weather detail. It starts off. Match this setting across the lobby.
+### Graphics and optional frame generation
+- Open **Settings** or **Servers** to check your PC. Review the GPU, display and recommended graphics preset before applying it. The launcher backs up your original graphics settings.
+- Each player can set up their own copy of **Lossless Scaling**. Frame generation and automatic activation start off. The pause menu also has a shortcut. Generated frames can make motion look smoother but do not speed up physics or networking.
 
 ## Finding things
 

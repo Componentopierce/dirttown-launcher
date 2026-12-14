@@ -5,6 +5,20 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.48
+### Multiplayer performance
+- Adaptive mode reuses equipment and terrain data and reduces distant detail under load.
+- Under **Settings**, open **Multiplayer Performance** to turn Adaptive off or record diagnostics.
+- **Site Performance** speeds up loose soil settling and reduces scenery and weather detail on Steam build 27366926.
+- This optional mod changes soil physics. It starts off. Match its setting across the lobby.
+### Graphics and optional frame generation
+- Open **Settings** or **Servers** to check your PC. Review the recommended graphics preset before applying it.
+- The launcher backs up your graphics settings so you can restore them later.
+- Each player needs their own copy of **Lossless Scaling** for frame generation. The pause menu has a shortcut.
+- Frame generation and automatic activation start off. Generated frames smooth motion without speeding up physics or networking.
+### Updating
+- Close Dirt Town and choose **Update** on each PC. **Fix My Install** checks Tools 1.5.48. The sideloader stays at 2.2.10.
+
 ## 1.5.47
 ### Chainsaw and portable radio
 - On Steam build **27366926**, the chainsaw and portable radio now use their own models again. Regular trailers keep their normal appearance.

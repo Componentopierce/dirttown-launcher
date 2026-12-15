@@ -7,6 +7,8 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
+> **New in 1.5.54** · AP655F paving improvements for slopes, holes and curves. Update every PC before joining a multiplayer site. [Setup and multiplayer guide](docs/equipment-spawner.md)
+
 > **Fixed in 1.5.53** · Customized Dozer XL models with cab accessories display correctly on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
 
 ![The Cat AP655F laying a strip of asphalt on Kingfisher Reach](docs/gameplay/kingfisher-paver.jpg)

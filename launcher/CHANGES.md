@@ -5,6 +5,14 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.54
+### AP655F paving
+- Follows slope transitions and smooths blade lips, ruts and holes using ground on both sides of the screed.
+- A second pass can raise low pavement by filling beneath the existing asphalt.
+- The host checks for loose soil returning through fresh asphalt immediately behind the screed.
+- Keeps road markings aligned through turns. Use the same launcher, Tools and enabled mods on all multiplayer PCs.
+- Adds the asphalt finish on compatible Easy Mode installations. Custom finishes and opt-outs are preserved.
+
 ## 1.5.53
 ### Equipment Spawner
 - **Dozer XL** now displays its detailed model when customized with cab accessories.

@@ -8,12 +8,14 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
+mod paving;
 mod xl;
 const ARCHIVE: &str = "Equipment-Spawner-MP-Test-2.zip";
 const HASH: &str = "5080002451ee92a4e2392f0c627605a3e1a38e6c667501f07251685c6e8d36ea";
+const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.53.zip";
-const TOOLS_HASH: &str = "05f7a0cf89931d0e47e13bf6ec8d134d82a0bf315403f36f66b5ed3c60c7c6ff";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.54.zip";
+const TOOLS_HASH: &str = "97f003d3f05293a39b70ca7ef452b8bc937972bb23b0efc2196ccf457ff8ad0c";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
@@ -62,14 +64,15 @@ pub fn supported(game: &Path) -> bool {
 }
 pub fn pending(game: &Path) -> bool {
     supported(game)
-        && (xl::pending(game)
+        && (paving::pending(game)
+            || xl::pending(game)
             || files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
             || !fs::metadata(game.join("version.dll"))
                 .is_ok_and(|v| v.len() == SIDELOADER.len() as u64))
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.53", 59824284, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.54", 60034278, TOOLS_HASH)
     } else {
         (ARCHIVE, "studio-1.5.48-beta.2", 211962674, HASH)
     };
@@ -179,7 +182,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
-    if ![OLD, BETA, MP2, hash].contains(&old.as_str()) {
+    if ![OLD, BETA, MP2, V53, hash].contains(&old.as_str()) {
         return Err(
             "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
                 .into(),
@@ -212,6 +215,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         hash,
     )?;
     let mut enabled = order(&fs::read_to_string(checked(game, ORDER)?).map_err(err)?)?;
+    let paving_status = paving::plan(game, &mut enabled, &mut changes)?;
     let stage = tempfile::Builder::new()
         .prefix("studio-")
         .tempdir_in(game)
@@ -221,7 +225,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     for tools in [false, true] {
         let mut batch = changes
             .iter()
-            .filter(|(rel, _, _)| (rel == DLL_PATH) == tools)
+            .filter(|(rel, _, _)| (rel == DLL_PATH || paving::asset(rel)) == tools)
             .cloned()
             .peekable();
         if batch.peek().is_none() {
@@ -234,7 +238,9 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
             super::repair::cancelled(cancel)?;
             let dst = stage.path().join(&rel);
             fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
-            let member = if tools {
+            let member = if paving::asset(&rel) {
+                rel.trim_start_matches("mods/").to_owned()
+            } else if tools {
                 "Tools.dll".to_owned()
             } else {
                 format!("Equipment-Spawner/Kit/{rel}")
@@ -268,7 +274,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     if paths.is_empty() {
         machine_setups::check_kit(game)?;
-        return Ok(format!("Equipment Spawner is current. {xl_status}"));
+        return Ok(format!("Equipment Spawner is current. {xl_status} {paving_status}"));
     }
     super::repair::cancelled(cancel)?;
     need_closed(game)?;
@@ -276,7 +282,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.53-")
+        .prefix("v1.5.54-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();
@@ -312,7 +318,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         ));
     }
     Ok(format!(
-        "Equipment Spawner installed. {xl_status} Backup: {}",
+        "Equipment Spawner installed. {xl_status} {paving_status} Backup: {}",
         backup.display()
     ))
 }

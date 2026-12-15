@@ -1,6 +1,6 @@
 [package]
 name = "dirttown-launcher"
-version = "1.5.48"
+version = "1.5.49"
 edition = "2021"
 description = "Dirt Town mod launcher (demo and supported full-game Steam builds): installs the sideloader (version.dll), manages mods and share packs, starts the game. Joins dtserver servers (HTTP to the address given or found on the LAN). Updates itself and the mods pack from its GitHub releases (HTTPS, configurable launcher auto-update)."
 
@@ -37,7 +37,7 @@ windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32
 winresource = "0.1"
 
 [features]
-# Opt-in launcher for the matching protected Equipment Spawner kit.
+default = ["spawner-studio"]
 spawner-studio = []
 
 [profile.release]

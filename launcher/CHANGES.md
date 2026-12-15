@@ -5,6 +5,22 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.49
+### Equipment Spawner
+- Close Dirt Town and open the regular launcher. Wait for the update and automatic setup to finish.
+- Steam build 27366926 gets the spawner automatically. The extra download is about 202 MB.
+- If automatic setup is off, use **Set Up Mods**. Standalone Studio beta users should download the regular launcher.
+- Open **Equipment Spawner**, pick a supported machine and choose **Customize Machine** for paint, wraps, wear and cab accessories.
+- Setup verifies the files, backs up replacements and keeps your saved presets.
+### Multiplayer
+- Update every player and match parent equipment, enabled mods and load order before joining.
+- All 35 fitted wraps fit with the three accessories tested per wrap. For longer combinations, reset an offset or color.
+- Three local clients matched ten machines and seven custom meshes. Internet play across separate PCs still needs testing.
+- Check accessories from inside the cab. Dark glass can hide them from outside. Each client animates them locally.
+### Save checks
+- Use **Review missing mods** to open Workshop when a previously active mod blocks Play.
+- Restore required mods before resaving older worlds. If removal was intentional, **Accept current mods** backs up saves before continuing.
+
 ## 1.5.48
 ### Multiplayer performance
 - Adaptive mode reuses equipment and terrain data and reduces distant detail under load.
@@ -202,7 +218,7 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 - **Smooth Grading** starts off. Hosts use Ctrl+G to toggle it and Ctrl+Shift+G to change strength.
   - Ctrl+L levels a nearby road stick. Anchors last for this session.
 - **Spawner** checks for players and looks for level ground for large deliveries.
-  - Raise the boom and press Shift + R to refit a delivered excavator’s separate starter bucket.
+  - Raise the boom and press Shift + R to refit a delivered excavatorâ€™s separate starter bucket.
 - **AP655F auto-pave** starts when you lower the screed and drive forward, including as a guest.
   - The host checks the driver and lays the road. Everyone needs matching tools.
   - Raise the screed to pause. Delete or Y + RT toggles auto-paving until you leave the machine.

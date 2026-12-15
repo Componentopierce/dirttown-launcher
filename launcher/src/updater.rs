@@ -14,6 +14,8 @@
 //! DT_LAUNCHER_RELEASES_URL=<url of a releases list> for the pack of an earlier release (a release with no pack).
 
 pub(crate) mod repair;
+#[cfg(feature = "spawner-studio")]
+pub(crate) mod studio;
 mod transfer;
 pub(crate) mod channels;
 use crate::core::{Progress, Res, BASE_EXT, PACK_EXT, PUBLIC_PACK_EXT, PUBLIC36_PACK_EXT};
@@ -388,16 +390,13 @@ pub fn exe_dir() -> Res<PathBuf> {
 /// Reads the latest release. `packs_here`: (file name, size) of the packs already beside the launcher, so a pack
 /// asset of the same name and size is not offered again.
 pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
-    if cfg!(feature = "spawner-studio") {
-        return Err("Use the matching Equipment Spawner kit to update or repair this test copy.".into());
-    }
     let r = agent().get(&latest_url()).set("User-Agent", &ua()).set("Accept", "application/vnd.github+json").call()
         .map_err(|x| format!("the update check did not reach GitHub ({x})"))?;
     let v: serde_json::Value = serde_json::from_reader(r.into_reader()).map_err(|x| format!("GitHub's answer did not read ({x})"))?;
     // This runs on the update worker. Check only assets the release actually names.
     let mut r = check_from(&v, published, &[], build)?;
     // Current public build can recover even if GitHub only returns part of its release history.
-    if r.base.is_none() && matches!(build,Some(27345207|27366926)) && matches!(r.version,(1,5,48))
+    if r.base.is_none() && matches!(build,Some(27345207|27366926)) && matches!(r.version,(1,5,48)|(1,5,49))
         && latest_url()==LATEST && std::env::var_os("DT_LAUNCHER_RELEASES_URL").is_none() {
         let [base,tools]=repair::public_pair();
         r.base=Some(base);

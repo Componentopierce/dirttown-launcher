@@ -86,6 +86,10 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
         &sha_bytes(SIDELOADER),
         true,
     );
+    // Older builds may still carry the verified loader from the last stable release.
+    if plugin_path!="dt_tools/dt_breaker_27366926.dll" && !out.loader {
+        out.loader=sha_file(&game.join(DLL)).is_ok_and(|h|h=="510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1");
+    }
     if !out.loader {
         out.changed.push(DLL.into());
     }
@@ -102,6 +106,13 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
     // Keep result ordering stable so repair advice is reproducible.
     let mut jobs = Vec::with_capacity(index().len());
     for (&path, &(len, hash)) in index() {
+        #[cfg(feature = "spawner-studio")]
+        let (len,hash)=if path=="dt_tools/dt_breaker_27366926.dll" && plugin_path!=path {
+            let row=include_str!("official_1548.tsv").lines().find(|s|s.ends_with(path)).unwrap();
+            let mut cols=row.split('\t');
+            let old=cols.next().unwrap();
+            (cols.next().unwrap().parse().unwrap(),old)
+        } else {(len,hash)};
         let (id, rel) = path.split_once('/').unwrap();
         let critical = rel == "mod.toml" || rel.ends_with(".dll") || rel.starts_with("game_mod/");
         let custom = !critical
@@ -267,7 +278,7 @@ pub fn conflicts(inv: &Inventory) -> Vec<String> {
             m.issues
                 .iter()
                 .find(|s| blocking(s))
-                .map(|issue| format!("{} — {issue}", m.id))
+                .map(|issue| format!("{} â€” {issue}", m.id))
         })
         .collect()
 }
@@ -290,7 +301,7 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
         ));
     }
     #[cfg(feature = "spawner-studio")]
-    {
+    if crate::updater::studio::supported(game) {
         crate::machine_setups::check_kit(game)?;
         if launch {
             crate::machine_setups::refresh(game)?;
@@ -316,7 +327,7 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
         );
     }
     if !inv.missing.is_empty() {
-        return Err(format!("Save check. {} was enabled at last launch. Open Workshop to review missing mods before loading older worlds.",inv.missing.join(", ")));
+        return Err(format!("Save check. Missing or disabled since last launch: {}. Restore required mods, or review intentional removals in Workshop.",inv.missing.join(", ")));
     }
     if launch {
         crate::switches::record(game, &inv)?;

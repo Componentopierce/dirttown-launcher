@@ -1,37 +1,20 @@
-# Equipment Spawner Studio | MP Test 2
+# Equipment Spawner for Launcher 1.5.49
 
-This optional Windows build pairs the in-game spawner with **Dirt Town 27366926** and the **1.5.48** public installation. The ZIP adds a matching launcher, loader, Tools plugin and seven protected containers. It includes no game executable, base packs, player settings, saves or Workshop map.
+## Update
 
-## Before you join
+1. Close Dirt Town. Open the regular Windows launcher and let it update. If you used a standalone Studio beta launcher or turned off automatic updates, [download the current launcher](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) and run it in place of your older launcher.
+2. Select the game on Steam build 27366926. Leave the launcher open until setup finishes. If automatic setup is off, use **Set Up Mods**. A first installation also needs the regular base and Tools packs.
+3. Open Equipment Spawner in a site. Choose a supported machine and select **Customize Machine**. No separate ZIP or PowerShell command is needed.
 
-Use **MP Test 2 on the host and every guest**. The earlier GitHub Studio Beta 1 uses a different Tools plugin. Do not mix the two in a lobby. The bundled palette tables are part of the plugin. Older clients cannot display the new palette references. Existing literal recipes are still readable. The revised installer also accepts an exact Studio Beta 1 copy. It checks the installed assets and only updates the Tools plugin and its installed-file record in that case. Keep the new launcher together with its kit.
+The launcher uses the same protected content and plugin tested in MP Test 2. The extra download is about 202 MB. It verifies the archive and installed files. Local presets and worlds stay in place. Backups of files replaced by the spawner installer are under **Spawner backups** in the game folder.
+
+For the D8T editions, enable **dt_tools**, **machine_pbr**, **d8t** and **dozer_d8t_live_screen**, with the live screen after the base D8T. Keep the six supplied dtv packages enabled and load the D8T finish after machine_pbr. If setup reports a conflicting custom file, back it up and move it out of the way before retrying. Keep the original parent models installed for every custom machine.
 
 ## Set up the lobby
 
-1. Use the multiplayer test ZIP on each PC. Keep the original game build, parent packs, load order and optional mod settings identical. Have the host allow guest deliveries.
-2. Check each installation with **setup-verify** before loading the test world. Use a factory machine as a control and order the same model with a skin and three cab objects.
-3. Check the cab from nearby. Accessories are small and move locally. Different swing angles are expected. Match each piece by its shape, color and attachment point.
-4. On the guest, order a second color and ask the host to inspect it. Save the test world and check the persistent machines again after a cold join. Guest-owned temporary deliveries may despawn when their owner leaves.
-
-## Install on a test copy
-
-1. Start with an existing Beta 1 test copy or a separate, working 1.5.48 installation on build 27366926. Use backed-up test saves. A separate game folder may still use the same Steam profile and cloud saves.
-2. Enable **dt_tools**, **machine_pbr**, **d8t** and **dozer_d8t_live_screen**. Load the live screen after the base D8T. This supplies the mesh the paint masks fit. Keep the original parent equipment enabled for all other machines you plan to customize.
-3. Close the game. Extract the whole ZIP to a short folder outside the game. Keep the files together. In that folder, open PowerShell 7 and set the game path to your test copy.
-
-~~~powershell
-$game = 'D:\Games\Dirt Town Test'
-.\Install-Spawner.ps1 -Game $game
-.\DirtTownLauncher.exe play --game $game
-~~~
-
-For a fresh installation the installer checks the downloaded files, backs up the loader, Tools DLL, installed-file record and load order, then adds five D8T editions, surface materials and customization data. It refuses to overwrite an earlier custom collection. Use the included launcher every time you play this copy. Automatic setup and updater checks are paused in this test build. Running the stable repair tool against this copy can replace the test files.
-
-To verify your copy after changing any mods, close it and run the following command from the extracted folder.
-
-~~~powershell
-.\DirtTownLauncher.exe setup-verify --game $game
-~~~
+1. Use 1.5.49 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
+2. Deliver a factory machine and a customized version with three cab items. Have another player join and compare both from the driver view.
+3. Have the guest order another color. Save the world, restart, reconnect and inspect the host's deliveries. Temporary guest orders can disappear when the owner leaves.
 
 ## Try a machine
 
@@ -45,11 +28,11 @@ Wraps and paint regions depend on the parent mesh. The protected-file audit rend
 
 The order carries a short appearance code. Each client builds its own mesh using installed files. Everyone needs matching game and parent mod versions, load order, site physics options and any community accessories. Menu pins and cab motion stay local. The same hanging object may swing differently on different PCs.
 
-MP Test 2 uses a shared palette table. In the previous build, 28 of the 35 fitted wrap choices exceeded the 60-character station limit even with no accessories. All 35 fit in the revised format with the three accessories chosen for each test. Some combinations of manual paint changes and detailed accessory positions can still exceed the limit. If you receive a length warning, try the preset colors and default mounts before ordering again.
+The launcher uses a shared palette table. In the previous build, 28 of the 35 fitted wrap choices exceeded the 60-character station limit even with no accessories. All 35 fit in the revised format with the three accessories chosen for each test. Some combinations of manual paint changes and detailed accessory positions can still exceed the limit. If you receive a length warning, try the preset colors and default mounts before ordering again.
 
 ## What passed
 
-Three copies of Dirt Town ran on one Windows PC using the project's local multiplayer test transport. The host and both guests ran the Tools plugin included here. The second guest joined after delivery. All three recorded the same ten machine slots and names, including a factory D8T. Each client independently generated the same seven custom mesh files, verified by SHA-256.
+Three copies of Dirt Town ran on one Windows PC using the project's local multiplayer test transport. The host and both guests ran the Tools plugin included with 1.5.49. The second guest joined after delivery. All three recorded the same ten machine slots and names, including a factory D8T. Each client independently generated the same seven custom mesh files, verified by SHA-256.
 
 | Parent | Appearance | Cab objects in the test |
 | --- | --- | --- |
@@ -64,7 +47,3 @@ Three copies of Dirt Town ran on one Windows PC using the project's local multip
 An instrumented game test also checked guest orders, duplicate deliveries, cab motion and a restart. A separate three-process test checked 718 paint and wrap entries with and without three cab objects. All 35 fitted wraps produced matching mesh fingerprints across the three processes. Those checks covered 20 accessory types across the set.
 
 **Internet Steam matchmaking and separate PCs are still unverified.** Use a backed-up test world until your group has checked the same machines on its own connections.
-
-## Return to stable
-
-Exit the test copy and open the original game folder with the stable launcher. Keep the test copy and any worlds containing custom setups together. Opening those worlds without their required setups can leave machines unavailable. The original files saved under **Spawner backups** belong to the test copy. That folder does not contain backups of your worlds.

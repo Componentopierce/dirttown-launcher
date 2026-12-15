@@ -2704,6 +2704,10 @@ pub fn easy_setup(game: &Path, packs: &[PathBuf], st: &GameState, pr: &Progress)
             }
         }
     }
+    #[cfg(feature = "spawner-studio")]
+    if crate::updater::studio::supported(game) {
+        said.push(crate::updater::studio::install(game,pr,&std::sync::atomic::AtomicBool::new(false))?);
+    }
     // a release's game mods go to the data home on the builds that load them only there (1.5.20, home_mods.rs)
     if let Some(s) = crate::home_mods::sync(game) {
         said.push(s);
@@ -3299,7 +3303,12 @@ pub fn fix_install(game: &Path, st: &GameState, plan: &FixPlan, keep_own_on: boo
     }
     check_tools_version(game, &current, &set)?;
     crate::updater::repair::recheck(&current, &set, pr)?;
-    fix_install_with(game, &current, &set, plan, keep_own_on, move_ids, pr)
+    let result=fix_install_with(game, &current, &set, plan, keep_own_on, move_ids, pr)?;
+    #[cfg(feature = "spawner-studio")]
+    if crate::updater::studio::supported(game) {
+        return Ok(format!("{} {}",result,crate::updater::studio::install(game,pr,&std::sync::atomic::AtomicBool::new(false))?));
+    }
+    Ok(result)
 }
 fn fix_install_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], plan: &FixPlan, keep_own_on: bool, move_ids: &[String], pr: &Progress) -> Res<String> {
     need_closed(game)?;

@@ -308,6 +308,8 @@ fn cli(args: &[String]) -> Res<()> {
     let pr = Progress::default();
     match cmd {
         #[cfg(feature = "spawner-studio")]
+        "setup-spawner" => println!("{}",updater::studio::install(&game,&pr,&std::sync::atomic::AtomicBool::new(false))?),
+        #[cfg(feature = "spawner-studio")]
         "setup-verify" => {
             need_closed(&game)?;
             let h = guard::check(&game, &pr, false)?;

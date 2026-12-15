@@ -1,0 +1,319 @@
+//! First run after a launcher-only update and the last step of normal mod setup.
+//! Read only allowlisted members. Never execute the archive's scripts or launcher.
+use super::{download, verified, Asset};
+use crate::{core::*, machine_setups, workshop};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
+const ARCHIVE: &str = "Equipment-Spawner-MP-Test-2.zip";
+const HASH: &str = "5080002451ee92a4e2392f0c627605a3e1a38e6c667501f07251685c6e8d36ea";
+const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
+const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
+const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
+const DLL_PATH: &str = "mods/dt_tools/dt_breaker_27366926.dll";
+const RECORD: &str = "mods/.installed/dt_tools.toml";
+const ORDER: &str = "mods/loadorder.toml";
+fn err(e: impl std::fmt::Display) -> String {
+    format!("Equipment Spawner: {e}")
+}
+fn files() -> impl Iterator<Item = (String, u64, &'static str)> {
+    include_str!("../spawner_studio.tsv")
+        .lines()
+        .chain([machine_setups::TOOLS])
+        .map(|s| {
+            let mut f = s.split('\t');
+            let h = f.next().unwrap();
+            let size = f.next().unwrap().parse().unwrap();
+            let p = f.next().unwrap();
+            (
+                if p.starts_with("dt_tools/") {
+                    format!("mods/{p}")
+                } else {
+                    p.into()
+                },
+                size,
+                h,
+            )
+        })
+}
+fn checked(game: &Path, rel: &str) -> Res<PathBuf> {
+    let mut p = game.to_owned();
+    for part in rel.split('/') {
+        p.push(part);
+        match p.symlink_metadata() {
+            Ok(_) if p == game.join(rel) && workshop::regular(&p, false).unwrap_or(false) => {}
+            Ok(_) if p != game.join(rel) && plain_dir(&p) => {}
+            Ok(_) => return Err(format!("Unsafe file or directory at {}", p.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(err(e)),
+        }
+    }
+    Ok(p)
+}
+pub fn supported(game: &Path) -> bool {
+    which_game(game).is_some_and(|g| g.build == 27366926) && game.join(RECORD).is_file()
+}
+pub fn pending(game: &Path) -> bool {
+    supported(game)
+        && (files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
+            || !fs::metadata(game.join("version.dll"))
+                .is_ok_and(|v| v.len() == SIDELOADER.len() as u64))
+}
+fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<PathBuf> {
+    let asset=Asset{name:ARCHIVE.into(),size:211962674,sha256:Some(HASH.into()),shared_base:false,
+ url:format!("https://github.com/Componentopierce/dirttown-launcher/releases/download/studio-1.5.48-beta.2/{ARCHIVE}")};
+    let cache = checked(game, &format!("Spawner backups/cache/{ARCHIVE}"))?;
+    if verified(&cache, &asset) {
+        return Ok(cache);
+    }
+    let local = super::exe_dir()?.join(ARCHIVE);
+    if verified(&local, &asset) {
+        return Ok(local);
+    }
+    fs::create_dir_all(cache.parent().unwrap()).map_err(err)?;
+    if cache.exists() {
+        let keep = tempfile::Builder::new()
+            .prefix("incomplete-")
+            .tempdir_in(cache.parent().unwrap())
+            .map_err(err)?
+            .keep();
+        fs::rename(&cache, keep.join(ARCHIVE)).map_err(err)?;
+    }
+    download(&asset, &cache, pr, cancel)?;
+    Ok(cache)
+}
+fn record(text: &str, old: &str, size: u64, hash: &str) -> Res<String> {
+    let mut t = text.parse::<toml_edit::DocumentMut>().map_err(err)?;
+    let a = t
+        .get_mut("file")
+        .and_then(|x| x.as_array_of_tables_mut())
+        .ok_or("Missing Tools inventory")?;
+    let mut count = 0;
+    for row in a
+        .iter_mut()
+        .filter(|v| v.get("path").and_then(|x| x.as_str()) == Some("dt_breaker_27366926.dll"))
+    {
+        if !row
+            .get("sha256")
+            .and_then(|x| x.as_str())
+            .is_some_and(|s| s == old || s == hash)
+        {
+            return Err("Tools record differs. Run Set Up Mods.".into());
+        }
+        row["sha256"] = toml_edit::value(hash);
+        row["size"] = toml_edit::value(size as i64);
+        count += 1;
+    }
+    if count != 1 {
+        return Err("Expected one installed Tools entry. Run Set Up Mods.".into());
+    }
+    Ok(t.to_string())
+}
+fn order(text: &str) -> Res<String> {
+    let mut t = text.parse::<toml_edit::DocumentMut>().map_err(err)?;
+    let ids = files()
+        .filter_map(|(p, _, _)| {
+            p.strip_prefix("mods/")?
+                .strip_suffix("/mod.toml")
+                .map(str::to_string)
+        })
+        .collect::<Vec<_>>();
+    if ids.len() != 6 {
+        return Err("Incomplete Studio package".into());
+    }
+    let on = t
+        .get_mut("order")
+        .and_then(|x| x.as_array_mut())
+        .ok_or("No load order")?;
+    let ready = ["dt_tools", "machine_pbr", "d8t", "dozer_d8t_live_screen"]
+        .iter()
+        .all(|id| on.iter().any(|x| x.as_str() == Some(*id)));
+    if !ready {
+        // Preserve the player's choice to disable the parent machines.
+        on.retain(|x| !ids.iter().any(|id| x.as_str() == Some(id)));
+        if !t.contains_key("off") {
+            t["off"] = toml_edit::value(toml_edit::Array::new());
+        }
+        let off = t["off"].as_array_mut().ok_or("Invalid off list")?;
+        for id in &ids {
+            if !off.iter().any(|v| v.as_str() == Some(id)) {
+                off.push(id.as_str());
+            }
+        }
+        return Ok(t.to_string());
+    }
+    for id in &ids {
+        if !on.iter().any(|x| x.as_str() == Some(id)) {
+            on.push(id.as_str());
+        }
+    }
+    if let Some(off) = t.get_mut("off").and_then(|x| x.as_array_mut()) {
+        off.retain(|x| !ids.iter().any(|id| x.as_str() == Some(id)));
+    }
+    Ok(t.to_string())
+}
+pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
+    need_closed(game)?;
+    if !supported(game) {
+        return Err("Set up the official Tools on Steam build 27366926 first.".into());
+    }
+    let old = sha_file(&checked(game, DLL_PATH)?)?;
+    let (_, size, hash) = files().last().unwrap();
+    if ![OLD, BETA, hash].contains(&old.as_str()) {
+        return Err(
+            "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
+                .into(),
+        );
+    }
+    let loader = checked(game, "version.dll")?;
+    let current = sha_bytes(SIDELOADER);
+    if loader.exists() && ![LOADER, &current].contains(&sha_file(&loader)?.as_str()) {
+        return Err("Unknown version.dll left in place. Use Set Up Mods first.".into());
+    }
+    let mut changes = Vec::new();
+    for (rel, n, h) in files() {
+        let path = checked(game, &rel)?;
+        if path.exists()
+            && rel != DLL_PATH
+            && (fs::metadata(&path).map_err(err)?.len() != n || sha_file(&path)? != h)
+        {
+            return Err(format!(
+                "Existing {rel} differs from the official package. Move it aside before retrying."
+            ));
+        }
+        if !path.exists() || (rel == DLL_PATH && old != hash) {
+            changes.push((rel, n, h))
+        }
+    }
+    let updated = record(
+        &fs::read_to_string(checked(game, RECORD)?).map_err(err)?,
+        &old,
+        size,
+        hash,
+    )?;
+    let enabled = order(&fs::read_to_string(checked(game, ORDER)?).map_err(err)?)?;
+    let stage = tempfile::Builder::new()
+        .prefix("studio-")
+        .tempdir_in(game)
+        .map_err(err)?;
+    let mut paths = Vec::new();
+    if !changes.is_empty() {
+        let z = archive(game, pr, cancel)?;
+        let mut zip = zip::ZipArchive::new(fs::File::open(z).map_err(err)?).map_err(err)?;
+        for (rel, n, h) in changes {
+            super::repair::cancelled(cancel)?;
+            let dst = stage.path().join(&rel);
+            fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
+            let mut f = zip
+                .by_name(&format!("Equipment-Spawner/Kit/{rel}"))
+                .map_err(err)?;
+            if f.size() != n {
+                return Err(err(&rel));
+            }
+            std::io::copy(&mut f, &mut fs::File::create(&dst).map_err(err)?).map_err(err)?;
+            if sha_file(&dst)? != h {
+                return Err(err(&rel));
+            }
+            paths.push(rel);
+        }
+    }
+    for (rel, bytes) in [
+        (RECORD, updated.as_bytes()),
+        (ORDER, enabled.as_bytes()),
+        ("version.dll", SIDELOADER),
+    ] {
+        if fs::read(game.join(rel)).is_ok_and(|x| x == bytes) {
+            continue;
+        }
+        let dst = stage.path().join(rel);
+        fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
+        fs::File::create(dst)
+            .and_then(|mut f| f.write_all(bytes))
+            .map_err(err)?;
+        paths.push(rel.into());
+    }
+    if paths.is_empty() {
+        machine_setups::check_kit(game)?;
+        return Ok("Equipment Spawner is current.".into());
+    }
+    super::repair::cancelled(cancel)?;
+    need_closed(game)?;
+    checked(game, "Spawner backups/placeholder")?;
+    let root = game.join("Spawner backups");
+    fs::create_dir_all(&root).map_err(err)?;
+    let backup = tempfile::Builder::new()
+        .prefix("v1.5.49-")
+        .tempdir_in(root)
+        .map_err(err)?
+        .keep();
+    let mut applied = Vec::new();
+    let result = (|| -> Res<()> {
+        for rel in &paths {
+            let dst = checked(game, rel)?;
+            let saved = backup.join(rel);
+            fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
+            if dst.exists() {
+                fs::create_dir_all(saved.parent().unwrap()).map_err(err)?;
+                fs::rename(&dst, &saved).map_err(err)?;
+            }
+            applied.push((dst.clone(), saved));
+            fs::rename(stage.path().join(rel), dst).map_err(err)?;
+        }
+        machine_setups::check_kit(game)?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        let mut failed = false;
+        for (dst, saved) in applied.into_iter().rev() {
+            if saved.exists() {
+                failed |= fs::rename(saved, dst).is_err()
+            } else if dst.exists() {
+                failed |= fs::remove_file(dst).is_err()
+            }
+        }
+        return Err(format!(
+            "{e} Rollback {}. Backup: {}",
+            if failed { "incomplete" } else { "complete" },
+            backup.display()
+        ));
+    }
+    Ok(format!(
+        "Equipment Spawner installed. Backup: {}",
+        backup.display()
+    ))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn studio_inventory_upgrade() {
+        let txt = format!("[[file]]\npath='dt_breaker_27366926.dll'\nsize=8\nsha256='{OLD}'\n");
+        let new = record(&txt, OLD, 123, "xyz").unwrap();
+        let parsed: toml::Table = new.parse().unwrap();
+        assert_eq!(parsed["file"][0]["size"].as_integer(), Some(123));
+        assert_eq!(parsed["file"][0]["sha256"].as_str(), Some("xyz"));
+        assert!(record(&txt.repeat(2), OLD, 123, "xyz").is_err());
+    }
+    #[test]
+    fn studio_enabled_order() {
+        let first =
+            order("order=['dt_tools','machine_pbr','d8t','dozer_d8t_live_screen']").unwrap();
+        assert_eq!(first, order(&first).unwrap());
+        assert_eq!(
+            first.parse::<toml::Table>().unwrap()["order"]
+                .as_array()
+                .unwrap()
+                .len(),
+            10
+        );
+    }
+    #[test]
+    fn studio_load_order_stable() {
+        let first = order("order=['d8t','mine']\noff=['other']").unwrap();
+        assert_eq!(first, order(&first).unwrap());
+        assert!(first.contains("mine") && first.contains("other"));
+    }
+}

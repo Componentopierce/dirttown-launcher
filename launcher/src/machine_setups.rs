@@ -495,7 +495,7 @@ pub const TOOLS: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b
 
 pub fn check_kit(game: &Path) -> Res<()> {
     if !which_game(game).is_some_and(|g| g.build == 27366926) {
-        return Err("Equipment Spawner beta requires Steam build 27366926.".into());
+        return Err("Equipment Spawner requires Steam build 27366926.".into());
     }
     let mut required = BTreeSet::from(["dt_tools", "machine_pbr", "d8t", "dozer_d8t_live_screen"]);
     for row in include_str!("spawner_studio.tsv").lines() {
@@ -512,11 +512,14 @@ pub fn check_kit(game: &Path) -> Res<()> {
             || sha_file(&path)? != hash
         {
             return Err(format!(
-                "Missing or changed Equipment Spawner file {rel}. Reinstall this beta."
+                "Missing or changed Equipment Spawner file {rel}. Run Set Up Mods."
             ));
         }
     }
     let enabled = spawns::on_mods(game);
+    if !enabled.iter().any(|m| m.starts_with("dtv_") && required.contains(m.as_str())) {
+        return Ok(());
+    }
     for id in required {
         if !enabled.iter().any(|m| m == id) {
             return Err(format!("Equipment Spawner requires {id} enabled."));

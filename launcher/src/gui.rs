@@ -99,6 +99,8 @@ struct Loaded {
     health: crate::guard::Health,
     workshop: crate::workshop::Inventory,
     tools_missing: bool,
+    #[cfg(feature = "spawner-studio")]
+    studio_pending: bool,
     state: GameState,
     mods: Vec<ModEntry>,
     last: Option<LastStart>,
@@ -1382,7 +1384,7 @@ impl App {
     }
     fn maybe_auto_update_launcher(&mut self, ctx: &egui::Context) {
         if self.continue_update {return;}
-        if cfg!(feature = "spawner-studio") || self.auto_update_checked || self.cfg.update_check == Some(false)
+        if self.auto_update_checked || self.cfg.update_check == Some(false)
             || self.cfg.auto_update_launcher == Some(false) || self.shot.is_some()
             || self.update_later || self.loading.is_some() || self.job.is_some()
         {
@@ -1418,7 +1420,7 @@ impl App {
         });
     }
     fn maybe_auto_setup(&mut self, ctx: &egui::Context) {
-        if cfg!(feature = "spawner-studio") || self.auto_setup_attempted || self.cfg.auto_setup_mods == Some(false)
+        if self.auto_setup_attempted || self.cfg.auto_setup_mods == Some(false)
             || self.cfg.update_check == Some(false) || self.shot.is_some() || self.update_later
             || self.loading.is_some() || self.update_rx.is_some() || self.job.is_some()
             || self.pack_path.is_some() || (!self.continue_update && self.page != Page::Start)
@@ -1427,6 +1429,16 @@ impl App {
         }
         let (Some(game), Some(d)) = (&self.game, &self.data) else { return };
         let Some(build) = d.state.stock_game() else { return };
+        #[cfg(feature = "spawner-studio")]
+        if d.studio_pending && d.base_installed && !d.tools_missing && build.build==27366926 {
+            if game_running(game) {ctx.request_repaint_after(std::time::Duration::from_secs(3));return;}
+            let target=game.clone();
+            self.auto_setup_attempted=true;
+            self.cancel.store(false,Ordering::Relaxed);
+            let cancel=self.cancel.clone();
+            self.run_job("Installing Equipment Spawner",move |pr|crate::updater::studio::install(&target,pr,&cancel));
+            return;
+        }
         let tools_only = same_family(build.build, FULL.build)
             && d.mods.iter().any(|m| m.id == "dt_tools")
             && d.mods.iter().all(|m| matches!(m.id.as_str(), "dt_tools" | "responsive_ground"));
@@ -1496,7 +1508,7 @@ impl App {
             let native_here = if native_to_for(&game, state_build(&state)) == NativeTo::Install { Vec::new() } else { native_in_install(&game) };
             let home_mods = data_home(&game).map(|h| { let m = game_mods_in(&h); (h, m) });
             let base_installed = crate::core::base_installed(&game.join("mods"));
-            let _ = tx.send(Loaded { health: crate::guard::audit(&game,false,&Progress::default()), tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed });
+            let _ = tx.send(Loaded { #[cfg(feature = "spawner-studio")] studio_pending: crate::updater::studio::pending(&game), health: crate::guard::audit(&game,false,&Progress::default()), tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed });
         });
         self.loading = Some(rx);
     }
@@ -1796,7 +1808,7 @@ impl App {
                                 if big_button(ui,"RECOVER MODS",AMBER,INK,!busy){
                                     self.start_setup(Some(crate::updater::recovery_release(&game)));
                                 }
-                                ui.label("Use the verified 1.5.48 packs for this build. Up to 2.2 GB.");
+                                ui.label("Install verified base packs and Equipment Spawner. Up to 2.4 GB.");
                             }else{
                                 ui.label(type_(if self.update_rx.is_some() { "Looking for compatible packs ..." } else { "No matching packs found. Check More > Settings." }, 13.0).color(MUTED));
                             }
@@ -3310,7 +3322,7 @@ no game folder picked
                     ui.label(type_("Play checks official files and Workshop conflicts. Safe Mode pauses Workshop mods and keeps local mods and subscriptions in place.",13.0).color(MUTED));
                     if let Some(issue)=crate::guard::conflicts(inv).first(){ui.label(type_(issue,13.0).color(RED));}
                     if crate::switches::missed(inv){ui.label(type_("Workshop switches changed. Reapply Safe Mode or restore.",13.0).color(RED));}
-                    if !inv.missing.is_empty(){ui.label(type_(format!("Missing since last launch: {}. Restore these mods before resaving older worlds.",inv.missing.join(", ")),13.0).color(RED));}
+                    if !inv.missing.is_empty(){ui.label(type_(format!("Missing or disabled: {}. Restore required mods and rescan before loading older saves. If removal was intentional, choose Accept current mods to back up saves and continue.",inv.missing.join(", ")),13.0).color(RED));}
                     ui.add_enabled_ui(idle,|ui|ui.horizontal_wrapped(|ui|{
                         verify=ui.add_enabled(h.applicable,egui::Button::new("Verify all files")).clicked();
                         if ui.button(if inv.safe {"Reapply Safe Mode"}else{"Workshop Safe Mode"}).clicked(){self.confirm=Confirm::Workshop(Action::Safe);}
@@ -3335,7 +3347,7 @@ no game folder picked
                 self.stamp_card(ui,&game);
             });
             ui.add_space(8.0);
-            let Some(data)=&self.data else {ui.label("Reading game and Workshop files…");return;};
+            let Some(data)=&self.data else {ui.label("Reading game and Workshop filesâ€¦");return;};
             let inv=&data.workshop;
             let steam=inv.mods.iter().filter(|m|m.workshop_id.is_some()).count();
             card(ui,|ui|{
@@ -4082,7 +4094,7 @@ impl eframe::App for App {
                     ui.label(type_(format!("{}: {what}", j.title), 14.0).color(AMBER));
                     ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(260.0).text(format!("{} of {}", mb(done), mb(total))));
                     let cancel_available = matches!(j.title.as_str(), "Updating" | "Updating launcher" | "Checking your install")
-                        || j.title == "Setting up" && (what.starts_with("downloading") || what.starts_with("looking"));
+                        || matches!(j.title.as_str(), "Setting up" | "Installing Equipment Spawner") && (what.starts_with("downloading") || what.starts_with("looking"));
                     if cancel_available && ui.button(RichText::new("CANCEL").color(RED)).clicked()
                     {
                         self.cancel.store(true, Ordering::Relaxed);
@@ -4091,6 +4103,12 @@ impl eframe::App for App {
             } else if self.loading.is_some() && self.data.is_none() {
                 ui.label(RichText::new("Checking the game's files (hashing data.pack) ...").color(MUTED));
             } else if !self.toast.0.is_empty() {
+                if self.toast.1 && self.toast.0.contains("Save check.") && self.page != Page::Workshop
+                    && ui.button("Review missing mods").clicked() {
+                    self.page = Page::Workshop;
+                    self.toast = (String::new(), false);
+                    self.refresh();
+                }
                 ui.add(egui::Label::new(RichText::new(&self.toast.0).color(if self.toast.1 { RED } else { GREEN })).wrap());
             } else {
                 ui.label(type_("Ready.", 14.0).color(MUTED));

@@ -139,9 +139,6 @@ fn acquire(
 }
 
 pub(crate) fn packs(game: &Path, st: &GameState, pr: &Progress, stop: &AtomicBool) -> Res<Set> {
-    if cfg!(feature = "spawner-studio") {
-        return Err("Use the matching Equipment Spawner kit to update or repair this test copy.".into());
-    }
     let build = st
         .stock_game()
         .ok_or("Repair needs a recognized Steam installation. Verify the game files first.")?

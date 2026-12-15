@@ -1,7 +1,7 @@
 id = "xl_traction"
 name = "Dozer XL | Six Speed"
 description = "Stronger sustained push, six travel speeds and reduced track disturbance. Load after Dozer XL. Use the same tuning on all players."
-version = "1.0.1"
+version = "1.0.2"
 needs_patches = ["variants"]
 depends = ["dozer_xl"]
 only_with = ["dozer_xl"]

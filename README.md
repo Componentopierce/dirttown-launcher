@@ -7,7 +7,7 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
-> **Fixed in 1.5.51** · Dozer XL Six Speed restores full blade travel and keeps the Heavy Push drivetrain on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
+> **New in 1.5.52** · Clean Grade reduces Dozer XL track ruts while keeping six speeds, full blade travel and Heavy Push on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
 
 ![The Cat AP655F laying a strip of asphalt on Kingfisher Reach](docs/gameplay/kingfisher-paver.jpg)
 

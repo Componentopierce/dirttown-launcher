@@ -6,7 +6,9 @@ const ID: &str = "xl_traction";
 const MOD: &str = "mods/xl_traction/mod.toml";
 const MACHINE: &str = "mods/xl_traction/machines/dozer_xl.toml";
 const STOCK: &str = "51e22c2e7ec8a671a49c3ba893fef529fe4f42d031a82972754ceae2233647ab";
-const TUNED: &str = "1bb307eba3f0ccfaa860c4276564331f3573423962d224d3960d57f3b1e2c216";
+const TUNED: &str = "a4eb849e31d2679a40001e31af5433c0f9eb05903fe0f35efe5dcde5f6f1f43c";
+const MOD_1551: &str = "dfd3d473a13c6b504b59eaa90c7f090a0efca5537ca3116de602d0075d50a093";
+const TUNE_1551: &str = "1bb307eba3f0ccfaa860c4276564331f3573423962d224d3960d57f3b1e2c216";
 const PREVIOUS_MOD: &str = "2004c919863676f9af40b98e0c7286181662e5d57d6f1d4e86cc5f35b72977c8";
 const PREVIOUS_TUNE: &str = "c1f47d82c4e8cf788d366c6c9a4e8f88f29956d8be16eb70713b0facaa8d77ea";
 
@@ -21,21 +23,23 @@ fn tune(base: &str) -> String {
         let key = line.split('=').next().unwrap().trim();
         output.push_str(match (section, key) {
             ("body", "com_y") => "com_y = -0.91",
-            ("wheels", "width") => "width = 1.42",
-            ("wheels", "seat") => "seat = 0.002",
+            ("wheels", "width") => "width = 1.65",
+            ("wheels", "seat") => "seat = 0.0",
             ("wheels", "wear") => "wear = 0",
-            ("wheels", "flat_length") => "flat_length = 0.71",
+            ("wheels", "flat_length") => "flat_length = 1.05",
             ("wheels", "shear_gain") => "shear_gain = 0.0",
             ("tracks", "longitudinal_friction") => "longitudinal_friction = 5.25",
             ("tracks", "lateral_friction") => "lateral_friction = 1.25",
             ("drive", "rimpull") => "rimpull = 3850000",
-            ("drive", "stroke_s") => "stroke_s = 0.58",
-            ("drive", "brake_rise_s") => "brake_rise_s = 0.18",
+            ("drive", "stroke_s") => "stroke_s = 1.0",
+            ("drive", "brake_rise_s") => "brake_rise_s = 0.23",
             ("drive", "power") => "power = 4450000",
             ("drive", "top_speed") => "top_speed = 8.0",
             ("drive", "ranges") => "ranges = [0.2, 0.38, 0.55, 0.7, 0.85, 1.0]",
             ("drive", "range_rpm") => "range_rpm = [1350, 1550, 1750, 1900, 2050, 2200]",
             ("drive", "load_push") => "load_push = 1.0",
+            ("arm", "lift_start_deg") => "lift_start_deg = 2.0",
+            ("soil", "compact_depth") => "compact_depth = 0.01",
             _ => line,
         });
         output.push_str("\r\n");
@@ -69,10 +73,13 @@ fn enabled(text: &str) -> Res<Option<String>> {
     }
     Ok(Some(text.to_owned()))
 }
-// Upgrade only the published pair, including standalone copies. Personal
+// Upgrade only published versions, including standalone copies. Personal
 // changes to either file leave the entire package untouched.
 fn previous(rel: &str, hash: &str) -> bool {
-    matches!((rel, hash), (MOD, PREVIOUS_MOD) | (MACHINE, PREVIOUS_TUNE))
+    matches!(
+        (rel, hash),
+        (MOD, PREVIOUS_MOD | MOD_1551) | (MACHINE, PREVIOUS_TUNE | TUNE_1551)
+    )
 }
 
 pub(super) fn pending(game: &Path) -> bool {
@@ -166,21 +173,36 @@ mod tests {
         }
     }
     #[test]
-    fn xl_preserves_factory_arm() {
+    fn xl_preserves_factory_arm_travel_and_hydraulics() {
         let stock="[body]\ncom_y = -0.72\n[arm]\nlift_start_deg = 0.0\nlift_min_deg = -16\nlift_max_deg = 25\nlift_rate = 0.4\nhold_gain = 16\nlift_force = 1488000\nfloat_force = 33500\n";
         let t = tune(stock).parse::<toml::Table>().unwrap();
-        assert_eq!(t["arm"], stock.parse::<toml::Table>().unwrap()["arm"]);
+        let mut expected = stock.parse::<toml::Table>().unwrap();
+        expected["arm"]["lift_start_deg"] = toml::Value::Float(2.0);
+        assert_eq!(t["arm"], expected["arm"]);
+        assert!(previous(MACHINE, TUNE_1551));
+        assert!(previous(MOD, MOD_1551));
         assert!(previous(MACHINE, PREVIOUS_TUNE));
         assert!(previous(MOD, PREVIOUS_MOD));
         assert!(!previous(MOD, PREVIOUS_TUNE));
         assert!(!previous(MACHINE, "custom"));
     }
     #[test]
+    fn xl_clean_grade_contact() {
+        let t = tune(
+            "[body]\n[wheels]\nseat = 0.002\nflat_length = 0.71\n[soil]\ncompact_depth = 0.6\n",
+        )
+        .parse::<toml::Table>()
+        .unwrap();
+        assert_eq!(t["wheels"]["seat"].as_float(), Some(0.0));
+        assert_eq!(t["wheels"]["flat_length"].as_float(), Some(1.05));
+        assert_eq!(t["soil"]["compact_depth"].as_float(), Some(0.01));
+    }
+    #[test]
     fn xl_keeps_other_sections() {
         let s=tune("[body]\ncom_y = 0\n[wheels]\nwidth = 1\n[blade]\nwidth = 6.12\n[drive]\ntop_speed = 4.2\n");
         let t = s.parse::<toml::Table>().unwrap();
         assert_eq!(t["blade"]["width"].as_float(), Some(6.12));
-        assert_eq!(t["wheels"]["width"].as_float(), Some(1.42));
+        assert_eq!(t["wheels"]["width"].as_float(), Some(1.65));
         assert_eq!(t["drive"]["top_speed"].as_float(), Some(8.0));
     }
 }

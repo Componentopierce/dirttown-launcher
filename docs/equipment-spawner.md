@@ -1,4 +1,4 @@
-# Equipment Spawner for Launcher 1.5.51
+# Equipment Spawner for Launcher 1.5.52
 
 ## Update
 
@@ -14,13 +14,15 @@ For the D8T editions, enable **dt_tools**, **machine_pbr**, **d8t** and **dozer_
 
 With the official Dozer XL enabled, the launcher installs **Dozer XL | Six Speed** after it. In a site, choose **Equipment Spawner → Dozers → Dozer XL**. The same machine ID keeps existing liveries, cab items and saved XL machines on the same tune. There is no second XL card.
 
-Use range 1 for steady pushing, 2 for faster passes and 4–6 for travel. The six travel targets are 5.8, 10.9, 15.8, 20.2, 24.5 and 28.8 km/h. Full blade travel is restored from −16° to +25°. Full down cuts below grade. Use a shallower setting or grade hold for level pushes. Setup upgrades the original 1.5.50 tune automatically and preserves locally modified files.
+Use range 1 for steady pushing, 2 for faster passes and 4–6 for travel. The six travel targets are 5.8, 10.9, 15.8, 20.2, 24.5 and 28.8 km/h. Full blade travel is restored from −16° to +25°. Full down cuts below grade. Use a shallower setting or grade hold for level pushes.
+
+Clean Grade (Six Speed 1.0.2) reduces compaction, spreads the load over more track contact area and smooths acceleration and braking. New XLs start with the blade at +2°. Setup upgrades the official 1.5.50 and 1.5.51 tunes automatically, preserves local edits and respects disabled mods.
 
 Match both mods and their load order on every PC. Disable **Dozer XL | Six Speed** in the launcher to go back to the original handling. If you disabled Dozer XL before updating, enable it and run **Set Up Mods**. A matching standalone Six Speed installation is reused.
 
 ## Set up the lobby
 
-1. Use 1.5.51 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
+1. Use 1.5.52 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
 2. Deliver a factory machine and a customized version with three cab items. Have another player join and compare both from the driver view.
 3. Have the guest order another color. Save the world, restart, reconnect and inspect the host's deliveries. Temporary guest orders can disappear when the owner leaves.
 

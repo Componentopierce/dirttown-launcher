@@ -1382,7 +1382,7 @@ impl App {
     }
     fn maybe_auto_update_launcher(&mut self, ctx: &egui::Context) {
         if self.continue_update {return;}
-        if self.auto_update_checked || self.cfg.update_check == Some(false)
+        if cfg!(feature = "spawner-studio") || self.auto_update_checked || self.cfg.update_check == Some(false)
             || self.cfg.auto_update_launcher == Some(false) || self.shot.is_some()
             || self.update_later || self.loading.is_some() || self.job.is_some()
         {
@@ -1418,7 +1418,7 @@ impl App {
         });
     }
     fn maybe_auto_setup(&mut self, ctx: &egui::Context) {
-        if self.auto_setup_attempted || self.cfg.auto_setup_mods == Some(false)
+        if cfg!(feature = "spawner-studio") || self.auto_setup_attempted || self.cfg.auto_setup_mods == Some(false)
             || self.cfg.update_check == Some(false) || self.shot.is_some() || self.update_later
             || self.loading.is_some() || self.update_rx.is_some() || self.job.is_some()
             || self.pack_path.is_some() || (!self.continue_update && self.page != Page::Start)

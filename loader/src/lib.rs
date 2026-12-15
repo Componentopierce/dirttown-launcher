@@ -1243,6 +1243,10 @@ unsafe fn init() {
             let init: unsafe extern "system" fn(usize, u32) = std::mem::transmute(f);
             init(base, 1);
         }
+        if build()==BUILD_PUBLIC4 && id=="dt_tools" {
+            let cb=GetProcAddress(h,b"dt_cinema_menu_v1\0".as_ptr());
+            if cb!=0 {menu::set_cinema(cb);log("menu: presentation callback ready");}
+        }
         features.push(format!("plugin:{}", p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
         log(&format!("plugin: {} loaded for the mod {id}{}", p.display(), if f != 0 { ", dt_plugin_init(base, 1) called" } else { "" }));
     }

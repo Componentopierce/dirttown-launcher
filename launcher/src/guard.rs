@@ -17,6 +17,13 @@ fn index() -> &'static Index {
         include_str!("official_1548.tsv")
             .lines()
             .map(|s| {
+                // Override just this binary in builds paired with the protected beta kit.
+                #[cfg(feature = "spawner-studio")]
+                let s = if s.ends_with("\tdt_tools/dt_breaker_27366926.dll") {
+                    crate::machine_setups::TOOLS
+                } else {
+                    s
+                };
                 let mut parts = s.split('\t');
                 let hash = parts.next().unwrap();
                 let size = parts.next().unwrap().parse().unwrap();
@@ -281,6 +288,15 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
                 .collect::<Vec<_>>()
                 .join(", ")
         ));
+    }
+    #[cfg(feature = "spawner-studio")]
+    {
+        crate::machine_setups::check_kit(game)?;
+        if launch {
+            crate::machine_setups::refresh(game)?;
+        } else {
+            crate::machine_setups::validate(game, &list_mods(game), false)?;
+        }
     }
     let inv = workshop::scan(game);
     if let Some(issue) = conflicts(&inv).first() {

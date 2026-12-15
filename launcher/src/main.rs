@@ -55,6 +55,8 @@ mod notes;
 mod radio_keep;
 mod report_compare;
 mod servers;
+#[cfg(feature = "spawner-studio")]
+mod machine_setups;
 mod spawns;
 mod stuck;
 mod updater;
@@ -305,6 +307,15 @@ fn cli(args: &[String]) -> Res<()> {
     println!("game folder: {}", game.display());
     let pr = Progress::default();
     match cmd {
+        #[cfg(feature = "spawner-studio")]
+        "setup-verify" => {
+            need_closed(&game)?;
+            let h = guard::check(&game, &pr, false)?;
+            if !h.applicable || !h.plugin || !h.loader {
+                return Err("Equipment Spawner needs the matching Tools and loader.".into());
+            }
+            println!("Equipment Spawner files, setup IDs and parents verified.");
+        }
         "status" => {
             let st = game_state(&game);
             let mods = list_mods(&game);

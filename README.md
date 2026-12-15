@@ -7,6 +7,10 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
+> **Equipment Spawner Studio beta** · [Download the opt-in kit](https://github.com/Componentopierce/dirttown-launcher/releases/tag/studio-1.5.48-beta.1) · [Installation and multiplayer checks](docs/equipment-spawner.md)
+>
+> Use a separate copy of build 27366926 with the 1.5.48 public packs. The download above stays on the stable channel.
+
 ![The Cat AP655F laying a strip of asphalt on Kingfisher Reach](docs/gameplay/kingfisher-paver.jpg)
 
 *Kingfisher Reach with the optional Cat AP655F paver mod.* [See the spawner and overlays](#in-game-gallery)

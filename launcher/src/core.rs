@@ -1465,6 +1465,8 @@ pub fn add_folder(game: &Path, src: &Path, id: &str, card_extra: &BTreeMap<Strin
     if !src.is_dir() {
         return Err(format!("{} is not a folder", src.display()));
     }
+    #[cfg(feature = "spawner-studio")]
+    crate::machine_setups::installing(game, src, id)?;
     let dst = game.join("mods").join(id);
     if dst.exists() {
         fs::remove_dir_all(&dst).map_err(e("replacing the mod's folder"))?;
@@ -1505,6 +1507,8 @@ pub fn remove_mod(game: &Path, id: &str) -> Res<()> {
         return Err(format!("{id} is not a mod id"));
     }
     need_closed(game)?;
+    #[cfg(feature = "spawner-studio")]
+    crate::machine_setups::removing(game, id)?;
     let dir = game.join("mods").join(id);
     if dir.is_dir() {
         crate::locked::forget_all();
@@ -1610,6 +1614,10 @@ fn a_pack_files_item_from_before_a_fix_is_left_out() {
 /// Problems the launcher can see without starting the game: the build, the sideloader, needs between mods.
 pub fn preflight(game: &Path, st: &GameState, mods: &[ModEntry]) -> Vec<(String, String)> {
     let mut out = Vec::new();
+    #[cfg(feature = "spawner-studio")]
+    if let Err(problem) = crate::machine_setups::validate(game, mods, false) {
+        out.push((String::new(), problem));
+    }
     // a save the game refused at its last start (1.3.7): it is moved, not lost; how to get it back
     let refused = crate::spawns::refused_saves(game);
     if !refused.is_empty() {

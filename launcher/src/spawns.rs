@@ -723,6 +723,8 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
             m.mesh = format!("{}.mesh", m.class);
         }
     }
+    #[cfg(feature = "spawner-studio")]
+    crate::machine_setups::decorate(game, &mut v);
     v.sort_by(|a, b| a.class.cmp(&b.class).then(a.name.cmp(&b.name)));
     v
 }

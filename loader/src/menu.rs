@@ -959,6 +959,14 @@ unsafe extern "system" fn h_main_menu(ret: *mut [u64; 2], a: usize, rows: usize,
     }
 }
 
+static CINEMA:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);
+pub(crate) fn set_cinema(cb:usize){CINEMA.store(cb,Ordering::Release);}
+unsafe fn cinema_step(state:usize, flags:u32)->u32{
+ let cb=CINEMA.load(Ordering::Acquire);
+ if cb==0{return 0;}
+ let f:unsafe extern "system" fn(usize,u32)->u32=std::mem::transmute(cb);
+ f(state,flags)
+}
 /// The full game's start screen (build 27140130): seven arguments and a 24 byte result block.
 type FnStartScreen = unsafe extern "system" fn(*mut [u64; 3], usize, usize, usize, usize, usize, usize) -> *mut [u64; 3];
 unsafe extern "system" fn h_start_screen(ret: *mut [u64; 3], a: usize, rows: usize, state: usize, e: usize, f: usize, g: usize) -> *mut [u64; 3] {
@@ -970,13 +978,18 @@ unsafe extern "system" fn h_start_screen(ret: *mut [u64; 3], a: usize, rows: usi
         commands(m);
     }
     if m.open {
+          cinema_step(state,1);
         // the game's start screen is not run this frame: its result block left as "nothing chosen" (it zeroes it itself)
         *ret = [0, 0, 0];
         draw(m);
         ret
     } else {
-        let r = orig(ret, a, rows, state, e, f, g);
+        if cinema_step(state,0)!=0 {
+              *ret=[0,0,0]; return ret;
+          }
+          let r = orig(ret, a, rows, state, e, f, g);
         autostart(ret, rows);
+          if (*ret)[0]!=0 {cinema_step(state,2);}
         draw(m);
         r
     }

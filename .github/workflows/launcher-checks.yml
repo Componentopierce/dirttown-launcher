@@ -30,7 +30,7 @@ jobs:
         run: cargo test --locked
       - name: Check spawner setups and protected kit manifest
         working-directory: launcher
-        run: cargo test --locked --features spawner-studio machine_setups::
+        run: cargo test --locked --features spawner-studio machine_setups
       - name: Build launcher
         working-directory: launcher
         run: cargo build --locked

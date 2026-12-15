@@ -5,6 +5,13 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.53
+### Equipment Spawner
+- **Dozer XL** now displays its detailed model when customized with cab accessories.
+- Affected appearances rebuild automatically. Clean Grade, all six gears and full blade travel stay unchanged.
+- Close Dirt Town and update every PC. Existing Studio installations need about 57 MiB for the new Tools package.
+- If automatic setup is off, run **Set Up Mods**.
+
 ## 1.5.52
 ### Dozer XL Clean Grade
 - **Six Speed 1.0.2** reduces track ruts in forward and reverse, with wider track contact and smoother acceleration and braking.

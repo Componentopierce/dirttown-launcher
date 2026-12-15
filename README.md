@@ -7,7 +7,7 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
-> **New in 1.5.52** · Clean Grade reduces Dozer XL track ruts while keeping six speeds, full blade travel and Heavy Push on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
+> **Fixed in 1.5.53** · Customized Dozer XL models with cab accessories display correctly on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
 
 ![The Cat AP655F laying a strip of asphalt on Kingfisher Reach](docs/gameplay/kingfisher-paver.jpg)
 

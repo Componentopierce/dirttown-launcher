@@ -1,4 +1,4 @@
-# Equipment Spawner for Launcher 1.5.52
+# Equipment Spawner for Launcher 1.5.53
 
 ## Update
 
@@ -6,9 +6,13 @@
 2. Select the game on Steam build 27366926. Leave the launcher open until setup finishes. If automatic setup is off, use **Set Up Mods**. A first installation also needs the regular base and Tools packs.
 3. Open Equipment Spawner in a site. Choose a supported machine and select **Customize Machine**. No separate ZIP or PowerShell command is needed.
 
-The launcher uses the same protected content and plugin tested in MP Test 2. The extra download is about 202 MB. It verifies the archive and installed files. Local presets and worlds stay in place. Backups of files replaced by the spawner installer are under **Spawner backups** in the game folder.
+The launcher downloads about 57 MiB of updated Spawner Tools. A first install also needs about 202 MiB of Studio artwork and setup files. The launcher verifies both archives and the installed files. If you already have the artwork, only the new Tools package is needed. Local presets and worlds stay in place. Backups of files replaced by the spawner installer are under **Spawner backups** in the game folder.
 
 For the D8T editions, enable **dt_tools**, **machine_pbr**, **d8t** and **dozer_d8t_live_screen**, with the live screen after the base D8T. Keep the six supplied dtv packages enabled and load the D8T finish after machine_pbr. If setup reports a conflicting custom file, back it up and move it out of the way before retrying. Keep the original parent models installed for every custom machine.
+
+## Cab accessory fix
+
+Version 1.5.53 corrects the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from 1.5.52, put **Equipment-Spawner-Tools-1.5.53.zip** beside **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
 
 ## Dozer XL Six Speed
 
@@ -22,7 +26,7 @@ Match both mods and their load order on every PC. Disable **Dozer XL | Six Speed
 
 ## Set up the lobby
 
-1. Use 1.5.52 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
+1. Use 1.5.53 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
 2. Deliver a factory machine and a customized version with three cab items. Have another player join and compare both from the driver view.
 3. Have the guest order another color. Save the world, restart, reconnect and inspect the host's deliveries. Temporary guest orders can disappear when the owner leaves.
 

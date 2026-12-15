@@ -11,6 +11,9 @@ use std::{
 mod xl;
 const ARCHIVE: &str = "Equipment-Spawner-MP-Test-2.zip";
 const HASH: &str = "5080002451ee92a4e2392f0c627605a3e1a38e6c667501f07251685c6e8d36ea";
+const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.53.zip";
+const TOOLS_HASH: &str = "05f7a0cf89931d0e47e13bf6ec8d134d82a0bf315403f36f66b5ed3c60c7c6ff";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
@@ -64,14 +67,26 @@ pub fn pending(game: &Path) -> bool {
             || !fs::metadata(game.join("version.dll"))
                 .is_ok_and(|v| v.len() == SIDELOADER.len() as u64))
 }
-fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<PathBuf> {
-    let asset=Asset{name:ARCHIVE.into(),size:211962674,sha256:Some(HASH.into()),shared_base:false,
- url:format!("https://github.com/Componentopierce/dirttown-launcher/releases/download/studio-1.5.48-beta.2/{ARCHIVE}")};
-    let cache = checked(game, &format!("Spawner backups/cache/{ARCHIVE}"))?;
+fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
+    let (name, tag, size, hash) = if tools {
+        (TOOLS_ARCHIVE, "v1.5.53", 59824284, TOOLS_HASH)
+    } else {
+        (ARCHIVE, "studio-1.5.48-beta.2", 211962674, HASH)
+    };
+    let asset = Asset {
+        name: name.into(),
+        size,
+        sha256: Some(hash.into()),
+        shared_base: false,
+        url: format!(
+            "https://github.com/Componentopierce/dirttown-launcher/releases/download/{tag}/{name}"
+        ),
+    };
+    let cache = checked(game, &format!("Spawner backups/cache/{name}"))?;
     if verified(&cache, &asset) {
         return Ok(cache);
     }
-    let local = super::exe_dir()?.join(ARCHIVE);
+    let local = super::exe_dir()?.join(name);
     if verified(&local, &asset) {
         return Ok(local);
     }
@@ -82,7 +97,7 @@ fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<PathBuf> {
             .tempdir_in(cache.parent().unwrap())
             .map_err(err)?
             .keep();
-        fs::rename(&cache, keep.join(ARCHIVE)).map_err(err)?;
+        fs::rename(&cache, keep.join(name)).map_err(err)?;
     }
     download(&asset, &cache, pr, cancel)?;
     Ok(cache)
@@ -164,7 +179,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
-    if ![OLD, BETA, hash].contains(&old.as_str()) {
+    if ![OLD, BETA, MP2, hash].contains(&old.as_str()) {
         return Err(
             "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
                 .into(),
@@ -202,16 +217,29 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         .tempdir_in(game)
         .map_err(err)?;
     let mut paths = Vec::new();
-    if !changes.is_empty() {
-        let z = archive(game, pr, cancel)?;
+    // Never extract the old binary from the Studio artwork archive.
+    for tools in [false, true] {
+        let mut batch = changes
+            .iter()
+            .filter(|(rel, _, _)| (rel == DLL_PATH) == tools)
+            .cloned()
+            .peekable();
+        if batch.peek().is_none() {
+            continue;
+        }
+        super::repair::cancelled(cancel)?;
+        let z = archive(game, pr, cancel, tools)?;
         let mut zip = zip::ZipArchive::new(fs::File::open(z).map_err(err)?).map_err(err)?;
-        for (rel, n, h) in changes {
+        for (rel, n, h) in batch {
             super::repair::cancelled(cancel)?;
             let dst = stage.path().join(&rel);
             fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
-            let mut f = zip
-                .by_name(&format!("Equipment-Spawner/Kit/{rel}"))
-                .map_err(err)?;
+            let member = if tools {
+                "Tools.dll".to_owned()
+            } else {
+                format!("Equipment-Spawner/Kit/{rel}")
+            };
+            let mut f = zip.by_name(&member).map_err(err)?;
             if f.size() != n {
                 return Err(err(&rel));
             }
@@ -248,7 +276,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.52-")
+        .prefix("v1.5.53-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();
@@ -291,6 +319,17 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mp2_tools_upgrade() {
+        let txt =
+            format!("[[file]]\npath='dt_breaker_27366926.dll'\nsize=63751680\nsha256='{MP2}'\n");
+        let (path, size, hash) = files().last().unwrap();
+        assert_eq!(path, DLL_PATH);
+        assert_ne!(hash, MP2);
+        let new = record(&txt, MP2, size, hash).unwrap();
+        assert_eq!(record(&new, hash, size, hash).unwrap(), new);
+        assert!(record(&txt, "unknown", size, hash).is_err());
+    }
     #[test]
     fn studio_inventory_upgrade() {
         let txt = format!("[[file]]\npath='dt_breaker_27366926.dll'\nsize=8\nsha256='{OLD}'\n");

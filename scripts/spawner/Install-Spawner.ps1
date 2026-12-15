@@ -36,7 +36,7 @@ if ((Get-StudioHash (Join-Path $Game 'dirttown.exe')) -ne 'c8569b9d05f75550d7adc
 if (Get-Process -Name dirttown -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $Game 'dirttown.exe') }) {
     throw 'Close this copy of Dirt Town before installing or checking it.'
 }
-if ((Get-StudioHash $manifest) -ne '3df18ce2740142471301b513deeb6ca93dab4ac5294fd53657a64026ff2bbe4d') { throw 'Restore files.tsv from the download.' }
+if ((Get-StudioHash $manifest) -ne 'cd2f8194735444e5dac987c375475b02939b387a2c2f3af9d94241f7faa73298') { throw 'Restore files.tsv from the download.' }
 $files = @{}
 foreach ($row in (Import-Csv -LiteralPath $manifest -Delimiter ([char]9) -Header Digest,Entry)) {
     if ((Get-StudioHash (Join-Path $PSScriptRoot $row.Entry)) -ne $row.Digest) { throw "Changed kit file $($row.Entry)" }
@@ -47,6 +47,35 @@ foreach ($rel in @($installed,$load,'Spawner backups') + @($files.Keys)) { Asser
 $target = Join-Path $Game $tools
 $hash = Get-StudioHash $target
 if ($hash -eq $files[$tools]) { Test-StudioInstall; return }
+# Upgrade only an exact, previously installed Beta 1. Keep all user presets and the load order.
+if ($hash -eq 'ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c') {
+    foreach ($rel in $files.Keys) {
+        if ($rel -ne $tools -and (Get-StudioHash (Join-Path $Game $rel)) -ne $files[$rel]) {
+            throw "Existing Beta 1 asset differs from the kit. Left unchanged at $rel"
+        }
+    }
+    $recordPath = Join-Path $Game $installed
+    $record = [IO.File]::ReadAllText($recordPath)
+    $size = (Get-Item -LiteralPath $target).Length
+    $entry = '(?m)(^path = "dt_breaker_27366926\.dll"\r?\nsize = )' + $size + '(\r?\nsha256 = ")' + $hash + '"'
+    if ([regex]::Matches($record,$entry).Count -ne 1) { throw 'Unexpected Beta 1 installation record.' }
+    $src = Join-Path $kit $tools
+    $record = [regex]::Replace($record,$entry,('${1}'+(Get-Item -LiteralPath $src).Length+'${2}'+$files[$tools]+'"'))
+    $backup = Join-Path $Game ('Spawner backups\MP-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    New-Item -ItemType Directory -Path $backup | Out-Null
+    Copy-Item -LiteralPath $target,$recordPath -Destination $backup
+    try {
+        [IO.File]::Copy($src,$target,$true)
+        [IO.File]::WriteAllText($recordPath,$record,$utf8)
+        Test-StudioInstall
+    } catch {
+        [IO.File]::Copy((Join-Path $backup 'dt_breaker_27366926.dll'),$target,$true)
+        [IO.File]::Copy((Join-Path $backup 'dt_tools.toml'),$recordPath,$true)
+        throw
+    }
+    Write-Output "Updated Beta 1. Your earlier plugin and record are in $backup"
+    return
+}
 if ($hash -ne $original -or (Get-StudioHash (Join-Path $Game 'version.dll')) -ne $publicLoader) {
     throw 'Use an unmodified 1.5.48 test installation with its matching Tools and loader.'
 }

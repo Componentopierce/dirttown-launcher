@@ -10,12 +10,14 @@ use std::{
 };
 mod paving;
 mod xl;
-const ARCHIVE: &str = "Equipment-Spawner-MP-Test-2.zip";
-const HASH: &str = "5080002451ee92a4e2392f0c627605a3e1a38e6c667501f07251685c6e8d36ea";
+const ARCHIVE: &str = "Machine-Art-1.5.55.zip";
+const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
+const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f0c8";
+const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
 const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.54.zip";
-const TOOLS_HASH: &str = "97f003d3f05293a39b70ca7ef452b8bc937972bb23b0efc2196ccf457ff8ad0c";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.55.zip";
+const TOOLS_HASH: &str = "a034377dbd6ad667e0548fd400c3a78b37be0e1905e5d855d04bd6d223d700fb";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
@@ -72,9 +74,9 @@ pub fn pending(game: &Path) -> bool {
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.54", 60034278, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.55", 59889567, TOOLS_HASH)
     } else {
-        (ARCHIVE, "studio-1.5.48-beta.2", 211962674, HASH)
+        (ARCHIVE, "v1.5.55", 140719839, HASH)
     };
     let asset = Asset {
         name: name.into(),
@@ -182,7 +184,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
-    if ![OLD, BETA, MP2, V53, hash].contains(&old.as_str()) {
+    if ![OLD, BETA, MP2, V53, V54, hash].contains(&old.as_str()) {
         return Err(
             "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
                 .into(),
@@ -190,7 +192,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let loader = checked(game, "version.dll")?;
     let current = sha_bytes(SIDELOADER);
-    if loader.exists() && ![LOADER, &current].contains(&sha_file(&loader)?.as_str()) {
+    if loader.exists() && ![LOADER, PRE_FLIGHT, &current].contains(&sha_file(&loader)?.as_str()) {
         return Err("Unknown version.dll left in place. Use Set Up Mods first.".into());
     }
     let mut changes = Vec::new();
@@ -221,7 +223,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         .tempdir_in(game)
         .map_err(err)?;
     let mut paths = Vec::new();
-    // Never extract the old binary from the Studio artwork archive.
+    // Keep machine art independent from the versioned gameplay plugin.
     for tools in [false, true] {
         let mut batch = changes
             .iter()
@@ -243,7 +245,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
             } else if tools {
                 "Tools.dll".to_owned()
             } else {
-                format!("Equipment-Spawner/Kit/{rel}")
+                rel.clone()
             };
             let mut f = zip.by_name(&member).map_err(err)?;
             if f.size() != n {
@@ -282,7 +284,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.54-")
+        .prefix("v1.5.55-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();
@@ -325,6 +327,19 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upgrade_54_preserves_other_inventory_entries() {
+        let before = format!("[[file]]\npath='dt_breaker_27366926.dll'\nsize=63804416\nsha256='{V54}'\n[[file]]\npath='dt_spawner.toml'\nsize=24\nsha256='unchanged'\n");
+        let (_, size, hash) = files().last().unwrap();
+        assert_ne!(hash, V54);
+        let updated = record(&before, V54, size, hash).unwrap();
+        let parsed: toml::Table = updated.parse().unwrap();
+        assert_eq!(parsed["file"][0]["sha256"].as_str(), Some(hash));
+        assert_eq!(parsed["file"][1]["sha256"].as_str(), Some("unchanged"));
+        assert_eq!(record(&updated, hash, size, hash).unwrap(), updated);
+        assert!(files().all(|(path, _, _)| path == DLL_PATH ||
+            matches!(path.rsplit('.').next(), Some("png" | "toml" | "dtenc" | "tsv"))));
+    }
     #[test]
     fn mp2_tools_upgrade() {
         let txt =

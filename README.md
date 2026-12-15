@@ -7,6 +7,8 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
+> **New in 1.5.55** · Studio Flight previews the selected site in 3D, including installed Workshop sites. The equipment showcase has been removed from the main menu. [Menu and installation guide](docs/equipment-spawner.md#studio-flight)
+
 > **New in 1.5.54** · AP655F paving improvements for slopes, holes and curves. Update every PC before joining a multiplayer site. [Setup and multiplayer guide](docs/equipment-spawner.md)
 
 > **Fixed in 1.5.53** · Customized Dozer XL models with cab accessories display correctly on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)

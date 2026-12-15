@@ -5,6 +5,15 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.55
+### Studio Flight on Steam build 27366926
+- Select a site to fly through its terrain in the main menu. Installed Workshop sites work too.
+- The Site Register keeps its paper layout. The operator panel is clickable. Press `F10` for the menu timing display.
+- The old equipment showcase is gone. Equipment Spawner, customization, Dozer XL and AP655F remain available in a site.
+### Hosting
+- Game data checks run in the background. Host early to see elapsed time and a Cancel button.
+- Close Dirt Town and update every PC before multiplayer. Keep the same enabled mods and load order.
+
 ## 1.5.54
 ### AP655F paving
 - Follows slope transitions and smooths blade lips, ruts and holes using ground on both sides of the screed.

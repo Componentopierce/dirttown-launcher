@@ -36,7 +36,7 @@ if ((Get-StudioHash (Join-Path $Game 'dirttown.exe')) -ne 'c8569b9d05f75550d7adc
 if (Get-Process -Name dirttown -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $Game 'dirttown.exe') }) {
     throw 'Close this copy of Dirt Town before installing or checking it.'
 }
-if ((Get-StudioHash $manifest) -ne '9033dc59da7d01190e615680a8c3b9d107289d1f0171791e14a80ce94cd8779d') { throw 'Restore files.tsv from the download.' }
+if ((Get-StudioHash $manifest) -ne '3df18ce2740142471301b513deeb6ca93dab4ac5294fd53657a64026ff2bbe4d') { throw 'Restore files.tsv from the download.' }
 $files = @{}
 foreach ($row in (Import-Csv -LiteralPath $manifest -Delimiter ([char]9) -Header Digest,Entry)) {
     if ((Get-StudioHash (Join-Path $PSScriptRoot $row.Entry)) -ne $row.Digest) { throw "Changed kit file $($row.Entry)" }

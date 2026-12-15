@@ -5,6 +5,13 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.51
+### Dozer XL blade fix
+- **Full blade travel** is back. The XL lowers to −16° and raises to +25° with the original hydraulic controls.
+- Six speeds, Heavy Push power and track changes stay in place. Use grade hold for level passes.
+- Close Dirt Town and update the launcher on every PC. Setup replaces the unchanged 1.5.50 tune and keeps personal edits.
+- If automatic setup is off, run **Set Up Mods**. Choose **Dozers** then **Dozer XL** in Equipment Spawner.
+
 ## 1.5.50
 ### Dozer XL Six Speed
 - **Heavy Push** installs automatically with Equipment Spawner for the official Dozer XL on Steam build 27366926.

@@ -7,7 +7,7 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
-> **New in 1.5.50** · Equipment Spawner now includes six-speed Heavy Push tuning for Dozer XL on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
+> **Fixed in 1.5.51** · Dozer XL Six Speed restores full blade travel and keeps the Heavy Push drivetrain on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
 
 ![The Cat AP655F laying a strip of asphalt on Kingfisher Reach](docs/gameplay/kingfisher-paver.jpg)
 

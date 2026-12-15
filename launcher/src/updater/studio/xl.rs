@@ -6,7 +6,9 @@ const ID: &str = "xl_traction";
 const MOD: &str = "mods/xl_traction/mod.toml";
 const MACHINE: &str = "mods/xl_traction/machines/dozer_xl.toml";
 const STOCK: &str = "51e22c2e7ec8a671a49c3ba893fef529fe4f42d031a82972754ceae2233647ab";
-const TUNED: &str = "c1f47d82c4e8cf788d366c6c9a4e8f88f29956d8be16eb70713b0facaa8d77ea";
+const TUNED: &str = "1bb307eba3f0ccfaa860c4276564331f3573423962d224d3960d57f3b1e2c216";
+const PREVIOUS_MOD: &str = "2004c919863676f9af40b98e0c7286181662e5d57d6f1d4e86cc5f35b72977c8";
+const PREVIOUS_TUNE: &str = "c1f47d82c4e8cf788d366c6c9a4e8f88f29956d8be16eb70713b0facaa8d77ea";
 
 fn tune(base: &str) -> String {
     let mut section = "";
@@ -34,12 +36,6 @@ fn tune(base: &str) -> String {
             ("drive", "ranges") => "ranges = [0.2, 0.38, 0.55, 0.7, 0.85, 1.0]",
             ("drive", "range_rpm") => "range_rpm = [1350, 1550, 1750, 1900, 2050, 2200]",
             ("drive", "load_push") => "load_push = 1.0",
-            ("arm", "lift_start_deg") => "lift_start_deg = 4.0",
-            ("arm", "lift_min_deg") => "lift_min_deg = 3.0",
-            ("arm", "lift_rate") => "lift_rate = 0.32",
-            ("arm", "hold_gain") => "hold_gain = 11",
-            ("arm", "lift_force") => "lift_force = 985000",
-            ("arm", "float_force") => "float_force = 13500",
             _ => line,
         });
         output.push_str("\r\n");
@@ -73,6 +69,12 @@ fn enabled(text: &str) -> Res<Option<String>> {
     }
     Ok(Some(text.to_owned()))
 }
+// Upgrade only the published pair, including standalone copies. Personal
+// changes to either file leave the entire package untouched.
+fn previous(rel: &str, hash: &str) -> bool {
+    matches!((rel, hash), (MOD, PREVIOUS_MOD) | (MACHINE, PREVIOUS_TUNE))
+}
+
 pub(super) fn pending(game: &Path) -> bool {
     let Ok(path) = checked(game, BASE) else {
         return false;
@@ -83,9 +85,36 @@ pub(super) fn pending(game: &Path) -> bool {
     let Ok(text) = checked(game, ORDER).and_then(|p| fs::read_to_string(p).map_err(err)) else {
         return false;
     };
-    enabled(&text).is_ok_and(|o| {
-        o.is_some_and(|s| s != text || !game.join(MOD).is_file() || !game.join(MACHINE).is_file())
-    })
+    let Ok(Some(next)) = enabled(&text) else {
+        return false;
+    };
+    plan(game, &path).is_ok_and(|updates| updates.is_some_and(|v| !v.is_empty() || next != text))
+}
+
+fn plan(game: &Path, parent: &Path) -> Res<Option<Vec<(&'static str, String)>>> {
+    let tuned = tune(&fs::read_to_string(parent).map_err(err)?);
+    if sha_bytes(tuned.as_bytes()) != TUNED {
+        return Err(err("Unexpected Dozer XL tuning output"));
+    }
+    let metadata = include_str!("xl.toml")
+        .replace("\r\n", "\n")
+        .replace('\n', "\r\n");
+    let files = [(MOD, metadata), (MACHINE, tuned)];
+    let mut updates = Vec::new();
+    for (rel, data) in files {
+        let path = checked(game, rel)?;
+        if path.exists() {
+            let hash = sha_file(&path)?;
+            if hash == sha_bytes(data.as_bytes()) {
+                continue;
+            }
+            if !previous(rel, &hash) {
+                return Ok(None);
+            }
+        }
+        updates.push((rel, data));
+    }
+    Ok(Some(updates))
 }
 pub(super) fn stage(
     game: &Path,
@@ -100,28 +129,10 @@ pub(super) fn stage(
     if !parent.is_file() || sha_file(&parent)? != STOCK {
         return Ok("Six Speed skipped. Install the official Dozer XL first.");
     }
-    let tuned = tune(&fs::read_to_string(parent).map_err(err)?);
-    if sha_bytes(tuned.as_bytes()) != TUNED {
-        return Err(err("Unexpected Dozer XL tuning output"));
-    }
-    let metadata = include_str!("xl.toml")
-        .replace("\r\n", "\n")
-        .replace('\n', "\r\n");
-    let files = [(MOD, metadata), (MACHINE, tuned)];
-    let mut missing = Vec::new();
-    for (rel, data) in &files {
-        let path = checked(game, rel)?;
-        if path.exists() {
-            if sha_file(&path)? != sha_bytes(data.as_bytes()) {
-                return Ok(
-                    "Six Speed skipped. Your existing xl_traction files differ and were kept.",
-                );
-            }
-        } else {
-            missing.push((*rel, data));
-        }
-    }
-    for (rel, data) in missing {
+    let Some(updates) = plan(game, &parent)? else {
+        return Ok("Six Speed skipped. Your existing xl_traction files differ and were kept.");
+    };
+    for (rel, data) in updates {
         let file = stage.join(rel);
         fs::create_dir_all(file.parent().unwrap()).map_err(err)?;
         fs::write(file, data).map_err(err)?;
@@ -153,6 +164,16 @@ mod tests {
             assert!(once.find("dozer_xl").unwrap() < once.find(ID).unwrap());
             assert!(once.contains("mine"));
         }
+    }
+    #[test]
+    fn xl_preserves_factory_arm() {
+        let stock="[body]\ncom_y = -0.72\n[arm]\nlift_start_deg = 0.0\nlift_min_deg = -16\nlift_max_deg = 25\nlift_rate = 0.4\nhold_gain = 16\nlift_force = 1488000\nfloat_force = 33500\n";
+        let t = tune(stock).parse::<toml::Table>().unwrap();
+        assert_eq!(t["arm"], stock.parse::<toml::Table>().unwrap()["arm"]);
+        assert!(previous(MACHINE, PREVIOUS_TUNE));
+        assert!(previous(MOD, PREVIOUS_MOD));
+        assert!(!previous(MOD, PREVIOUS_TUNE));
+        assert!(!previous(MACHINE, "custom"));
     }
     #[test]
     fn xl_keeps_other_sections() {

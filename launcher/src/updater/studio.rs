@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
+mod xl;
 const ARCHIVE: &str = "Equipment-Spawner-MP-Test-2.zip";
 const HASH: &str = "5080002451ee92a4e2392f0c627605a3e1a38e6c667501f07251685c6e8d36ea";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
@@ -58,7 +59,8 @@ pub fn supported(game: &Path) -> bool {
 }
 pub fn pending(game: &Path) -> bool {
     supported(game)
-        && (files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
+        && (xl::pending(game)
+            || files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
             || !fs::metadata(game.join("version.dll"))
                 .is_ok_and(|v| v.len() == SIDELOADER.len() as u64))
 }
@@ -194,7 +196,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         size,
         hash,
     )?;
-    let enabled = order(&fs::read_to_string(checked(game, ORDER)?).map_err(err)?)?;
+    let mut enabled = order(&fs::read_to_string(checked(game, ORDER)?).map_err(err)?)?;
     let stage = tempfile::Builder::new()
         .prefix("studio-")
         .tempdir_in(game)
@@ -220,6 +222,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
             paths.push(rel);
         }
     }
+    let xl_status = xl::stage(game, stage.path(), &mut enabled, &mut paths)?;
     for (rel, bytes) in [
         (RECORD, updated.as_bytes()),
         (ORDER, enabled.as_bytes()),
@@ -237,7 +240,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     if paths.is_empty() {
         machine_setups::check_kit(game)?;
-        return Ok("Equipment Spawner is current.".into());
+        return Ok(format!("Equipment Spawner is current. {xl_status}"));
     }
     super::repair::cancelled(cancel)?;
     need_closed(game)?;
@@ -245,7 +248,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.49-")
+        .prefix("v1.5.50-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();
@@ -281,7 +284,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         ));
     }
     Ok(format!(
-        "Equipment Spawner installed. Backup: {}",
+        "Equipment Spawner installed. {xl_status} Backup: {}",
         backup.display()
     ))
 }

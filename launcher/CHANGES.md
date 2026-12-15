@@ -5,6 +5,15 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.50
+### Dozer XL Six Speed
+- **Heavy Push** installs automatically with Equipment Spawner for the official Dozer XL on Steam build 27366926.
+- Choose **Dozers** then **Dozer XL** in Equipment Spawner. Your existing XL machines use the same tuning.
+- Use `1` for heavy pushing and `4` through `6` for travel up to 28.8 km/h.
+- Wider track contact and a shallower blade stop help reduce digging in both directions. Deep cuts are limited.
+- **Multiplayer** needs matching versions and load order. Keep Dozer XL | Six Speed after Dozer XL on every PC.
+- Disable Dozer XL | Six Speed to return to the original handling.
+
 ## 1.5.49
 ### Equipment Spawner
 - Close Dirt Town and open the regular launcher. Wait for the update and automatic setup to finish.

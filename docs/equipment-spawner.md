@@ -1,4 +1,4 @@
-# Equipment Spawner for Launcher 1.5.49
+# Equipment Spawner for Launcher 1.5.50
 
 ## Update
 
@@ -10,9 +10,17 @@ The launcher uses the same protected content and plugin tested in MP Test 2. The
 
 For the D8T editions, enable **dt_tools**, **machine_pbr**, **d8t** and **dozer_d8t_live_screen**, with the live screen after the base D8T. Keep the six supplied dtv packages enabled and load the D8T finish after machine_pbr. If setup reports a conflicting custom file, back it up and move it out of the way before retrying. Keep the original parent models installed for every custom machine.
 
+## Dozer XL Six Speed
+
+With the official Dozer XL enabled, the launcher installs **Dozer XL | Six Speed** after it. In a site, choose **Equipment Spawner → Dozers → Dozer XL**. The same machine ID keeps existing liveries, cab items and saved XL machines on the same tune. There is no second XL card.
+
+Use range 1 for steady pushing, 2 for faster passes and 4–6 for travel. The six travel targets are 5.8, 10.9, 15.8, 20.2, 24.5 and 28.8 km/h. The lower blade stop limits deep cuts to reduce nose diving. Large piles may take several passes.
+
+Match both mods and their load order on every PC. Disable **Dozer XL | Six Speed** in the launcher to go back to the original handling. If you disabled Dozer XL before updating, enable it and run **Set Up Mods**. A matching standalone Six Speed installation is reused.
+
 ## Set up the lobby
 
-1. Use 1.5.49 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
+1. Use 1.5.50 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
 2. Deliver a factory machine and a customized version with three cab items. Have another player join and compare both from the driver view.
 3. Have the guest order another color. Save the world, restart, reconnect and inspect the host's deliveries. Temporary guest orders can disappear when the owner leaves.
 

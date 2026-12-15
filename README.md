@@ -7,7 +7,7 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
-> **New in 1.5.49** · Equipment Spawner installs automatically with the regular launcher on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
+> **New in 1.5.50** · Equipment Spawner now includes six-speed Heavy Push tuning for Dozer XL on Steam build 27366926. [Setup and multiplayer guide](docs/equipment-spawner.md)
 
 ![The Cat AP655F laying a strip of asphalt on Kingfisher Reach](docs/gameplay/kingfisher-paver.jpg)
 

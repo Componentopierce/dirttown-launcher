@@ -36,6 +36,8 @@ Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL a
 
 ## Dozer XL Six Speed
 
+[Boneyard XL preview](boneyard-xl.md) adds a separate weathered machine. The instructions below cover the original XL.
+
 With the official Dozer XL enabled, the launcher installs **Dozer XL | Six Speed** after it. In a site, choose **Equipment Spawner → Dozers → Dozer XL**. The same machine ID keeps existing liveries, cab items and saved XL machines on the same tune. There is no second XL card.
 
 Use range 1 for steady pushing, 2 for faster passes and 4–6 for travel. The six travel targets are 5.8, 10.9, 15.8, 20.2, 24.5 and 28.8 km/h. Full blade travel is restored from −16° to +25°. Full down cuts below grade. Use a shallower setting or grade hold for level pushes.

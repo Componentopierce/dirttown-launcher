@@ -491,7 +491,7 @@ mod tests {
     }
 }
 
-pub const TOOLS: &str = "339215f0323479f571e093fe1aa0e86681f4c2e20da07c145365011528ad47bb\t63552512\tdt_tools/dt_breaker_27366926.dll";
+pub const TOOLS: &str = "e926da21d0e8d52d520c3c9209797516fe3e38f6f898d3c6799f1d2d5953bb19\t63551488\tdt_tools/dt_breaker_27366926.dll";
 
 pub fn check_kit(game: &Path) -> Res<()> {
     if !which_game(game).is_some_and(|g| g.build == 27366926) {

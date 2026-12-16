@@ -5,6 +5,15 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.63
+### Chainsaw improvements for Steam build 27366926
+- Both hands follow the saw through a smoother crouch and recovery.
+- Brief interruptions on uneven ground are less likely to put the saw away.
+- Face the bark within 0.5 m to cut automatically. Turn away or step back to cancel.
+- Stop beside a settled trunk and move at least 0.55 m along it between cuts.
+- Chips scatter when a tree falls or a section separates. The chips disappear and the log sections remain.
+- Update all players before joining and back up saves before cutting trees.
+
 ## 1.5.62
 ### Chainsaw on Steam build 27366926
 - Press `9` on foot and face a tree within half a metre. Cutting starts automatically. Turn away or step back to stop.

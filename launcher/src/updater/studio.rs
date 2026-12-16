@@ -11,8 +11,9 @@ use std::{
 mod boneyard;
 mod paving;
 mod xl;
-const ARCHIVE: &str = "Machine-Art-1.5.62.zip";
+const ARCHIVE: &str = "Machine-Art-1.5.63.zip";
 const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
+const V62: &str = "339215f0323479f571e093fe1aa0e86681f4c2e20da07c145365011528ad47bb";
 const V61: &str = "9e284a570a632538169852681a0392014fe067333b4b85c1452e6cbe0e19b57d";
 const V60: &str = "205403a61671854328b53d76e451eba0ac63207c7c816b2d2c394f0afc10cf23";
 const V59: &str = "6abef7fcdcd3351f8fb62a5e4a8790abc6e06fa2de2e274e3743edd7c2329088";
@@ -26,8 +27,8 @@ const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f
 const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
 const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.62.zip";
-const TOOLS_HASH: &str = "5401fc935af6ab0ecc18dfc33b6499e0b8bf4b504ddd84b117b792549601bbd3";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.63.zip";
+const TOOLS_HASH: &str = "5c8df21f4c4a538f563161967a8f7eefa9b4a7aacfd6b2a7a56506eebabd73f6";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
@@ -84,18 +85,19 @@ fn plan_timber(
         let path = rel.strip_prefix("dt_tools/").ok_or("Invalid chainsaw path")?;
         let old = catalog_row(include_str!("../official_1548.tsv"), rel)
             .and_then(|s| s.split_once('\t')).ok_or("Missing original chainsaw entry")?.0;
+        let prior_box = |s: &str| rel == "dt_tools/machines/flatrack_chainsaw.toml" && s == "ec475998ce271dc2977709639cf54ed9e5b771963654f5b89a047f99c84f88bc";
         let dest = format!("mods/{rel}");
         let file = checked(game, &dest)?;
         let mut matches = files.iter_mut()
             .filter(|entry| entry.get("path").and_then(|p| p.as_str()) == Some(path));
         let item = matches.next().ok_or_else(|| format!("Missing {rel} in Tools. Run Set Up Mods."))?;
         if matches.next().is_some() || !item.get("sha256").and_then(|v| v.as_str())
-            .is_some_and(|s| s == old || s == hash) {
+            .is_some_and(|s| s == old || s == hash || prior_box(s)) {
             return Err(format!("Unexpected inventory entry for {rel}. Run Set Up Mods."));
         }
         let current = if file.exists() { Some(sha_file(&file)?) } else { None };
         if let Some(ref h) = current {
-            if h != old && h != hash {
+            if h != old && h != hash && !prior_box(h) {
                 if rel == SAW_SETTINGS { continue; }
                 return Err(format!("Custom {rel} left in place. Move it aside before retrying."));
             }
@@ -176,7 +178,7 @@ pub fn pending(game: &Path) -> bool {
             || boneyard::pending(game)
             // The 1.5.60 and 1.5.59 DLLs have the same byte length.
             || checked(game, RECORD).ok().and_then(|p| fs::read_to_string(p).ok())
-                .is_some_and(|record| record.contains(V59) || record.contains(V60) || record.contains(V61))
+                .is_some_and(|record| record.contains(V59) || record.contains(V60) || record.contains(V61) || record.contains(V62))
             || timber_pending(game)
             || files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
             || !fs::metadata(game.join("version.dll"))
@@ -184,9 +186,9 @@ pub fn pending(game: &Path) -> bool {
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.62", 63537715, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.63", 63540622, TOOLS_HASH)
     } else {
-        (ARCHIVE, "v1.5.62", 140719839, HASH)
+        (ARCHIVE, "v1.5.63", 140719839, HASH)
     };
     let asset = Asset {
         name: name.into(),
@@ -294,7 +296,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
-    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, V61, hash].contains(&old.as_str()) {
+    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, hash].contains(&old.as_str()) {
         return Err(
             "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
                 .into(),
@@ -397,7 +399,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.62-")
+        .prefix("v1.5.63-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();

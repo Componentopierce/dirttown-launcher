@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.61
+### XL rock crushing on Steam build 27366926
+- Dozer XL and Boneyard XL break rocks in the path of the moving blade and the leading ends of the tracks. In reverse, only the tracks crush rocks.
+- Rocks up to 0.30 cubic metres turn into loose material. Larger boulders split into chunks that can break down further as you push.
+- The host handles impacts for all drivers. The XL uses the native rock fracture with no added throw to reduce bouncing.
+
 ## 1.5.60
 ### Boneyard XL 1.1 on Steam build 27366926
 - Chipped yellow enamel, rust, oil stains, worn tracks and polished blade steel are baked into the XL mesh. No ReShade or separate texture download is needed.

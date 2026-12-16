@@ -11,8 +11,9 @@ use std::{
 mod boneyard;
 mod paving;
 mod xl;
-const ARCHIVE: &str = "Machine-Art-1.5.60.zip";
+const ARCHIVE: &str = "Machine-Art-1.5.61.zip";
 const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
+const V60: &str = "205403a61671854328b53d76e451eba0ac63207c7c816b2d2c394f0afc10cf23";
 const V59: &str = "6abef7fcdcd3351f8fb62a5e4a8790abc6e06fa2de2e274e3743edd7c2329088";
 const V58: &str = "96a394a868bd270f835db8a3aa037874eee6ef831a9db2a00f71d8a23dcce21d";
 const V57: &str = "69759df6822fe3d9420c555c405166ee383de81eab121375194ac446885d4ad2";
@@ -24,8 +25,8 @@ const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f
 const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
 const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.60.zip";
-const TOOLS_HASH: &str = "7eaf7a6336a1da024edcf34df2d36a9267361512dc1fc292fd2bf3ae5e55afac";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.61.zip";
+const TOOLS_HASH: &str = "bd5b074d954b863e325b0a7d642d5aac1ba03772a5ec15d34dbe3091174d35af";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
@@ -86,9 +87,9 @@ pub fn pending(game: &Path) -> bool {
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.60", 59870240, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.61", 59875115, TOOLS_HASH)
     } else {
-        (ARCHIVE, "v1.5.60", 140719839, HASH)
+        (ARCHIVE, "v1.5.61", 140719839, HASH)
     };
     let asset = Asset {
         name: name.into(),
@@ -196,7 +197,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
-    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, hash].contains(&old.as_str()) {
+    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, hash].contains(&old.as_str()) {
         return Err(
             "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
                 .into(),
@@ -298,7 +299,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.60-")
+        .prefix("v1.5.61-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();

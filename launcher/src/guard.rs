@@ -22,7 +22,7 @@ fn index() -> &'static Index {
                 let s = if s.ends_with("\tdt_tools/dt_breaker_27366926.dll") {
                     crate::machine_setups::TOOLS
                 } else {
-                    s
+                    crate::updater::studio::timber_row(s).unwrap_or(s)
                 };
                 let mut parts = s.split('\t');
                 let hash = parts.next().unwrap();
@@ -107,7 +107,7 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
     let mut jobs = Vec::with_capacity(index().len());
     for (&path, &(len, hash)) in index() {
         #[cfg(feature = "spawner-studio")]
-        let (len,hash)=if path=="dt_tools/dt_breaker_27366926.dll" && plugin_path!=path {
+        let (len,hash)=if plugin_path=="dt_tools/dt_breaker_27345207.dll" && (path=="dt_tools/dt_breaker_27366926.dll" || crate::updater::studio::timber_asset(path)) {
             let row=include_str!("official_1548.tsv").lines().find(|s|s.ends_with(path)).unwrap();
             let mut cols=row.split('\t');
             let old=cols.next().unwrap();

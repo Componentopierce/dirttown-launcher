@@ -11,8 +11,9 @@ use std::{
 mod boneyard;
 mod paving;
 mod xl;
-const ARCHIVE: &str = "Machine-Art-1.5.61.zip";
+const ARCHIVE: &str = "Machine-Art-1.5.62.zip";
 const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
+const V61: &str = "9e284a570a632538169852681a0392014fe067333b4b85c1452e6cbe0e19b57d";
 const V60: &str = "205403a61671854328b53d76e451eba0ac63207c7c816b2d2c394f0afc10cf23";
 const V59: &str = "6abef7fcdcd3351f8fb62a5e4a8790abc6e06fa2de2e274e3743edd7c2329088";
 const V58: &str = "96a394a868bd270f835db8a3aa037874eee6ef831a9db2a00f71d8a23dcce21d";
@@ -25,8 +26,8 @@ const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f
 const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
 const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.61.zip";
-const TOOLS_HASH: &str = "bd5b074d954b863e325b0a7d642d5aac1ba03772a5ec15d34dbe3091174d35af";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.62.zip";
+const TOOLS_HASH: &str = "5401fc935af6ab0ecc18dfc33b6499e0b8bf4b504ddd84b117b792549601bbd3";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
@@ -36,6 +37,101 @@ const ORDER: &str = "mods/loadorder.toml";
 fn err(e: impl std::fmt::Display) -> String {
     format!("Equipment Spawner: {e}")
 }
+const TIMBER: &str = include_str!("../timber.tsv");
+const SAW_SETTINGS: &str = "dt_tools/dt_chainsaw.txt";
+
+fn catalog_row(catalog: &'static str, path: &str) -> Option<&'static str> {
+    catalog.lines().find(|row| row.rsplit_once('\t').is_some_and(|(_, p)| p == path))
+}
+
+pub(crate) fn timber_asset(path: &str) -> bool {
+    catalog_row(TIMBER, path.strip_prefix("mods/").unwrap_or(path)).is_some()
+}
+
+pub(crate) fn timber_row(row: &str) -> Option<&'static str> {
+    catalog_row(TIMBER, row.rsplit_once('\t')?.1)
+}
+
+fn timber_pending(game: &Path) -> bool {
+    TIMBER.lines().any(|row| {
+        let mut parts = row.split('\t');
+        let digest = parts.next().unwrap();
+        let size = parts.next().unwrap().parse::<u64>().unwrap();
+        let rel = parts.next().unwrap();
+        let path = game.join("mods").join(rel);
+        if rel == SAW_SETTINGS {
+            return !path.is_file();
+        }
+        !fs::metadata(&path).is_ok_and(|m| m.len() == size)
+            || (rel.ends_with(".toml") && !sha_file(&path).is_ok_and(|h| h == digest))
+    })
+}
+
+// Only replace the known stock assets. A player-edited settings file stays in place.
+fn plan_timber(
+    game: &Path,
+    text: &str,
+    changes: &mut Vec<(String, u64, &'static str)>,
+) -> Res<String> {
+    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(err)?;
+    let files = doc.get_mut("file").and_then(|x| x.as_array_of_tables_mut())
+        .ok_or("Missing Tools inventory")?;
+    for row in TIMBER.lines() {
+        let mut cols = row.split('\t');
+        let hash = cols.next().unwrap();
+        let size = cols.next().unwrap().parse::<u64>().unwrap();
+        let rel = cols.next().unwrap();
+        let path = rel.strip_prefix("dt_tools/").ok_or("Invalid chainsaw path")?;
+        let old = catalog_row(include_str!("../official_1548.tsv"), rel)
+            .and_then(|s| s.split_once('\t')).ok_or("Missing original chainsaw entry")?.0;
+        let dest = format!("mods/{rel}");
+        let file = checked(game, &dest)?;
+        let mut matches = files.iter_mut()
+            .filter(|entry| entry.get("path").and_then(|p| p.as_str()) == Some(path));
+        let item = matches.next().ok_or_else(|| format!("Missing {rel} in Tools. Run Set Up Mods."))?;
+        if matches.next().is_some() || !item.get("sha256").and_then(|v| v.as_str())
+            .is_some_and(|s| s == old || s == hash) {
+            return Err(format!("Unexpected inventory entry for {rel}. Run Set Up Mods."));
+        }
+        let current = if file.exists() { Some(sha_file(&file)?) } else { None };
+        if let Some(ref h) = current {
+            if h != old && h != hash {
+                if rel == SAW_SETTINGS { continue; }
+                return Err(format!("Custom {rel} left in place. Move it aside before retrying."));
+            }
+        }
+        if current.as_deref() != Some(hash) {
+            changes.push((dest, size, hash));
+        }
+        item["sha256"] = toml_edit::value(hash);
+        item["size"] = toml_edit::value(size as i64);
+    }
+    Ok(doc.to_string())
+}
+
+#[test]
+fn chainsaw_upgrade_preserves_settings_and_rejects_custom_art() {
+    let root = tempfile::tempdir().unwrap();
+    let mut text = String::new();
+    for line in include_str!("../official_1548.tsv").lines().filter(|s| timber_row(s).is_some()) {
+        let mut cols = line.split('\t');
+        let hash = cols.next().unwrap();
+        let size = cols.next().unwrap();
+        let path = cols.next().unwrap().strip_prefix("dt_tools/").unwrap();
+        text.push_str(&format!("[[file]]\npath='{path}'\nsha256='{hash}'\nsize={size}\n"));
+    }
+    let dir = root.path().join("mods/dt_tools");
+    fs::create_dir_all(dir.join("machines")).unwrap();
+    fs::write(dir.join("dt_chainsaw.txt"), "enabled = false").unwrap();
+    let mut changes = Vec::new();
+    let updated = plan_timber(root.path(), &text, &mut changes).unwrap();
+    assert_eq!(changes.len(), 4);
+    assert!(changes.iter().all(|(path, _, _)| timber_asset(path) && !path.ends_with(SAW_SETTINGS)));
+    assert_eq!(plan_timber(root.path(), &updated, &mut Vec::new()).unwrap(), updated);
+    fs::write(dir.join("machines/flatrack_chainsaw.mesh"), "custom").unwrap();
+    assert!(plan_timber(root.path(), &text, &mut Vec::new()).is_err());
+}
+
 fn files() -> impl Iterator<Item = (String, u64, &'static str)> {
     include_str!("../spawner_studio.tsv")
         .lines()
@@ -80,16 +176,17 @@ pub fn pending(game: &Path) -> bool {
             || boneyard::pending(game)
             // The 1.5.60 and 1.5.59 DLLs have the same byte length.
             || checked(game, RECORD).ok().and_then(|p| fs::read_to_string(p).ok())
-                .is_some_and(|record| record.contains(V59))
+                .is_some_and(|record| record.contains(V59) || record.contains(V60) || record.contains(V61))
+            || timber_pending(game)
             || files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
             || !fs::metadata(game.join("version.dll"))
                 .is_ok_and(|v| v.len() == SIDELOADER.len() as u64))
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.61", 59875115, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.62", 63537715, TOOLS_HASH)
     } else {
-        (ARCHIVE, "v1.5.61", 140719839, HASH)
+        (ARCHIVE, "v1.5.62", 140719839, HASH)
     };
     let asset = Asset {
         name: name.into(),
@@ -197,7 +294,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
-    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, hash].contains(&old.as_str()) {
+    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, V61, hash].contains(&old.as_str()) {
         return Err(
             "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
                 .into(),
@@ -229,6 +326,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         size,
         hash,
     )?;
+    let updated = plan_timber(game, &updated, &mut changes)?;
     let mut enabled = order(&fs::read_to_string(checked(game, ORDER)?).map_err(err)?)?;
     let paving_status = paving::plan(game, &mut enabled, &mut changes)?;
     let stage = tempfile::Builder::new()
@@ -240,7 +338,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     for tools in [false, true] {
         let mut batch = changes
             .iter()
-            .filter(|(rel, _, _)| (rel == DLL_PATH || paving::asset(rel)) == tools)
+            .filter(|(rel, _, _)| (rel == DLL_PATH || paving::asset(rel) || timber_asset(rel)) == tools)
             .cloned()
             .peekable();
         if batch.peek().is_none() {
@@ -253,7 +351,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
             super::repair::cancelled(cancel)?;
             let dst = stage.path().join(&rel);
             fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
-            let member = if paving::asset(&rel) {
+            let member = if paving::asset(&rel) || timber_asset(&rel) {
                 rel.trim_start_matches("mods/").to_owned()
             } else if tools {
                 "Tools.dll".to_owned()
@@ -299,7 +397,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.61-")
+        .prefix("v1.5.62-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();

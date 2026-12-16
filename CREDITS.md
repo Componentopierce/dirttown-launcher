@@ -54,3 +54,18 @@ share their credits.
 
 Everything else except the trainer (the launcher, the sideloader, the plug-in, the bobbleheads, the screening bucket, the water, snow
 and paint shaders, the sites) was made for this project.
+
+## Chainsaw in 1.5.62
+
+Realistic Chainsaw – High-Quality 3D Model by ahmed kanana
+https://www.fab.com/listings/cd9c343c-fb28-490a-acbe-5f0bc6e881a3
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Dirt Town changes include scaling, axis conversion, material reassignment,
+adaptive subdivision, alpha cutouts, vertex color baking, a rendered spawner
+thumbnail and updated grip and contact positions. The artist does not endorse
+this adaptation. Attribution applies to the model and its derived artwork.
+
+The Timber finish adapts the original artwork with masked orange paint,
+weathered graphite, brushed steel and a new vertex color bake in Dirt Town.

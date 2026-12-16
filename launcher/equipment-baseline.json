@@ -1,23 +1,29 @@
 {
-  "version": "1.5.61",
+  "version": "1.5.62",
   "tools": {
-    "name": "Equipment-Spawner-Tools-1.5.61.zip",
-    "sha256": "bd5b074d954b863e325b0a7d642d5aac1ba03772a5ec15d34dbe3091174d35af",
-    "size": 59875115
+    "name": "Equipment-Spawner-Tools-1.5.62.zip",
+    "sha256": "5401fc935af6ab0ecc18dfc33b6499e0b8bf4b504ddd84b117b792549601bbd3",
+    "size": 63537715
   },
   "art": {
-    "name": "Machine-Art-1.5.61.zip",
+    "name": "Machine-Art-1.5.62.zip",
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
   "loader": "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa",
-  "dll_size": 63527936,
+  "dll_size": 63552512,
   "members": {
-    "Tools.dll": "9e284a570a632538169852681a0392014fe067333b4b85c1452e6cbe0e19b57d",
+    "Tools.dll": "339215f0323479f571e093fe1aa0e86681f4c2e20da07c145365011528ad47bb",
     "ap655f_finish/mod.toml": "dd2599c2be14a29cc22bbd8ed01ff6475ea0b6dea5887586ab23c50952d01aa2",
-    "ap655f_finish/mod.dtenc": "0cca9437d3f8c1cc8d61d7decbe1eb6a8dda58b50d8786e17fad3ff48543f124"
+    "ap655f_finish/mod.dtenc": "0cca9437d3f8c1cc8d61d7decbe1eb6a8dda58b50d8786e17fad3ff48543f124",
+    "dt_tools/CREDITS_chainsaw.txt": "938f8cb59242973a8c093c0a4c8873a81edc6e89d83af23805b8cd4aad95221a",
+    "dt_tools/dt_chainsaw.txt": "f50f7b04021102dca4f3d95c2be64c11f4d2bc8a3f597134e97f02974dd90683",
+    "dt_tools/machines/flatrack_chainsaw.mesh": "76cf6891a9468022afa5feb739b5fb1e93a84a3634775f80f3ef6a4556ea8a93",
+    "dt_tools/machines/flatrack_chainsaw.toml": "ec475998ce271dc2977709639cf54ed9e5b771963654f5b89a047f99c84f88bc",
+    "dt_tools/ui/spawner/flatrack_chainsaw.jpg": "8cf6611d61dbfbf5d66b3278de54c55fbde5a76ad51540608a0a86126b08cb12"
   },
   "upgrades": {
+    "V61": "9e284a570a632538169852681a0392014fe067333b4b85c1452e6cbe0e19b57d",
     "V60": "205403a61671854328b53d76e451eba0ac63207c7c816b2d2c394f0afc10cf23",
     "V59": "6abef7fcdcd3351f8fb62a5e4a8790abc6e06fa2de2e274e3743edd7c2329088",
     "V58": "96a394a868bd270f835db8a3aa037874eee6ef831a9db2a00f71d8a23dcce21d",
@@ -34,13 +40,14 @@
     "official_1545.tsv": "75ff3fc90d168fcba90c87452edeab3651b86e676bdb21e78c8c8b02fe2119b7",
     "official_1547.tsv": "6356bc48e83562a8f057b6a7751710205a9ed5c2900723c1574375ffc1a3d679",
     "official_1548.tsv": "270a43983687ad763c814e13136c821bcbbf5da6242adcc65390c7531314682e",
-    "spawner_studio.tsv": "1a1daaf0cfa10fad56ff50103a1c8d35aee269530bfea78967270245041d11be"
+    "spawner_studio.tsv": "1a1daaf0cfa10fad56ff50103a1c8d35aee269530bfea78967270245041d11be",
+    "timber.tsv": "73653d88ac82f1ede687cf42240145dc123078707e1c353e3116fe4edb9c3ba0"
   },
   "protected_sources": {
     "rigid.rs": "98127cb6099a922d289ecf636638a0c1f99cd616b4f1c34ae19b5c314a7ee520",
     "liftables.rs": "939478dc5bf232f07d3a24c9236f0adff947aae76fbbc41e7f785fa326934260",
     "radio.rs": "90567932a6b7da15a29b2afcc81e29e5b827d4fcce4fe7f4ec8697ea099c6b92",
-    "chainsaw.rs": "50facba86bee751556cf6c1e7f5419fd390daadff0aa281443de0e2343662af6",
+    "chainsaw.rs": "2d6368b7e7f03be1c056a6de18cb65f4547e39b7818c6eb3b0d4367222300bab",
     "workshop_disk.rs": "85bf4aebd1eb1c5febed735c694cd5446006ae79d88971fd700dd0ea43042336",
     "workshop_site.rs": "75202c118d0cf73b48bae84fd47728cfb639b57344b109363ecda1d3b083020e",
     "cards.rs": "ee4e6512ca503f804047a5ad65a825216c8f36357cbf6c08ec3803cf965fe69a",
@@ -58,7 +65,10 @@
     "heli.rs": "bd16570b8e6446411a1634724bb3c49dc5f44eb6c3052ba7c0db3f2f29124cb9",
     "pavement.rs": "5122f7a889cb83d07453cac6365b2c825ebca3a434720691aa3436a54b8a8d04",
     "xl_contact.rs": "ae652e5d5bcb6fd00b44fab50329333f434ae072f3e5923dfbb24c18e0b01b2d",
-    "xl_rocks.rs": "7f40c9052d77874ea8e8544b190ba1f5818baa8ae5a13def7dad771283aa50cb"
+    "xl_rocks.rs": "7f40c9052d77874ea8e8544b190ba1f5818baa8ae5a13def7dad771283aa50cb",
+    "hold.rs": "df0ebb0997163294833822eb107f6cc60abdf6e290723545689b46478b2827c6",
+    "hold_consts.rs": "f412f89645af25175fe55a5055bdbdb7fa80028485a3f1bb880bb67fdf5c21ad",
+    "saw_logic.rs": "1d6742890455e830cac9970ac3d50da818a3e66976add801d2e63b660594eec4"
   },
   "tests": {
     "tools-test.log": [

@@ -5,16 +5,24 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.62
+### Chainsaw on Steam build 27366926
+- Press `9` on foot and face a tree within half a metre. Cutting starts automatically. Turn away or step back to stop.
+- Let the tree settle, then approach the side of the trunk to cut it into sections. Move along the log between cuts.
+- The saw has a weathered finish, two-handed grips, new cutting sounds and flying wood chips.
+- The host handles log splits for all players.
+- Update every player before joining. Save a backup before cutting trees.
+
 ## 1.5.61
 ### XL rock crushing on Steam build 27366926
-- Dozer XL and Boneyard XL break rocks in the path of the moving blade and the leading ends of the tracks. In reverse, only the tracks crush rocks.
-- Rocks up to 0.30 cubic metres turn into loose material. Larger boulders split into chunks that can break down further as you push.
+- Dozer XL and Boneyard XL crush rocks with the moving blade and leading track ends. Only tracks crush in reverse.
+- Rocks up to 0.30 cubic metres become loose material. Larger rocks split into chunks that break down as you push.
 - The host handles impacts for all drivers. The XL uses the native rock fracture with no added throw to reduce bouncing.
 
 ## 1.5.60
 ### Boneyard XL 1.1 on Steam build 27366926
-- Chipped yellow enamel, rust, oil stains, worn tracks and polished blade steel are baked into the XL mesh. No ReShade or separate texture download is needed.
-- Machines → Crawler Dozer now shows the new Boneyard XL card. Customize Machine uses the same mesh and preserves the weathering when you change presets.
+- The XL mesh includes chipped enamel, rust, oil stains, worn tracks and polished steel. No ReShade or extra textures needed.
+- Browse Machines and select Crawler Dozer for Boneyard XL. Customize Machine keeps the weathering when you change presets.
 - Equipment Spawner setup upgrades known original XL files and leaves custom edits alone. The machine keeps its original rig and six-speed setup.
 
 ## 1.5.59

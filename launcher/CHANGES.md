@@ -5,6 +5,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.67
+### Forward Station for Steam build 27366926
+- Scroll long attachment lists in Delivery Settings with the mouse wheel or drag the orange scrollbar.
+- Spawn and Respawn stay within reach. The counter shows which rows are visible.
+
 ## 1.5.66
 ### Digging performance for Steam build 27366926
 - Dozer blades reuse terrain calculations. The XL skips distant rocks sooner.

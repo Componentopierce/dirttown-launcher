@@ -1,4 +1,4 @@
-# Equipment Spawner for Launcher 1.5.59
+# Equipment Spawner for Launcher 1.5.60
 
 ## Title screen
 
@@ -32,11 +32,11 @@ On Steam build 27366926, setup adds **ap655f_finish** when the supported Easy Mo
 
 ## Cab accessory fix
 
-Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from a complete 1.5.55 install, put **Equipment-Spawner-Tools-1.5.59.zip** beside the new **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
+Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from a complete 1.5.55 install, put **Equipment-Spawner-Tools-1.5.60.zip** beside the new **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
 
 ## Dozer XL Six Speed
 
-Launcher 1.5.59 includes **Boneyard XL** in Equipment Spawner setup. With the official **Dozer XL**, **Dozer XL | Six Speed** and **Equipment Spawner Tools** enabled, run **Set Up Mods** and open **Machines → Crawler Dozer → Boneyard XL**. The launcher builds the machine locally. Each player needs matching versions and mod order. Disabling Boneyard XL leaves the original XL available.
+Launcher 1.5.60 includes **Boneyard XL** in Equipment Spawner setup. With the official **Dozer XL**, **Dozer XL | Six Speed** and **Equipment Spawner Tools** enabled, run **Set Up Mods** and open **Machines → Crawler Dozer → Boneyard XL**. The launcher builds the machine locally. Version 1.1 bakes wear directly into the mesh and adds a matching Customize Machine preview. No ReShade or extra texture pack is required. Setup preserves manually edited XL files. Each player needs matching versions and mod order. Disabling Boneyard XL leaves the original XL available.
 
 With the official Dozer XL enabled, the launcher installs **Dozer XL | Six Speed** after it. In a site, choose **Equipment Spawner → Dozers → Dozer XL**. The same machine ID keeps existing liveries, cab items and saved XL machines on the same tune. There is no second XL card.
 

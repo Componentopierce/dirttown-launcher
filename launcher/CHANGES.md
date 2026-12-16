@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.60
+### Boneyard XL 1.1 on Steam build 27366926
+- Chipped yellow enamel, rust, oil stains, worn tracks and polished blade steel are baked into the XL mesh. No ReShade or separate texture download is needed.
+- Machines → Crawler Dozer now shows the new Boneyard XL card. Customize Machine uses the same mesh and preserves the weathering when you change presets.
+- Equipment Spawner setup upgrades known original XL files and leaves custom edits alone. The machine keeps its original rig and six-speed setup.
+
 ## 1.5.59
 ### Held items on Steam build 27366926
 - Coffee and beer turn with the animated hand. The cigarette tracks the fingers as the pose blends in and out.

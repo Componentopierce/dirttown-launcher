@@ -11,7 +11,7 @@ const IMAGE: &[u8] = include_bytes!("../../../assets/xl/card.jpg");
 const CARD: &str = include_str!("../../../assets/xl/machine.toml");
 const NODES: usize = 336;
 const TABLE_END: usize = 24 + NODES * 64;
-const MESH_SIZE: usize = 10_468_292;
+const MESH_SIZE: usize = 35_983_704;
 const EARLY_CARD: &str = "6026b2101175a2f5a4de137af82946c9ac0c24ac1a7c898858e91f73c47fc584";
 const XL: &str = "mods/dozer_xl/machines/dozer_xl.mesh";
 const RIG: &str = "mods/dozer_xl/machines/dozer_xl_rig.toml";
@@ -23,11 +23,11 @@ const PREVIEW_CARD: &str = "fed5cdbf692105698ff4e956d8826c3a714a34d67b6ba9ad9d4a
 const OUTPUTS: [(&str, &str); 6] = [
     (
         "mod.toml",
-        "f7540e73bd8a160005829c72e6bb9b167274a2de3b177ee80dc75eb08a27c36b",
+        "6af5b240a5c59975bbd530acaf75f679df661ba763aca6ea22056e2bcb3e0c7a",
     ),
     (
         "machines/dozer_boneyardxl.mesh",
-        "0a230ffbf157e95df77f525e066ccd076dc5343ec8c2f829e536a525257d6907",
+        "1bfec8e68c36471cf624aeb7da02e75762d854ccbc8cb11574084be81d333e9e",
     ),
     (
         "machines/dozer_boneyardxl.toml",
@@ -36,11 +36,11 @@ const OUTPUTS: [(&str, &str); 6] = [
     ("machines/dozer_boneyardxl_rig.toml", RIG_HASH),
     (
         "machines/dozer_boneyardxl.walk.toml",
-        "cb746705cca12e69659d930d99cecc53f159dbbec343ecc01aee9eece8d38dcf",
+        "4334e55c0fce936548b6860bfb3c7d205a73a41c96a9d757a0e2f9b10c886f67",
     ),
     (
         "ui/spawner/dozer_boneyardxl.jpg",
-        "486688e887602dca30f0af8867cb2e2e6b479c99d1f1f0c07f6c119aa86694f3",
+        "7908af0452eef1fb6f9be9b050ff2c2d67f451a4ee75e5952f1033ae0dfd7f52",
     ),
 ];
 
@@ -122,7 +122,16 @@ fn changes(game: &Path) -> Res<Option<Vec<usize>>> {
             if got == *hash {
                 continue;
             }
-            if i != 0 || !matches!(got.as_str(), PREVIEW_CARD | EARLY_CARD) {
+            // Only migrate byte-identical files from the original XL. A local edit
+            // to any component leaves the entire machine alone.
+            let official = match i {
+                0 => matches!(got.as_str(), PREVIEW_CARD | EARLY_CARD | "f7540e73bd8a160005829c72e6bb9b167274a2de3b177ee80dc75eb08a27c36b"),
+                1 => got == "0a230ffbf157e95df77f525e066ccd076dc5343ec8c2f829e536a525257d6907",
+                4 => got == "cb746705cca12e69659d930d99cecc53f159dbbec343ecc01aee9eece8d38dcf",
+                5 => got == "486688e887602dca30f0af8867cb2e2e6b479c99d1f1f0c07f6c119aa86694f3",
+                _ => false,
+            };
+            if !official {
                 return Ok(None);
             }
         }
@@ -172,7 +181,7 @@ fn mesh(base: &[u8]) -> Res<Vec<u8>> {
     let mut out = Vec::with_capacity(MESH_SIZE);
     out.extend_from_slice(b"DIGM");
     // DIGM v2. Part, vertex and index counts describe the original artwork.
-    for n in [2, NODES as u32, 170, 267_193, 740_490] {
+    for n in [2, NODES as u32, 170, 874_808, 2_866_038] {
         out.extend_from_slice(&n.to_le_bytes());
     }
     out.extend_from_slice(nodes);
@@ -256,7 +265,7 @@ mod tests {
         assert_eq!(built.len(), MESH_SIZE);
         assert_eq!(
             sha_bytes(&built[TABLE_END..]),
-            "f31acb2fbb3226d770be18c6f898bfef8af6a34589f6bb901236b472b284ee17"
+            "56e573ecba1e037e75b3e188c77ba06337fe2a37ed85bf2f1c914068a70cab3b"
         );
     }
 

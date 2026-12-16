@@ -1,6 +1,6 @@
 [package]
 name = "dirttown-launcher"
-version = "1.5.59"
+version = "1.5.60"
 edition = "2021"
 description = "Dirt Town mod launcher (demo and supported full-game Steam builds): installs the sideloader (version.dll), manages mods and share packs, starts the game. Joins dtserver servers (HTTP to the address given or found on the LAN). Updates itself and the mods pack from its GitHub releases (HTTPS, configurable launcher auto-update)."
 

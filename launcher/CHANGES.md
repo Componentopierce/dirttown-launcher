@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.59
+### Held items on Steam build 27366926
+- Coffee and beer turn with the animated hand. The cigarette tracks the fingers as the pose blends in and out.
+- The radio follows the carrier's facing direction. Both hands reach for the top rail, with the carry pose taking priority over emotes.
+- Equipment Spawner setup builds Boneyard XL locally from the installed Dozer XL and Six Speed files.
+
 ## 1.5.58
 ### Equipment presets on Steam build 27366926
 - Pick Black, Boneyard, Dale #3, Factory HD or Weathered from the Crawler Dozer cards in Equipment Spawner.

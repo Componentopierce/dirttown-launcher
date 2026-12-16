@@ -1,4 +1,4 @@
-# Equipment Spawner for Launcher 1.5.56
+# Equipment Spawner for Launcher 1.5.58
 
 ## Title screen
 
@@ -32,7 +32,7 @@ On Steam build 27366926, setup adds **ap655f_finish** when the supported Easy Mo
 
 ## Cab accessory fix
 
-Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from a complete 1.5.55 install, put **Equipment-Spawner-Tools-1.5.56.zip** beside the new **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
+Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from a complete 1.5.55 install, put **Equipment-Spawner-Tools-1.5.58.zip** beside the new **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
 
 ## Dozer XL Six Speed
 
@@ -52,13 +52,15 @@ Match both mods and their load order on every PC. Disable **Dozer XL | Six Speed
 2. Deliver a factory machine and a customized version with three cab items. Have another player join and compare both from the driver view.
 3. Have the guest order another color. Save the world, restart, reconnect and inspect the host's deliveries. Temporary guest orders can disappear when the owner leaves.
 
-## Try a machine
+## Choose a preset
 
-Open **Equipment Spawner → Cat D8T → Customize Machine** in a site. Choose a body and skin, adjust paint and wear, then use **Interior** and **Charms** to place up to three cab objects. Check clearance in first person. **Save Preset** stores a recipe locally. **Apply** sets up the next order. **Pick Spot** lets you place it. Existing deliveries keep their own finishes.
+Open **Equipment Spawner → Machines → Crawler Dozer** and pick an installed D8T edition. Use **Customize Machine → Presets** to browse matching looks. Select a thumbnail to change the preview, drag to turn the machine and scroll over the preview to zoom. Choose **Cab** or **Charms** for supported interiors and mounts. **Saved** holds your fleet library. **Apply** changes the next order. **Pick Spot** lets you place it. Existing deliveries keep their finishes.
 
-**Pin to menu** stores the current look for your title scene. **Esc → Weather & Time → Night mode** sets the local view to 10 PM. Menu lighting is separate. The D8T has no visible white work beam in the tested site. Night mode does not add headlamps.
+## Import a preset
 
-Wraps and paint regions depend on the parent mesh. The protected-file audit rendered 35 fitted wrap choices and checked paint on 89 model identifiers, including body variants. The stock crawler requires separate local source files. The 6090 FS, AP655F, Huey and mixer lacked compatible sources in this check.
+Copy a skin TSV or a file from **Saved → Export fleet** into the game's `dt_custom/skins` folder. Choose **Reload presets** on the matching machine. A folder containing `skins.tsv` works too. Give new presets distinct display names. A preset uses the installed machine. To add a model, install its complete mod package and restart.
+
+The 6090 FS and AP655F may prompt you to **Build Skin**. Restart the game and keep the generated item installed for saves. Use matching packages on all multiplayer PCs.
 
 ## Appearance codes
 

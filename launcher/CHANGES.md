@@ -5,6 +5,14 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.58
+### Equipment presets on Steam build 27366926
+- Pick Black, Boneyard, Dale #3, Factory HD or Weathered from the Crawler Dozer cards in Equipment Spawner.
+- Customize Machine opens a grid of presets beside a large rotating preview. Presets replace the manual paint, body, finish and wear controls.
+- Use Cab and Charms on supported machines. Your saved looks and fleet exports are under Saved.
+- Add a skin TSV or exported fleet TSV to dt_custom/skins and choose Reload presets. New machine packages still load on restart.
+- Boneyard XL is a separate machine that uses the installed Dozer XL and Six Speed files.
+
 ## 1.5.57
 ### Trucks and equipment on Steam build 27366926
 - The Kenworth T800 keeps its cab and driver aligned with the chassis as the front wheels steer.

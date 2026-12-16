@@ -1,0 +1,10 @@
+id = "dt_loose_soil"
+name = "Loose Soil"
+version = "1.0.0"
+author = ""
+description = "Settles stationary loose dirt sooner on build 27366926. Changes soil physics. Match this setting on every PC in the lobby."
+source = ""
+needs_patches = []
+depends = []
+embeds = []
+conflicts = ["dt_site_performance", "valley_soil"]

@@ -5,6 +5,17 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.66
+### Digging performance for Steam build 27366926
+- Dozer blades reuse terrain calculations. The XL skips distant rocks sooner.
+- Cab instruments and skid steers reuse more of their model data.
+- **Loose Soil** lets stationary dirt settle sooner on all machines. Piles and loading may change.
+  - Setup enables it with Tools unless it detects another active soil profile or a previous opt-out.
+  - Switch Loose Soil off in Mods to keep the CPU improvements with the original soil settings.
+- Back up important worlds. In multiplayer, match versions, mod order and soil settings on every PC.
+- Close Dirt Town before updating. For a manual update, download **DirtTownLauncher.exe** and run Equipment Spawner setup.
+- Existing graphics settings and frame generation plugins are unchanged.
+
 ## 1.5.65
 ### Portable radio fixes for Steam build 27366926
 - The mouse wheel stays free near a radio and while carrying it. Tune with `[` and `]`.

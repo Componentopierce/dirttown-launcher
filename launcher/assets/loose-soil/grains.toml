@@ -1,0 +1,45 @@
+substeps = 8
+bonded_substeps = 8
+iterations = 4
+contacts = 12
+warm_start = 0.8
+omega = 1.0
+compliance = 1e-6
+margin = 0.05
+max_correction = 0.05
+wall_correction = 0.10
+friction_anchor = 0.005
+carry_share = 0.5
+carry_speed = 1.5
+max_speed = 12
+member_crush = 0.05
+member_crush_substeps = 8
+member_detach = 0.1
+member_budget = 0.05
+member_shape = 0.1
+clump_seed = 8
+clump_min = 4
+sleep_move = 1.0
+sleep_wake = 2.0
+sleep_ticks = 2
+ground_rise = 2.0
+[deposit]
+clear_m = 0.5
+clear_y = 1.5
+still_m = 0.02
+still_s = 0.05
+max_per_cell = 8
+fit_over = 1.4
+fit_company = 24
+fit = false
+track_soil = false
+tool_clear = 0.5
+[yield]
+over = 2.5
+rate = 4
+reach = 0.5
+fade = 0.5
+[couple]
+weight = 1.0
+[load]
+over_tilt_deg = 45

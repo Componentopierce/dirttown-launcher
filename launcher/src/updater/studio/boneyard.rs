@@ -327,6 +327,28 @@ mod tests {
         assert_eq!(changes(dest).unwrap(), Some(vec![]));
         let imported = fs::read_to_string(dest.join(ORDER)).unwrap();
         assert_eq!(imported.matches(ID).count(), 1);
+        let zipped = root.join("dozer_boneyardxl.zip");
+        if zipped.exists() {
+            let player = tempfile::tempdir().unwrap();
+            let game = player.path();
+            fs::create_dir_all(game.join("mods/dt_tools")).unwrap();
+            fs::copy(
+                dest.join("mods/dt_tools/mod.toml"),
+                game.join("mods/dt_tools/mod.toml"),
+            )
+            .unwrap();
+            fs::write(game.join(ORDER), ORDERED).unwrap();
+            assert_eq!(scan_mod_zip(game, &zipped).unwrap().len(), 1);
+            install_mod_zip(game, &zipped, &Default::default()).unwrap();
+            assert_eq!(changes(game).unwrap(), Some(vec![]));
+            assert_eq!(
+                fs::read_to_string(game.join(ORDER))
+                    .unwrap()
+                    .matches(ID)
+                    .count(),
+                1
+            );
+        }
         for rel in &paths {
             let dst = game.join(rel);
             fs::create_dir_all(dst.parent().unwrap()).unwrap();

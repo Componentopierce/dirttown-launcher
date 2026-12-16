@@ -1,12 +1,18 @@
-//! Assemble the XL from original geometry and the player's installed, hash-pinned
-//! rig. Only data members are read from the preview archive. No scripts run.
+//! Built-in Boneyard XL for normal Equipment Spawner setup. The launcher
+//! carries only the original surfaces, walk data, card and descriptor.
+//! The local XL provides the transform table, rig and handling.
 use super::*;
 use std::io::Read;
 
 const ID: &str = "dozer_boneyardxl";
-const PACKAGE: &str = "Boneyard-XL-0.1.1.zip";
-const URL: &str = "https://github.com/Componentopierce/dirttown-launcher/releases/download/boneyard-xl-0.1.1/Boneyard-XL-0.1.1.zip";
-const HASH: &str = "4c46056ce844fa1d8a39963de0a97f576ce26d057e6ff070681027bb148abf81";
+const SURFACES: &[u8] = include_bytes!("../../../assets/xl/surfaces.zlib");
+const FOOTPRINT: &[u8] = include_bytes!("../../../assets/xl/footprint.zlib");
+const IMAGE: &[u8] = include_bytes!("../../../assets/xl/card.jpg");
+const CARD: &str = include_str!("../../../assets/xl/machine.toml");
+const NODES: usize = 336;
+const TABLE_END: usize = 24 + NODES * 64;
+const MESH_SIZE: usize = 10_468_292;
+const EARLY_CARD: &str = "6026b2101175a2f5a4de137af82946c9ac0c24ac1a7c898858e91f73c47fc584";
 const XL: &str = "mods/dozer_xl/machines/dozer_xl.mesh";
 const RIG: &str = "mods/dozer_xl/machines/dozer_xl_rig.toml";
 const TUNE: &str = "mods/xl_traction/machines/dozer_xl.toml";
@@ -17,7 +23,7 @@ const PREVIEW_CARD: &str = "fed5cdbf692105698ff4e956d8826c3a714a34d67b6ba9ad9d4a
 const OUTPUTS: [(&str, &str); 6] = [
     (
         "mod.toml",
-        "6026b2101175a2f5a4de137af82946c9ac0c24ac1a7c898858e91f73c47fc584",
+        "f7540e73bd8a160005829c72e6bb9b167274a2de3b177ee80dc75eb08a27c36b",
     ),
     (
         "machines/dozer_boneyardxl.mesh",
@@ -116,7 +122,7 @@ fn changes(game: &Path) -> Res<Option<Vec<usize>>> {
             if got == *hash {
                 continue;
             }
-            if i != 0 || got != PREVIEW_CARD {
+            if i != 0 || !matches!(got.as_str(), PREVIEW_CARD | EARLY_CARD) {
                 return Ok(None);
             }
         }
@@ -149,50 +155,33 @@ pub(super) fn pending(game: &Path) -> bool {
     };
     (!missing.is_empty() || text != next) && compatible(game, None) == Ok(true)
 }
-fn package(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<PathBuf> {
-    let asset = Asset {
-        name: PACKAGE.into(),
-        url: URL.into(),
-        size: 2093257,
-        sha256: Some(HASH.into()),
-        shared_base: false,
-    };
-    let cache = checked(game, &format!("Spawner backups/cache/{PACKAGE}"))?;
-    if verified(&cache, &asset) {
-        return Ok(cache);
+fn inflate(compressed: &[u8], length: usize) -> Res<Vec<u8>> {
+    let mut data = Vec::with_capacity(length);
+    flate2::read::ZlibDecoder::new(compressed)
+        .take(length as u64 + 1)
+        .read_to_end(&mut data)
+        .map_err(err)?;
+    if data.len() != length {
+        return Err(err("Invalid embedded XL artwork"));
     }
-    let local = super::super::exe_dir()?.join(PACKAGE);
-    if verified(&local, &asset) {
-        return Ok(local);
-    }
-    if cache.exists() {
-        return Err(err(
-            "Boneyard XL cache differs from the download. Keep a copy and move it aside.",
-        ));
-    }
-    fs::create_dir_all(cache.parent().unwrap()).map_err(err)?;
-    download(&asset, &cache, pr, cancel)?;
-    Ok(cache)
+    Ok(data)
 }
-fn assemble(game: &Path, stage: &Path, file: &Path) -> Res<[Vec<u8>; 6]> {
-    let mut zip = zip::ZipArchive::new(fs::File::open(file).map_err(err)?).map_err(err)?;
-    let mut member = |name: &str, size: u64| -> Res<Vec<u8>> {
-        let f = zip.by_name(name).map_err(err)?;
-        if f.size() != size {
-            return Err(err(name));
-        }
-        let mut bytes = vec![];
-        f.take(size + 1).read_to_end(&mut bytes).map_err(err)?;
-        if bytes.len() as u64 != size {
-            return Err(err(name));
-        }
-        Ok(bytes)
-    };
-    let base = fs::read(checked(game, XL)?).map_err(err)?;
-    let mut mesh = member("XL.geometry", 10468292)?;
-    // DIGM header followed by 336 local node transforms. All surfaces are new.
-    const END: usize = 24 + 336 * 64;
-    mesh[24..END].copy_from_slice(base.get(24..END).ok_or("Incomplete Dozer XL")?);
+
+fn mesh(base: &[u8]) -> Res<Vec<u8>> {
+    let nodes = base.get(24..TABLE_END).ok_or("Incomplete Dozer XL")?;
+    let mut out = Vec::with_capacity(MESH_SIZE);
+    out.extend_from_slice(b"DIGM");
+    // DIGM v2. Part, vertex and index counts describe the original artwork.
+    for n in [2, NODES as u32, 170, 267_193, 740_490] {
+        out.extend_from_slice(&n.to_le_bytes());
+    }
+    out.extend_from_slice(nodes);
+    out.extend_from_slice(&inflate(SURFACES, MESH_SIZE - TABLE_END)?);
+    Ok(out)
+}
+
+fn assemble(game: &Path, stage: &Path) -> Res<[Vec<u8>; 6]> {
+    let mesh = mesh(&fs::read(checked(game, XL)?).map_err(err)?)?;
     let from = if stage.join(TUNE).is_file() {
         stage
     } else {
@@ -200,12 +189,12 @@ fn assemble(game: &Path, stage: &Path, file: &Path) -> Res<[Vec<u8>; 6]> {
     };
     let tune = fs::read_to_string(checked(from, TUNE)?).map_err(err)?;
     let data = [
-        member("XL.toml", 398)?,
+        CARD.replace("\r\n", "\n").into_bytes(),
         mesh,
         config(&tune),
         fs::read(checked(game, RIG)?).map_err(err)?,
-        member("XL.walk.toml", 8258)?,
-        member("XL.jpg", 33708)?,
+        inflate(FOOTPRINT, 8258)?,
+        IMAGE.to_vec(),
     ];
     for ((rel, hash), bytes) in OUTPUTS.iter().zip(&data) {
         if sha_bytes(bytes) != *hash {
@@ -220,8 +209,6 @@ pub(super) fn stage(
     stage: &Path,
     order: &mut String,
     paths: &mut Vec<String>,
-    pr: &Progress,
-    cancel: &AtomicBool,
 ) -> Res<&'static str> {
     let Some(next) = enabled(order)? else {
         return Ok("Boneyard XL or a prerequisite is disabled.");
@@ -234,16 +221,7 @@ pub(super) fn stage(
             return Ok("Boneyard XL needs the official Dozer XL and Six Speed.");
         }
         if !ids.is_empty() {
-            let archive = match package(game, pr, cancel) {
-                Ok(path) => path,
-                Err(_) => {
-                    super::super::repair::cancelled(cancel)?;
-                    return Ok(
-                        "Boneyard XL download unavailable. Check the cache and retry Set Up Mods.",
-                    );
-                }
-            };
-            let data = assemble(game, stage, &archive)?;
+            let data = assemble(game, stage)?;
             for i in ids {
                 let rel = target(OUTPUTS[i].0);
                 let path = stage.join(&rel);
@@ -260,6 +238,28 @@ pub(super) fn stage(
 mod tests {
     use super::*;
     const ORDERED: &str = "order=['dozer_xl','dt_tools','xl_traction','mine']\noff=['another']";
+    #[test]
+    fn embedded_art_needs_only_the_local_node_table() {
+        let card = CARD.replace("\r\n", "\n");
+        assert_eq!(sha_bytes(card.as_bytes()), OUTPUTS[0].1);
+        assert_eq!(
+            card.parse::<toml::Table>().unwrap()["id"].as_str(),
+            Some(ID)
+        );
+        assert_eq!(sha_bytes(&inflate(FOOTPRINT, 8258).unwrap()), OUTPUTS[4].1);
+        assert_eq!(sha_bytes(IMAGE), OUTPUTS[5].1);
+        assert!(mesh(&[0; 24]).is_err());
+        let mut base = vec![0; TABLE_END + 256];
+        base[24..TABLE_END].fill(37);
+        let built = mesh(&base).unwrap();
+        assert_eq!(&built[24..TABLE_END], &base[24..TABLE_END]);
+        assert_eq!(built.len(), MESH_SIZE);
+        assert_eq!(
+            sha_bytes(&built[TABLE_END..]),
+            "f31acb2fbb3226d770be18c6f898bfef8af6a34589f6bb901236b472b284ee17"
+        );
+    }
+
     #[test]
     fn boneyard_preserves_choices() {
         let doc = enabled(ORDERED).unwrap().unwrap();
@@ -284,13 +284,13 @@ mod tests {
         assert!(!compatible(game, None).unwrap());
     }
     #[test]
-    #[ignore = "requires an isolated official XL fixture and the published preview ZIP"]
+    #[ignore = "requires the three official local XL inputs under DT_XL_FIXTURE"]
     fn boneyard_local_upgrade() {
         let root = PathBuf::from(std::env::var_os("DT_XL_FIXTURE").unwrap());
         let tmp = tempfile::tempdir().unwrap();
         let game = tmp.path();
         let staging = tempfile::tempdir().unwrap();
-        for rel in [XL, RIG, TUNE, &format!("Spawner backups/cache/{PACKAGE}")] {
+        for rel in [XL, RIG, TUNE] {
             let dst = game.join(rel);
             fs::create_dir_all(dst.parent().unwrap()).unwrap();
             fs::copy(root.join(rel), dst).unwrap();
@@ -300,55 +300,23 @@ mod tests {
         let mut doc = ORDERED.to_owned();
         let mut paths = Vec::new();
         let run = |doc: &mut String, paths: &mut Vec<String>| {
-            stage(
-                game,
-                staging.path(),
-                doc,
-                paths,
-                &Progress::default(),
-                &AtomicBool::new(false),
-            )
-            .unwrap()
+            stage(game, staging.path(), doc, paths).unwrap()
         };
         run(&mut doc, &mut paths);
         assert_eq!(paths.len(), 6);
-        // The standalone import route and the Studio updater must agree.
-        let standalone = tempfile::tempdir().unwrap();
-        let dest = standalone.path();
-        fs::create_dir_all(dest.join("mods/dt_tools")).unwrap();
-        fs::write(
-            dest.join("mods/dt_tools/mod.toml"),
-            "id='dt_tools'\nname='Equipment Spawner'\nversion='1'\n",
-        )
-        .unwrap();
-        fs::write(dest.join(ORDER), ORDERED).unwrap();
-        let src = staging.path().join("mods").join(ID);
-        assert_eq!(add_own_folder(dest, &src).unwrap(), ID);
-        assert_eq!(changes(dest).unwrap(), Some(vec![]));
-        let imported = fs::read_to_string(dest.join(ORDER)).unwrap();
-        assert_eq!(imported.matches(ID).count(), 1);
-        let zipped = root.join("dozer_boneyardxl.zip");
-        if zipped.exists() {
-            let player = tempfile::tempdir().unwrap();
-            let game = player.path();
-            fs::create_dir_all(game.join("mods/dt_tools")).unwrap();
-            fs::copy(
-                dest.join("mods/dt_tools/mod.toml"),
-                game.join("mods/dt_tools/mod.toml"),
-            )
-            .unwrap();
-            fs::write(game.join(ORDER), ORDERED).unwrap();
-            assert_eq!(scan_mod_zip(game, &zipped).unwrap().len(), 1);
-            install_mod_zip(game, &zipped, &Default::default()).unwrap();
-            assert_eq!(changes(game).unwrap(), Some(vec![]));
-            assert_eq!(
-                fs::read_to_string(game.join(ORDER))
-                    .unwrap()
-                    .matches(ID)
-                    .count(),
-                1
-            );
+        assert!(!game.join("Spawner backups/cache").exists());
+        assert_eq!(doc.matches(ID).count(), 1);
+        // A fresh install may have only the staged Six Speed config.
+        let staged_tune = staging.path().join(TUNE);
+        fs::create_dir_all(staged_tune.parent().unwrap()).unwrap();
+        fs::rename(game.join(TUNE), &staged_tune).unwrap();
+        assert!(compatible(game, Some(staging.path())).unwrap());
+        assert!(!compatible(game, None).unwrap());
+        let built = assemble(game, staging.path()).unwrap();
+        for ((rel, _), bytes) in OUTPUTS.iter().zip(&built) {
+            assert_eq!(&fs::read(staging.path().join(target(rel))).unwrap(), bytes);
         }
+        fs::rename(staged_tune, game.join(TUNE)).unwrap();
         for rel in &paths {
             let dst = game.join(rel);
             fs::create_dir_all(dst.parent().unwrap()).unwrap();

@@ -36,7 +36,7 @@ Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL a
 
 ## Dozer XL Six Speed
 
-[Boneyard XL preview](boneyard-xl.md) adds a separate weathered machine. The instructions below cover the original XL.
+The next regular launcher update includes **Boneyard XL** in Equipment Spawner setup. With the official **Dozer XL**, **Dozer XL | Six Speed** and **Equipment Spawner Tools** enabled, run **Set Up Mods** and open **Machines → Crawler Dozer → Boneyard XL**. The launcher builds the machine locally. Each player needs matching versions and mod order. Disabling Boneyard XL leaves the original XL available.
 
 With the official Dozer XL enabled, the launcher installs **Dozer XL | Six Speed** after it. In a site, choose **Equipment Spawner → Dozers → Dozer XL**. The same machine ID keeps existing liveries, cab items and saved XL machines on the same tune. There is no second XL card.
 

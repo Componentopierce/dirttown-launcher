@@ -266,7 +266,8 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         }
     }
     let xl_status = xl::stage(game, stage.path(), &mut enabled, &mut paths)?;
-    let boneyard_status = boneyard::stage(game, stage.path(), &mut enabled, &mut paths, pr, cancel)?;
+    super::repair::cancelled(cancel)?;
+    let boneyard_status = boneyard::stage(game, stage.path(), &mut enabled, &mut paths)?;
     for (rel, bytes) in [
         (RECORD, updated.as_bytes()),
         (ORDER, enabled.as_bytes()),

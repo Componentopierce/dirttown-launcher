@@ -1,0 +1,10 @@
+id = "dozer_boneyardxl"
+name = "Boneyard XL"
+version = "1.0.0"
+description = "Weathered XL dozer with a 6.12 m angle blade and six travel speeds."
+source = "Original Boneyard XL model with local Dozer XL rig and Six Speed tuning"
+needs_patches = ["variants"]
+depends = ["dt_tools"]
+conflicts = []
+embeds = []
+redistribute = false

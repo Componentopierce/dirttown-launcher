@@ -2648,6 +2648,25 @@ no game folder picked
         }
     }
 
+    fn radio_card(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.as_ref() else { return };
+        let dir = game.join("mods/dt_tools");
+        if !dir.is_dir() { return; }
+        let mut on = crate::radio_keep::enabled(&dir);
+        let mut result = None;
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("PORTABLE RADIO").size(12.0).color(MUTED));
+            if ui.add_enabled(self.job.is_none(), egui::Checkbox::new(&mut on, "Enable portable radio")).changed() {
+                result = Some(crate::radio_keep::set_enabled(&dir, on)
+                    .map(|_| "Radio setting saved. Restart Dirt Town to apply it.".to_string())
+                    .map_err(|e| format!("Could not save the radio setting. {e}")));
+            }
+            ui.label(type_("Turn this off to disable radio sound, menus and shortcuts on this PC. Restart the game after changing it.", 12.5).color(MUTED));
+        });
+        if let Some(r) = result { self.say(r); }
+    }
+
     /// Backup beepers (1.3.7, the plug-in's beeper.rs): on or off and their volume, in dt_beeper_user.toml in the data
     /// home (outside the data stamp, so friends may differ). The plug-in rereads it every 2 s; F5 or pad Y + Back flips it.
     fn beeper_card(&mut self, ui: &mut egui::Ui) {
@@ -3630,6 +3649,8 @@ no game folder picked
         self.saves_card(ui);
         ui.add_space(8.0);
         self.beeper_card(ui);
+        ui.add_space(8.0);
+        self.radio_card(ui);
         ui.add_space(8.0);
         self.classic_keys_card(ui);
         ui.add_space(8.0);

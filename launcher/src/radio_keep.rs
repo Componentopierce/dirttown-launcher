@@ -12,9 +12,27 @@ use std::path::Path;
 
 pub const STATIONS: &str = "radio_stations.toml";
 const FAVOURITES: &str = "dt_radio_favourites.txt";
-/// 1.5.21: also the radio card's choices and hide key, and the SOUND panel (per player, no part of the stamp)
-// Personal menu state lives beside the tools DLL. Only retain player files.
-const KEPT: [&str; 7] = [
+// Local opt-out beside the tools DLL. Leave the online data stamp alone.
+const DISABLED: &str = "dt_radio_disabled.txt";
+
+pub fn enabled(dir: &Path) -> bool {
+    !dir.join(DISABLED).is_file()
+}
+
+pub fn set_enabled(dir: &Path, on: bool) -> std::io::Result<()> {
+    let file = dir.join(DISABLED);
+    if on {
+        match fs::remove_file(file) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
+    } else {
+        fs::write(file, "Portable radio disabled on this PC. Enable it in launcher Settings.\n")
+    }
+}
+
+const KEPT: [&str; 8] = [
+    DISABLED,
     FAVOURITES, "dt_radio_radius.txt", "dt_radio_card.txt", "dt_radio_sound.txt",
     "dt_radio_recent.txt", "dt_radio_host.txt", "dt_spawner_library.txt",
 ];
@@ -168,6 +186,9 @@ mod tests {
         let new = tmp.path().join("new");
         fs::create_dir(&old).unwrap();
         fs::create_dir(&new).unwrap();
+        assert!(enabled(&old));
+        set_enabled(&old, false).unwrap();
+        assert!(!enabled(&old));
         let personal = [
             ("dt_spawner_library.txt", "F\tdozer_d8t\nR\texcavator_kx080\n"),
             ("dt_radio_recent.txt", "Radio One\thttps://example.invalid/stream\n"),
@@ -188,6 +209,10 @@ mod tests {
             assert_eq!(fs::read_to_string(new.join(name)).unwrap(), "release");
         }
         assert!(!new.join("dt_radio_view.txt").exists());
+        assert!(!enabled(&new));
+        set_enabled(&new, true).unwrap();
+        assert!(enabled(&new));
+        assert_eq!(fs::read_to_string(new.join("dt_radio.toml")).unwrap(), "release");
     }
 
 }

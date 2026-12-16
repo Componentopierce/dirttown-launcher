@@ -275,7 +275,6 @@ The portable radio (mods/dt_tools): on foot anywhere on any map, online too.
 | Volume up / down | = / - | Hold Y, press d-pad up / down |
 | Tune to the next / previous station | ] / [ | Hold Y, press d-pad right / left |
 | Jump to the next / previous genre | Shift + ] / [ |  |
-| Flip stations with the wheel (at the radio or carrying it) | Mouse wheel |  |
 | Flip through your starred stations only (on / off) | Home |  |
 | Star / unstar the station on the dial | End |  |
 | Next / previous track (TAPE) | . / , | Hold Y, press A / X |
@@ -301,7 +300,7 @@ The radio is also in the spawner (MACHINES tab). It gets quieter the further you
 
 Online, only the host controls the radio (guests can still carry it). Only the host streams the station, and everyone hears it in sync.
 
-The controller chords work on foot. The keys are set in mods/dt_tools/dt_radio.toml.
+The controller chords work on foot. The mouse wheel works as usual near a radio. To disable the radio on this PC, uncheck Enable portable radio in launcher Settings and restart the game.
 
 ## FPV drone
 

@@ -68,6 +68,9 @@ Open **Spawner** to search stock and modded equipment together. Select a machine
 
 ### World Radio
 
+Walking near a radio or carrying it leaves the mouse wheel free for gameplay. Tune with `[` and `]`.
+To disable the radio on this PC, open **More > Settings**, uncheck **Enable portable radio** and restart Dirt Town.
+
 Drag the globe and scroll to zoom in on a cluster of stations. Press **S** to search, **F** to save a favourite and **L** to find it again.
 
 ![World Radio showing station clusters across North America and the live player](docs/gameplay/world-radio.jpg)

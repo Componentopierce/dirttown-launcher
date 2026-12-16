@@ -5,6 +5,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.65
+### Portable radio fixes for Steam build 27366926
+- The mouse wheel stays free near a radio and while carrying it. Tune with `[` and `]`.
+- To disable radio audio, menus and shortcuts, uncheck **Enable portable radio** in launcher Settings and restart Dirt Town.
+
 ## 1.5.64
 ### Dozer XL improvements for Steam build 27366926
 - The XL follows hillsides more closely, reducing bounce and deep cuts when crossing timber.

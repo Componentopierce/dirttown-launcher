@@ -11,8 +11,9 @@ use std::{
 mod boneyard;
 mod paving;
 mod soil;
+mod stride;
 mod xl;
-const ARCHIVE: &str = "Machine-Art-1.5.67.zip";
+const ARCHIVE: &str = "Machine-Art-1.5.68.zip";
 const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
 const V66: &str = "0de41e5a0c43dca2abfa35366a12fbba656d915bc3742ef3561647efef439846";
 const V65: &str = "e7edcca61ddc82fc0b065128d983d64175f02c412d8cd63d12a82a540ec78c16";
@@ -32,7 +33,7 @@ const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f
 const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
 const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.67.zip";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.68.zip";
 const TOOLS_HASH: &str = "85f2cf6357474132a3b32a3992cfbcfabd6ae7f70e45fd809003c52597298ade";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
@@ -179,6 +180,7 @@ pub fn supported(game: &Path) -> bool {
 pub fn pending(game: &Path) -> bool {
     supported(game)
         && (paving::pending(game)
+            || stride::pending(game)
             || xl::pending(game)
             || boneyard::pending(game)
             // The 1.5.60 and 1.5.59 DLLs have the same byte length.
@@ -191,9 +193,9 @@ pub fn pending(game: &Path) -> bool {
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.67", 63556174, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.68", 63556174, TOOLS_HASH)
     } else {
-        (ARCHIVE, "v1.5.67", 140719839, HASH)
+        (ARCHIVE, "v1.5.68", 140719839, HASH)
     };
     let asset = Asset {
         name: name.into(),
@@ -379,6 +381,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let xl_status = xl::stage(game, stage.path(), &mut enabled, &mut paths)?;
     super::repair::cancelled(cancel)?;
     let soil_status = soil::stage(game, stage.path(), &mut enabled, &mut paths)?;
+    let stride_status = stride::stage(game, stage.path(), &mut enabled, &mut paths)?;
     let boneyard_status = boneyard::stage(game, stage.path(), &mut enabled, &mut paths)?;
     for (rel, bytes) in [
         (RECORD, updated.as_bytes()),
@@ -397,7 +400,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     if paths.is_empty() {
         machine_setups::check_kit(game)?;
-        return Ok(format!("Equipment Spawner is current. {xl_status} {paving_status} {boneyard_status} {soil_status}"));
+        return Ok(format!("Equipment Spawner is current. {xl_status} {paving_status} {boneyard_status} {soil_status} {stride_status}"));
     }
     super::repair::cancelled(cancel)?;
     need_closed(game)?;
@@ -405,7 +408,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.67-")
+        .prefix("v1.5.68-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();
@@ -441,7 +444,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         ));
     }
     Ok(format!(
-        "Equipment Spawner installed. {xl_status} {paving_status} {boneyard_status} {soil_status} Backup: {}",
+        "Equipment Spawner installed. {xl_status} {paving_status} {boneyard_status} {soil_status} {stride_status} Backup: {}",
         backup.display()
     ))
 }

@@ -1,0 +1,10 @@
+id = "dt_smooth_stride"
+name = "Smooth Stride"
+version = "0.1.0"
+author = ""
+description = "Quicker on-foot movement, turns, gait changes and jump recovery for Steam 27366926. Match on every PC. Use one avatar.toml at a time."
+source = ""
+needs_patches = []
+depends = []
+embeds = []
+conflicts = []

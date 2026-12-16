@@ -5,6 +5,15 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.68
+### Smooth Stride on Steam build 27366926
+- Walking and running blend sooner with turns. Full forward speed increases from 4.5 to 4.65 m/s.
+- Jump height stays the same. Firmer support reduces the dip when you land.
+- Stopping took about 8 cm more on flat dirt in testing.
+- Equipment Spawner setup enables Smooth Stride unless Tools is off or it detects another avatar.toml.
+- Switch it off in Mods for stock movement. Use matching settings across the lobby.
+- Close the game before updating. Keep custom avatar overrides separate.
+
 ## 1.5.67
 ### Forward Station for Steam build 27366926
 - Scroll long attachment lists in Delivery Settings with the mouse wheel or drag the orange scrollbar.

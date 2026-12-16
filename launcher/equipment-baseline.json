@@ -1,12 +1,12 @@
 {
-  "version": "1.5.67",
+  "version": "1.5.68",
   "tools": {
-    "name": "Equipment-Spawner-Tools-1.5.67.zip",
+    "name": "Equipment-Spawner-Tools-1.5.68.zip",
     "sha256": "85f2cf6357474132a3b32a3992cfbcfabd6ae7f70e45fd809003c52597298ade",
     "size": 63556174
   },
   "art": {
-    "name": "Machine-Art-1.5.67.zip",
+    "name": "Machine-Art-1.5.68.zip",
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },

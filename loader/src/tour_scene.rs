@@ -3,7 +3,11 @@
 //! the vanilla site loader. Do not import machines, scripts, tasks or save data.
 use super::route::Plan;
 use std::{collections::HashMap, path::Path};
+#[derive(Clone)]
 pub struct Scene {
+    pub sources: Vec<super::recipes::Stamp>,
+    pub cache_frame: bool,
+    pub resume: Option<f64>,
     pub files: HashMap<String, Vec<u8>>,
     packed: Vec<(String, String)>,
     pub plan: Plan,
@@ -103,6 +107,10 @@ fn table_copy(source: &str, keys: &[&str]) -> String {
 }
 pub fn read(path: &Path, src: Option<Vec<u8>>) -> Option<Scene> {
     let virtual_site = src.is_some();
+    let mut sources = Vec::new();
+    if !virtual_site {
+        sources.push(super::recipes::Stamp::get(path)?);
+    }
     let data = match src {
         Some(v) => v,
         None => file(path, 84 * 1024 * 1024)?,
@@ -246,6 +254,9 @@ pub fn read(path: &Path, src: Option<Vec<u8>>) -> Option<Scene> {
         .water
         .retain(|p| near(p[0] as f32, p[1] as f32, cx, cz, half + 2.));
     let mut scene = Scene {
+        sources,
+        cache_frame: false,
+        resume: None,
         survey,
         files: HashMap::new(),
         packed: Vec::new(),
@@ -399,6 +410,7 @@ pub fn read(path: &Path, src: Option<Vec<u8>>) -> Option<Scene> {
                     if p.parent()? != dir.canonicalize().ok()? {
                         return None;
                     }
+                    scene.sources.push(super::recipes::Stamp::get(&f)?);
                     let v = file(&p, 36 * 1024 * 1024)?;
                     if v.len() < 24 || !v.starts_with(b"\x89PNG\r\n\x1a\n") {
                         return None;
@@ -445,6 +457,9 @@ pub fn read(path: &Path, src: Option<Vec<u8>>) -> Option<Scene> {
             if p.parent()? != dir.canonicalize().ok()? {
                 return None;
             }
+            scene
+                .sources
+                .push(super::recipes::Stamp::get(&dir.join(name))?);
             let csv = file(&p, 12 * 1024 * 1024)?;
             for l in std::str::from_utf8(&csv).ok()?.lines().skip(1).take(120000) {
                 let mut fields = l.split(',');

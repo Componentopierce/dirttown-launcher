@@ -13,7 +13,7 @@ pub struct Plan {
     pub side: f64,
     pub turn: f64,
 }
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Survey {
     // World metres, radius and authored water surface.
     pub water: Vec<[f64; 4]>,
@@ -384,6 +384,13 @@ impl Flight {
             clock,
             period,
         }
+    }
+    pub fn elapsed(&self) -> f64 {
+        self.time
+    }
+    pub fn resume(&mut self, t: f64) {
+        self.time = t.rem_euclid(self.period);
+        self.now = Instant::now();
     }
     pub unsafe fn step(&mut self, scene: usize) {
         if scene != self.scene {

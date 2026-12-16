@@ -5,6 +5,15 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.56
+### Faster Workshop startup on Steam build 27366926
+- Dirt Town reuses file lists for unchanged Workshop maps on later launches. New and changed maps get checked again.
+- The game still checks subscriptions and protects the map version used by a save.
+### Site Register
+- The menu prepares nearby local and Workshop maps in the background.
+- When memory allows, recent sites show their last view while the live camera loads.
+- Surveying Site can still take several seconds, especially on the first visit. Press F10 to see timing information.
+
 ## 1.5.55
 ### Studio Flight on Steam build 27366926
 - Select a site to fly through its terrain in the main menu. Installed Workshop sites work too.

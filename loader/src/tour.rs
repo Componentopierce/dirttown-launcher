@@ -11,6 +11,8 @@ use std::{
     },
     time::{Duration, Instant},
 };
+#[path = "recipes.rs"]
+mod recipes;
 #[path = "tour_route.rs"]
 mod route;
 #[path = "tour_scene.rs"]
@@ -78,6 +80,7 @@ struct Watch {
     row: usize,
     shown: String,
     tried: String,
+    prefetched: bool,
     waiting: Option<mpsc::Receiver<(String, Option<scene::Scene>)>>,
     ready: Option<scene::Scene>,
 }
@@ -90,6 +93,7 @@ impl Default for Watch {
             row: 0,
             shown: String::new(),
             tried: String::new(),
+            prefetched: false,
             waiting: None,
             ready: None,
         }
@@ -107,6 +111,7 @@ pub fn pause() {
     }
 }
 pub fn action(code: u32) {
+    LEAVING.store(true, Release);
     log(&format!("tour: title action {code}"));
     pause();
 }
@@ -160,9 +165,24 @@ pub unsafe fn interest(rows: usize, state: usize) {
     if name != m.want {
         m.want = name.clone();
         m.row = i;
+        m.prefetched = false;
         m.since = Instant::now();
         m.ready = None;
         m.tried.clear();
+    }
+    if !m.prefetched
+        && (m.shown == name || m.tried == name)
+        && m.since.elapsed() >= Duration::from_millis(480)
+    {
+        m.prefetched = true;
+        let paths = [i.checked_add(1), i.checked_sub(1)]
+            .into_iter()
+            .flatten()
+            .filter_map(|j| filename(rows, j))
+            .filter(|n| !n.contains("/data/sites/"))
+            .map(PathBuf::from)
+            .collect();
+        recipes::nearby(paths);
     }
     if let Some(rx) = &m.waiting {
         match rx.try_recv() {
@@ -185,7 +205,7 @@ pub unsafe fn interest(rows: usize, state: usize) {
         return;
     }
     let selected = value::<i32>(state + 0x118) == i as i32;
-    if m.since.elapsed() < Duration::from_millis(if selected { 160 } else { 850 }) {
+    if m.since.elapsed() < Duration::from_millis(if selected { 45 } else { 285 }) {
         return;
     }
     m.tried = name.clone();
@@ -203,7 +223,7 @@ pub unsafe fn interest(rows: usize, state: usize) {
     if std::thread::Builder::new()
         .name("site-preview".into())
         .spawn(move || {
-            let s = scene::read(&path, src);
+            let s = recipes::request(&path, src);
             let _ = tx.send((name, s));
         })
         .is_ok()
@@ -238,7 +258,7 @@ struct Transition {
 static PLATE: Mutex<Option<Transition>> = Mutex::new(None);
 unsafe fn recycle() {
     if let Some(t) = PLATE.lock().unwrap().take() {
-        if t.tex != 0 {
+        if t.tex != 0 && t.device != 0 {
             let base = crate::STATE.get().unwrap().base;
             std::mem::transmute::<usize, unsafe extern "system" fn(usize, usize)>(base + 0x13bff20)(
                 t.device, t.tex,
@@ -268,7 +288,7 @@ pub fn backdrop() -> (usize, f32, f32, bool) {
         let t = p.start.elapsed().as_secs_f32();
         let k = p
             .fade
-            .map_or(0., |f| (f.elapsed().as_secs_f32() / 0.63).min(1.));
+            .map_or(0., |f| (f.elapsed().as_secs_f32() / 0.28).min(1.));
         (p.tex, 1. - k * k * (3. - 2. * k), t, p.fade.is_none())
     } else {
         (0, 0., 0., BUSY.load(Acquire))
@@ -295,7 +315,7 @@ pub unsafe fn delay(ret: *mut [u64; 3]) {
             .unwrap()
             .as_ref()
             .and_then(|p| p.fade)
-            .is_some_and(|f| f.elapsed().as_secs_f32() < 0.65);
+            .is_some_and(|f| f.elapsed().as_secs_f32() < 0.30);
     if BUSY.load(Acquire) || loading || dissolving {
         if (*ret)[0] as u32 != 0 {
             *state = Some(*ret);
@@ -318,6 +338,7 @@ unsafe fn build(
     let base = crate::STATE.get().unwrap().base;
     let start = Instant::now();
     let plan = data.plan;
+    let resume = data.resume;
     let cb = [0usize, 0, progress as usize, progress as usize];
     let load: unsafe extern "system" fn(*mut usize, usize, usize, *const usize) -> usize =
         std::mem::transmute(base + 0x8ff9b0);
@@ -332,6 +353,9 @@ unsafe fn build(
     if scene != 0 {
         flight = route::Flight::new(scene, plan, base, &data.as_ref().unwrap().survey);
         if let Some(r) = flight.as_mut() {
+            if let Some(t) = resume {
+                r.resume(t);
+            }
             r.step(scene);
         }
         if menu()
@@ -404,6 +428,139 @@ unsafe fn publish(slot: *mut usize, force: bool) {
     }
     BUSY.store(false, Release);
 }
+// Transfer ownership of the final render target exactly like hold(). Never retain
+// two native title worlds. The cache owns textures and the overlay borrows one
+// until its fade finishes or the next selection starts.
+struct Still {
+    name: String,
+    sources: Vec<recipes::Stamp>,
+    time: f64,
+    extent: usize,
+    device: usize,
+    texture: usize,
+}
+impl Still {
+    unsafe fn free(self) {
+        let base = crate::STATE.get().unwrap().base;
+        std::mem::transmute::<usize, unsafe extern "system" fn(usize, usize)>(base + 0x13bff20)(
+            self.device,
+            self.texture,
+        );
+    }
+}
+static RECENT: Mutex<std::collections::VecDeque<Still>> =
+    Mutex::new(std::collections::VecDeque::new());
+static LEAVING: AtomicBool = AtomicBool::new(false);
+unsafe fn clear_recent() {
+    recycle();
+    for t in RECENT.lock().unwrap().drain(..) {
+        t.free()
+    }
+}
+fn capacity(extent: usize) -> usize {
+    let bytes = (extent >> 32)
+        .saturating_mul(extent & 0xffffffff)
+        .saturating_mul(8);
+    if bytes == 0 {
+        0
+    } else {
+        ((224usize << 20) / bytes).min(6)
+    }
+}
+#[test]
+fn texture_limit() {
+    assert_eq!(capacity(0), 0);
+    assert_eq!(capacity((1600 << 32) | 1000), 6);
+    assert_eq!(capacity((3840 << 32) | 2160), 3);
+    assert_eq!(capacity((8192 << 32) | 8192), 0);
+}
+unsafe fn change(
+    slot: *mut usize,
+    dev: usize,
+    renderer: usize,
+    mut data: scene::Scene,
+    tag: String,
+    row: usize,
+) {
+    let old = slot.replace(0);
+    menu().lock().unwrap().shown.clear();
+    let previous = BACK.lock().unwrap().take();
+    let motion = FLIGHT.lock().unwrap().take();
+    let hidden = PLATE
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|p| p.fade.is_none());
+    let extent = EXTENT.load(Acquire);
+    let limit = capacity(extent);
+    if old != 0 && !hidden {
+        hold(old);
+        if data.cache_frame && limit > 0 {
+            let mut cache = RECENT.lock().unwrap();
+            let mut plate = PLATE.lock().unwrap();
+            let p = plate.as_mut().unwrap();
+            if let (Some((name, prev)), Some(flight)) = (previous, motion) {
+                if p.tex != 0 && p.device != 0 {
+                    if let Some(i) = cache.iter().position(|v| v.name == name) {
+                        cache.remove(i).unwrap().free();
+                    }
+                    cache.push_back(Still {
+                        name,
+                        sources: prev.sources,
+                        time: flight.elapsed(),
+                        extent,
+                        device: p.device,
+                        texture: p.tex,
+                    });
+                    p.device = 0;
+                }
+            }
+            // A hit becomes the only active plate. Keep its entry pinned at
+            // the end of the queue until the transition is recycled.
+            if let Some(i) = cache.iter().position(|v| {
+                v.name == tag
+                    && v.sources == data.sources
+                    && v.extent == extent
+                    && v.device == value::<usize>(dev)
+            }) {
+                let t = cache.remove(i).unwrap();
+                if p.device != 0 && p.tex != 0 {
+                    let base = crate::STATE.get().unwrap().base;
+                    std::mem::transmute::<usize, unsafe extern "system" fn(usize, usize)>(
+                        base + 0x13bff20,
+                    )(p.device, p.tex);
+                }
+                p.tex = t.texture;
+                p.device = 0;
+                data.resume = Some(t.time);
+                cache.push_back(t);
+                log(&format!("tour: row {row} cached frame"));
+            }
+            while cache.len() > limit {
+                cache.pop_front().unwrap().free();
+            }
+        } else {
+            for t in RECENT.lock().unwrap().drain(..) {
+                t.free()
+            }
+        }
+    }
+    BUSY.store(true, Release);
+    let handle = std::thread::Builder::new()
+        .name("title-world".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || build(old, dev, renderer, data, tag, row));
+    match handle {
+        Ok(t) => *JOB.lock().unwrap() = Some(t),
+        Err(_) => {
+            *slot = old;
+            recycle();
+            BUSY.store(false, Release);
+            log("tour: scene worker unavailable");
+        }
+    }
+}
+
 static FIRST: AtomicBool = AtomicBool::new(true);
 unsafe extern "system" fn frame(a: usize, b: usize, c: usize, d: usize) -> usize {
     let orig: unsafe extern "system" fn(usize, usize, usize, usize) -> usize =
@@ -413,7 +570,7 @@ unsafe extern "system" fn frame(a: usize, b: usize, c: usize, d: usize) -> usize
     let slot = *((a + 0x38) as *const *mut usize);
     if *first != 0 {
         publish(slot, true);
-        recycle();
+        clear_recent();
         depart();
         *FLIGHT.lock().unwrap() = None;
         *COMMAND.lock().unwrap() = None;
@@ -452,7 +609,7 @@ unsafe extern "system" fn frame(a: usize, b: usize, c: usize, d: usize) -> usize
     publish(slot, false);
     if !BUSY.load(Acquire) {
         let fade = PLATE.lock().unwrap().as_ref().and_then(|p| p.fade);
-        if fade.is_some_and(|t| t.elapsed().as_secs_f32() > 0.70) {
+        if fade.is_some_and(|t| t.elapsed().as_secs_f32() > 0.34) {
             recycle();
         }
         if *slot == 0
@@ -478,35 +635,7 @@ unsafe extern "system" fn frame(a: usize, b: usize, c: usize, d: usize) -> usize
             if data.finish() {
                 let dev = value::<usize>(a + 0x10);
                 let r = value::<usize>(value(a + 0x18));
-                let old = slot.replace(0);
-                if let Ok(mut m) = menu().lock() {
-                    m.shown.clear();
-                }
-                let hidden = PLATE
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .is_some_and(|t| t.fade.is_none());
-                if old != 0 && !hidden {
-                    hold(old);
-                }
-                *FLIGHT.lock().unwrap() = None;
-                BUSY.store(true, Release);
-                let handle = std::thread::Builder::new()
-                    .name("title-world".into())
-                    .stack_size(8 * 1024 * 1024)
-                    .spawn(move || build(old, dev, r, data, tag, row));
-                match handle {
-                    Ok(t) => {
-                        *JOB.lock().unwrap() = Some(t);
-                    }
-                    Err(_) => {
-                        *slot = old;
-                        recycle();
-                        BUSY.store(false, Release);
-                        log("tour: scene worker unavailable");
-                    }
-                }
+                change(slot, dev, r, data, tag, row);
             } else {
                 recycle();
                 log("tour: missing menu assets");
@@ -520,9 +649,10 @@ unsafe extern "system" fn frame(a: usize, b: usize, c: usize, d: usize) -> usize
     }
     let rc = orig(a, b, c, d);
     meter::tick(*slot != 0);
-    if rc & 255 == 0 {
+    if LEAVING.swap(false, AcqRel) || rc & 255 == 0 {
         publish(slot, true);
-        recycle();
+        clear_recent();
+        recipes::reset();
     }
     rc
 }

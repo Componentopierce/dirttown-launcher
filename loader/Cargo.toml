@@ -1,6 +1,6 @@
 [package]
 name = "dirttown-loader"
-version = "2.2.11"
+version = "2.2.12"
 edition = "2021"
 description = "Dirt Town sideloader (version.dll proxy) for the demo build 26690600 and the full game build 27140130: in-memory exe patches, mod folder overlay, loose shaders, code features, in-game mod manager."
 
@@ -9,6 +9,7 @@ name = "version"
 crate-type = ["cdylib"]
 
 [dependencies]
+winapi = {version="0.3.9", features=["dxgi","dxgi1_4","sysinfoapi"]}
 retour = { version = "0.3", default-features = false }
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }

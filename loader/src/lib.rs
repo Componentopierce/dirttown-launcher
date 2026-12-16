@@ -1669,3 +1669,4 @@ fn spray_compatibility_is_limited_to_the_three_legacy_terrain_shaders(){
     assert!(!legacy_ground_shader("shaders/terrain_vs.dxil"));
     assert!(!legacy_ground_shader("machines/leitwolf.toml"));
 }
+mod budget;

@@ -1,4 +1,4 @@
-# Equipment Spawner for Launcher 1.5.55
+# Equipment Spawner for Launcher 1.5.56
 
 ## Studio Flight
 
@@ -18,6 +18,12 @@ The launcher downloads about 57 MiB of updated Spawner Tools. A first install al
 
 For the D8T editions, enable **dt_tools**, **machine_pbr**, **d8t** and **dozer_d8t_live_screen**, with the live screen after the base D8T. Keep the six supplied dtv packages enabled and load the D8T finish after machine_pbr. If setup reports a conflicting custom file, back it up and move it out of the way before retrying. Keep the original parent models installed for every custom machine.
 
+## Startup and preview timing
+
+On Steam build 27366926, the first launch after installation reads each Workshop map. Subsequent launches reuse successful dependency lists for identical documents. If a map changes or its record is damaged, the game reads that document again. Workshop update and save protections still apply. Records are local to the Windows account and game build. To disable persistent caching, close the game and create an empty `dt_disable_workshop_cache.txt` beside `dirttown.exe`. Remove it to reenable caching.
+
+**Surveying Site** means the game is building a live preview. The menu prepares neighboring local and Workshop map data in the background. When memory permits, the menu holds the last view of up to six recent sites for this session. Selecting one of those sites shows its saved frame as the game rebuilds the scene. The moving camera resumes when it is ready. Large maps and first visits can take several seconds. This does not change terrain detail or the time needed to prepare a multiplayer host.
+
 ## AP655F paving in 1.5.54
 
 On unstaked roads the paver checks both sides of the lane for a consistent grade. A bounded hole can receive extra fill. For a deep dip, raise the screed, back up past the dip, lower it and pave forward again. With enough surrounding pavement to establish the grade, the paver raises the gravel base and keeps the existing asphalt thickness. At a drop-off or where the sides disagree, it keeps the normal fill limit.
@@ -26,7 +32,7 @@ On Steam build 27366926, setup adds **ap655f_finish** when the supported Easy Mo
 
 ## Cab accessory fix
 
-Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from a complete 1.5.54 install, put **Equipment-Spawner-Tools-1.5.55.zip** beside the new **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
+Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from a complete 1.5.55 install, put **Equipment-Spawner-Tools-1.5.56.zip** beside the new **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
 
 ## Dozer XL Six Speed
 
@@ -40,7 +46,7 @@ Match both mods and their load order on every PC. Disable **Dozer XL | Six Speed
 
 ## Set up the lobby
 
-1. Use 1.5.55 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
+1. Use 1.5.56 on every PC. Match the game build, original equipment, enabled mods, load order and optional physics settings. Have the host allow guest deliveries.
 2. Deliver a factory machine and a customized version with three cab items. Have another player join and compare both from the driver view.
 3. Have the guest order another color. Save the world, restart, reconnect and inspect the host's deliveries. Temporary guest orders can disappear when the owner leaves.
 

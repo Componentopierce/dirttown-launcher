@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
+mod boneyard;
 mod paving;
 mod xl;
 const ARCHIVE: &str = "Machine-Art-1.5.57.zip";
@@ -72,6 +73,7 @@ pub fn pending(game: &Path) -> bool {
     supported(game)
         && (paving::pending(game)
             || xl::pending(game)
+            || boneyard::pending(game)
             || files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
             || !fs::metadata(game.join("version.dll"))
                 .is_ok_and(|v| v.len() == SIDELOADER.len() as u64))
@@ -263,6 +265,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         }
     }
     let xl_status = xl::stage(game, stage.path(), &mut enabled, &mut paths)?;
+    let boneyard_status = boneyard::stage(game, stage.path(), &mut enabled, &mut paths, pr, cancel)?;
     for (rel, bytes) in [
         (RECORD, updated.as_bytes()),
         (ORDER, enabled.as_bytes()),
@@ -280,7 +283,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     if paths.is_empty() {
         machine_setups::check_kit(game)?;
-        return Ok(format!("Equipment Spawner is current. {xl_status} {paving_status}"));
+        return Ok(format!("Equipment Spawner is current. {xl_status} {paving_status} {boneyard_status}"));
     }
     super::repair::cancelled(cancel)?;
     need_closed(game)?;
@@ -324,7 +327,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         ));
     }
     Ok(format!(
-        "Equipment Spawner installed. {xl_status} {paving_status} Backup: {}",
+        "Equipment Spawner installed. {xl_status} {paving_status} {boneyard_status} Backup: {}",
         backup.display()
     ))
 }

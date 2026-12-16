@@ -1,12 +1,12 @@
 # Equipment Spawner for Launcher 1.5.56
 
-## Studio Flight
+## Title screen
 
-On Steam build 27366926, select a site and leave the selection in place for a moment. The menu flies through the selected terrain, including downloaded Workshop sites. The list comes from your installation. Press **F10** to show menu FPS, time to first menu frame and time to first flight. Press it again to hide the display.
+On Steam build 27366926, Dirt Town chooses the equipment and renders its original field scene. Browse local and Workshop sites in the paper Site Register without changing the background. Click the animated title to replay it. The operator panel, **MODS** and normal controls stay available. Press **F10** to toggle menu FPS and time to the first menu frame.
 
-To use the standard start screen, close the game and create an empty `dt_disable_tour.txt` beside `dirttown.exe`. Remove that file and restart to restore Studio Flight. Neither mode brings back the old equipment showcase. Open Equipment Spawner after entering a site to customize or deliver a machine.
+The game checks local data in the background. If you choose Host while the check runs, the preparation card shows elapsed time. Choose **Cancel** to return to the menu. The check continues so you can try again later.
 
-Hosting uses the game's normal data check. It starts while Studio Flight runs. Choosing Host before it finishes opens a preparation card with an elapsed timer. Select **Cancel** to return to the menu. The check can take tens of seconds on a large installation.
+No menu flag is needed. Equipment Spawner is available once you enter a site.
 
 ## Update
 
@@ -18,11 +18,11 @@ The launcher downloads about 57 MiB of updated Spawner Tools. A first install al
 
 For the D8T editions, enable **dt_tools**, **machine_pbr**, **d8t** and **dozer_d8t_live_screen**, with the live screen after the base D8T. Keep the six supplied dtv packages enabled and load the D8T finish after machine_pbr. If setup reports a conflicting custom file, back it up and move it out of the way before retrying. Keep the original parent models installed for every custom machine.
 
-## Startup and preview timing
+## Workshop startup
 
 On Steam build 27366926, the first launch after installation reads each Workshop map. Subsequent launches reuse successful dependency lists for identical documents. If a map changes or its record is damaged, the game reads that document again. Workshop update and save protections still apply. Records are local to the Windows account and game build. To disable persistent caching, close the game and create an empty `dt_disable_workshop_cache.txt` beside `dirttown.exe`. Remove it to reenable caching.
 
-**Surveying Site** means the game is building a live preview. The menu prepares neighboring local and Workshop map data in the background. When memory permits, the menu holds the last view of up to six recent sites for this session. Selecting one of those sites shows its saved frame as the game rebuilds the scene. The moving camera resumes when it is ready. Large maps and first visits can take several seconds. This does not change terrain detail or the time needed to prepare a multiplayer host.
+Press **F10** on the title screen to check menu timing. The background data check can continue after the menu appears.
 
 ## AP655F paving in 1.5.54
 

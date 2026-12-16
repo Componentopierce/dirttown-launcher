@@ -13,6 +13,7 @@ mod xl;
 const ARCHIVE: &str = "Machine-Art-1.5.56.zip";
 const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
 const V55: &str = "452c9ec5814d4464d2bf3d31c4986d4c2ebf11496dd7a0ec6eb0994319116f34";
+const DRAFT56: &str = "404375ddb6dc5caa14e02d38ee6fb84e4a0ec04077ea0303fe5766756811cfb1";
 const FLIGHT: &str = "6c3a044cd7398f24551991461e4645ae12ac7ab7d599f00fd32b55fc381874ab";
 const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f0c8";
 const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
@@ -194,7 +195,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let loader = checked(game, "version.dll")?;
     let current = sha_bytes(SIDELOADER);
-    if loader.exists() && ![LOADER, PRE_FLIGHT, FLIGHT, &current].contains(&sha_file(&loader)?.as_str()) {
+    if loader.exists() && ![LOADER, PRE_FLIGHT, FLIGHT, DRAFT56, &current].contains(&sha_file(&loader)?.as_str()) {
         return Err("Unknown version.dll left in place. Use Set Up Mods first.".into());
     }
     let mut changes = Vec::new();

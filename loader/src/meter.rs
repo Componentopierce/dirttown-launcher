@@ -27,7 +27,6 @@ fn age() -> f64 {
 }
 struct Clock {
     boot: f64,
-    fly: f64,
     window: Instant,
     prev: Instant,
     last_report: Instant,
@@ -36,7 +35,7 @@ struct Clock {
     peak: f64,
 }
 static METER: OnceLock<Mutex<Clock>> = OnceLock::new();
-pub fn tick(air: bool) {
+pub fn tick() {
     let now = Instant::now();
     let mut c = METER
         .get_or_init(|| {
@@ -44,7 +43,6 @@ pub fn tick(air: bool) {
             crate::log(&format!("timing: first menu frame {boot:.3} s"));
             Mutex::new(Clock {
                 boot,
-                fly: 0.,
                 window: now,
                 prev: now,
                 last_report: now,
@@ -55,10 +53,6 @@ pub fn tick(air: bool) {
         })
         .lock()
         .unwrap();
-    if c.fly == 0. && air {
-        c.fly = age();
-        crate::log(&format!("timing: first flight {:.3} s", c.fly));
-    }
     let dt = now.duration_since(c.prev).as_secs_f64();
     c.prev = now;
     if dt > 15. {
@@ -94,8 +88,5 @@ pub fn summary() -> String {
     let Some(c) = METER.get().and_then(|m| m.try_lock().ok()) else {
         return String::new();
     };
-    format!(
-        "{:.0} FPS   /   MENU {:.1}s   /   FLIGHT {:.1}s",
-        c.fps, c.boot, c.fly
-    )
+    format!("{:.0} FPS   /   MENU {:.1}s", c.fps, c.boot)
 }

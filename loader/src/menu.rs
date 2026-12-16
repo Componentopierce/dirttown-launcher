@@ -288,6 +288,12 @@ fn read_rows(mods_dir: &std::path::Path, order: &[String]) -> Vec<Row> {
     rows
 }
 
+// Only replace the stock logo once the matching Studio UI hook is installed.
+static STUDIO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn studio_enabled() -> bool {
+    STUDIO.load(Ordering::Acquire)
+}
+
 /// Called once at start-up, after the mods are loaded. `loaded` is the load order in effect for this run.
 pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_by_default: bool, features: Vec<String>) -> String {
     BASE = base;
@@ -337,7 +343,9 @@ pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_b
     match crate::detour(base + KIT.main_menu, hook) {
         Ok(t) => {
             T_MAIN_MENU = t;
-            if crate::build()==crate::BUILD_PUBLIC4{crate::tour::init(base);}
+            if crate::build() == crate::BUILD_PUBLIC4 && KIT.get_io == 0x17c7160 {
+                STUDIO.store(true, Ordering::Release);
+            }
             format!("menu: the start screen {:#x} is hooked; a MODS button on the main menu opens the mod manager", KIT.main_menu)
         }
         Err(e) => format!("menu: the start screen could not be hooked ({e}); no mod manager in game this run"),
@@ -1029,9 +1037,15 @@ unsafe extern "system" fn h_start_screen(ret: *mut [u64; 3], a: usize, rows: usi
     let orig: FnStartScreen = std::mem::transmute(T_MAIN_MENU);
     let Ok(mut gd) = MENU.try_lock() else { return orig(ret, a, rows, state, e, f, g) };
     let Some(m) = gd.as_mut() else { return orig(ret, a, rows, state, e, f, g) };
+    // Leave the native title world alone. The data check is guarded by OnceLock.
+    let studio = studio_enabled();
+    if studio {
+        crate::meter::tick();
+        crate::prepare::begin(BASE);
+        timing_overlay(m.operator);
+    }
     if let Some(mut task)=m.host_pending.take(){
         *ret=[0;3];
-        touring(m.operator);
         let pending=crate::prepare::loading();
         if hosting_card(&mut task,pending){
             crate::log("studio: host cancelled");
@@ -1040,7 +1054,6 @@ unsafe extern "system" fn h_start_screen(ret: *mut [u64; 3], a: usize, rows: usi
         }else{
             *ret=task.action;
             crate::log(&format!("studio: host dispatched after {:.3}s",task.since.elapsed().as_secs_f64()));
-            crate::tour::action((*ret)[0]as u32);
         }
         return ret;
     }
@@ -1048,19 +1061,18 @@ unsafe extern "system" fn h_start_screen(ret: *mut [u64; 3], a: usize, rows: usi
         commands(m);
     }
     if m.open {
-          if crate::tour::enabled(){crate::tour::pause();touring(m.operator);}
         // the game's start screen is not run this frame: its result block left as "nothing chosen" (it zeroes it itself)
         *ret = [0, 0, 0];
         draw(m);
         ret
     } else {
-        if crate::tour::enabled() { crate::tour::interest(rows,state);touring(m.operator); }
         let r = orig(ret, a, rows, state, e, f, g);
-        pad_site_register();
-        let register_visible = !crate::tour::enabled() || motion::paint();
+        if studio {
+            pad_site_register();
+        }
+        let register_visible = !studio || motion::paint();
         autostart(ret, rows);
-        if crate::tour::enabled(){
-            crate::tour::delay(ret);
+        if studio {
             let action=(*ret)[0] as u32;
             if matches!(action,2|3){
                 crate::log(&format!("studio: host requested {action}, checking {}",crate::prepare::loading()));
@@ -1072,9 +1084,8 @@ unsafe extern "system" fn h_start_screen(ret: *mut [u64; 3], a: usize, rows: usi
                 return r
             }
         }
-          if (*ret)[0] as u32!=0 {if crate::tour::enabled(){crate::tour::action((*ret)[0] as u32);}}
         if !register_visible || (*ret)[0] as u32!=0 {m.operator=false;}
-        if register_visible || crate::build()!=crate::BUILD_PUBLIC4 { draw(m); }
+        if register_visible { draw(m); }
 
         r
     }
@@ -1142,7 +1153,6 @@ unsafe fn autostart(ret: *mut [u64; 3], rows: usize) {
 /// row bleed through the heading when the scroll bar reaches its lower limit.
 /// Apply this only to the register's existing ImDrawCmd, after child rendering.
 unsafe fn pad_site_register() {
-    if KIT.get_io != 0x17c7160 || !crate::tour::enabled() {return}
     let find=std::mem::transmute::<usize,unsafe extern "system" fn(*const u8)->usize>(BASE+0x17c8cd0);
     let win=find(b"start screen/register_7329DD08\0".as_ptr());
     if win<0x10000 || win%8!=0 {return}
@@ -1165,11 +1175,9 @@ unsafe fn pad_site_register() {
 
 
 
-// Render while the old world is retired. ImGui stays on the game's thread.
-unsafe fn touring(operator:bool) {
+unsafe fn timing_overlay(operator: bool) {
     static TOGGLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     static KEY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let (tex, a, seconds, building) = crate::tour::backdrop();
     let mut pid = 0u32;
     let hwnd = GetForegroundWindow();
     let pressed = hwnd != 0
@@ -1179,15 +1187,13 @@ unsafe fn touring(operator:bool) {
     if !KEY.swap(pressed, Ordering::Relaxed) && pressed {
         TOGGLE.fetch_xor(true, Ordering::Relaxed);
     }
-    let stats = TOGGLE.load(Ordering::Relaxed) || cfg!(feature = "tour_test");
+    if !TOGGLE.load(Ordering::Relaxed) && !cfg!(feature = "tour_test") {
+        return;
+    }
     let io: usize =
         std::mem::transmute::<usize, unsafe extern "system" fn() -> usize>(BASE + KIT.get_io)();
     let [w, h] = *((io + 8) as *const [f32; 2]);
     if !(w > 100. && h > 100.) {
-        return;
-    }
-    crate::tour::size(w, h);
-    if a <= 0. && !stats && !building {
         return;
     }
     let dl = std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(
@@ -1211,55 +1217,8 @@ unsafe fn touring(operator:bool) {
         click: false,
     };
     let k = (h / 1000.).min(w / 1400.);
-    if a > 0. {
-        if tex != 0 {
-            let f: unsafe extern "system" fn(
-                usize,
-                *const [usize; 2],
-                *const [f32; 2],
-                *const [f32; 2],
-                *const [f32; 2],
-                *const [f32; 2],
-                u32,
-                f32,
-                i32,
-            ) = std::mem::transmute(BASE + 0x182c230);
-            f(
-                dl,
-                &[0, tex],
-                &[0., 0.],
-                &[w, h],
-                &[0., 0.],
-                &[1., 1.],
-                0xffffff | (((a * 255.) as u32) << 24),
-                0.,
-                0,
-            );
-            ui.rect(
-                0.,
-                0.,
-                w,
-                h,
-                0x152220 | (((a * 106. * (1. - (-seconds * 0.89).exp())) as u32) << 24),
-            );
-        } else {
-            ui.rect(0., 0., w, h, 0x223028 | (((a * 255.) as u32) << 24));
-        }
-    }
-    if stats || building {
-        let msg = if stats {
-            crate::tour::stats()
-        } else {
-            "SURVEYING SITE".into()
-        };
-        let x = 23. * k;
-        let y = h - (if operator{270.}else{148.}) * k;
-        let end = x + (if stats { 336. } else { 166. }) * k;
-        ui.rect(x, y, end, y + 30. * k, 0xe0d3e7f3);
-        ui.text(body, 14. * k, x + 10. * k, y + 7. * k, 0xff18232a, &msg);
-        if building {
-            let start = (end - x - 48. * k) * (0.5 - 0.5 * (seconds * 4.).cos()) + x;
-            ui.rect(start, y + 27. * k, start + 48. * k, y + 30. * k, 0xff2b3ab3);
-        }
-    }
+    let x = 23. * k;
+    let y = h - (if operator { 270. } else { 148. }) * k;
+    ui.rect(x, y, x + 238. * k, y + 30. * k, 0xe0d3e7f3);
+    ui.text(body, 14. * k, x + 10. * k, y + 7. * k, 0xff18232a, &crate::meter::summary());
 }

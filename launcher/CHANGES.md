@@ -9,10 +9,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 ### Faster Workshop startup on Steam build 27366926
 - Dirt Town reuses file lists for unchanged Workshop maps on later launches. New and changed maps get checked again.
 - The game still checks subscriptions and protects the map version used by a save.
-### Site Register
-- The menu prepares nearby local and Workshop maps in the background.
-- When memory allows, recent sites show their last view while the live camera loads.
-- Surveying Site can still take several seconds, especially on the first visit. Press F10 to see timing information.
+### Title screen
+- Dirt Town picks the equipment and renders its original field scene again. Browsing the Site Register leaves the scene running.
+- The animated title, paper register, operator panel, MODS and controls stay in place.
+- Press `F10` to toggle menu FPS and time to the first menu frame.
+- Game data checks continue in the background. You can cancel a pending host request from its preparation card.
 
 ## 1.5.55
 ### Studio Flight on Steam build 27366926

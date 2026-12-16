@@ -33,7 +33,7 @@ mod hammer {
     include!(concat!(env!("OUT_DIR"), "/breaker_core.rs"));
 }
 mod menu;
-mod tour;
+mod meter;
 mod prepare;
 mod paver;
 mod players8; // tools/net_test/players8.rs, copied 2026-12-05: the host takes 8 players (patch group "players8")
@@ -1359,14 +1359,9 @@ unsafe fn trace(kind: &str, path: *const GStr) {
 
 unsafe extern "system" fn h_read(path: *const GStr, out: *mut GStr) -> usize {
     trace("read", path);
-    if tour::enabled() && !prepare::checking() && path.as_ref().is_some_and(|p|p.bytes().ends_with(b"logo.png")) && rel_of(path).as_deref()==Some("ui/logo.png"){
+    if menu::studio_enabled() && !prepare::checking() && path.as_ref().is_some_and(|p|p.bytes().ends_with(b"logo.png")) && rel_of(path).as_deref()==Some("ui/logo.png"){
         GStr::assign(out,include_bytes!("blank.png"));
         return 1;
-    }
-    if tour::active() {
-        if let Some(rel)=rel_of(path) {
-          if tour::supply(&rel, out){return 1;}
-        }
     }
     let orig: FnPathOut = std::mem::transmute(T_READ);
     if let (Some(st), Some(rel)) = (STATE.get(), rel_of(path)) {
@@ -1403,7 +1398,6 @@ unsafe extern "system" fn h_read(path: *const GStr, out: *mut GStr) -> usize {
     orig(path, out)
 }
 unsafe extern "system" fn h_is_file(path: *const GStr) -> usize {
-    if tour::active() && rel_of(path).is_some_and(|rel|tour::exists(&rel)) {return 1;}
     if let (Some(st), Some(rel)) = (STATE.get(), rel_of(path)) {
         if st.files.contains_key(&rel) {
             return 1;
@@ -1422,7 +1416,6 @@ unsafe extern "system" fn h_is_dir(path: *const GStr) -> usize {
     orig(path)
 }
 unsafe extern "system" fn h_exists(path: *const GStr) -> usize {
-    if tour::active() && rel_of(path).is_some_and(|rel|tour::exists(&rel)) {return 1;}
     if let (Some(st), Some(rel)) = (STATE.get(), rel_of(path)) {
         if st.files.contains_key(&rel) || st.children.contains_key(&rel) {
             return 1;
@@ -1669,4 +1662,3 @@ fn spray_compatibility_is_limited_to_the_three_legacy_terrain_shaders(){
     assert!(!legacy_ground_shader("shaders/terrain_vs.dxil"));
     assert!(!legacy_ground_shader("machines/leitwolf.toml"));
 }
-mod budget;

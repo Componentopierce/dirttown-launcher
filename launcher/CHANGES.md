@@ -5,6 +5,16 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.57
+### Trucks and equipment on Steam build 27366926
+- The Kenworth T800 keeps its cab and driver aligned with the chassis as the front wheels steer.
+- The portable radio and chainsaw use their own models again. Ordinary trailers keep their original model.
+### Customize Machine
+- Customize Machine groups paint and supported wraps under Skins, accessories under Cab and saved looks under Presets.
+- Drag to rotate and scroll to zoom. Press C to compare, F to expand and R to fit.
+- For the Cat 6090 FS and AP655F, choose Build Skin, then restart. Keep generated items for saves.
+- In multiplayer, use matching versions, load order and local skin items on every PC.
+
 ## 1.5.56
 ### Faster Workshop startup on Steam build 27366926
 - Dirt Town reuses file lists for unchanged Workshop maps on later launches. New and changed maps get checked again.

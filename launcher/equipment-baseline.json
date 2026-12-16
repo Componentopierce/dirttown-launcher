@@ -1,19 +1,19 @@
 {
-  "version": "1.5.63",
+  "version": "1.5.64",
   "tools": {
-    "name": "Equipment-Spawner-Tools-1.5.63.zip",
-    "sha256": "5c8df21f4c4a538f563161967a8f7eefa9b4a7aacfd6b2a7a56506eebabd73f6",
-    "size": 63540622
+    "name": "Equipment-Spawner-Tools-1.5.64.zip",
+    "sha256": "514d4856af9a64984a02561a268b9605d597f4fce89d74c5e333a489679b3d9c",
+    "size": 63549965
   },
   "art": {
-    "name": "Machine-Art-1.5.63.zip",
+    "name": "Machine-Art-1.5.64.zip",
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
   "loader": "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa",
-  "dll_size": 63551488,
+  "dll_size": 63568384,
   "members": {
-    "Tools.dll": "e926da21d0e8d52d520c3c9209797516fe3e38f6f898d3c6799f1d2d5953bb19",
+    "Tools.dll": "3745889dff681e502d064a157876981065ad639f47fadccfe0c43ca01a8c2536",
     "ap655f_finish/mod.toml": "dd2599c2be14a29cc22bbd8ed01ff6475ea0b6dea5887586ab23c50952d01aa2",
     "ap655f_finish/mod.dtenc": "0cca9437d3f8c1cc8d61d7decbe1eb6a8dda58b50d8786e17fad3ff48543f124",
     "dt_tools/CREDITS_chainsaw.txt": "938f8cb59242973a8c093c0a4c8873a81edc6e89d83af23805b8cd4aad95221a",
@@ -23,6 +23,7 @@
     "dt_tools/ui/spawner/flatrack_chainsaw.jpg": "8cf6611d61dbfbf5d66b3278de54c55fbde5a76ad51540608a0a86126b08cb12"
   },
   "upgrades": {
+    "V63": "e926da21d0e8d52d520c3c9209797516fe3e38f6f898d3c6799f1d2d5953bb19",
     "V62": "339215f0323479f571e093fe1aa0e86681f4c2e20da07c145365011528ad47bb",
     "V61": "9e284a570a632538169852681a0392014fe067333b4b85c1452e6cbe0e19b57d",
     "V60": "205403a61671854328b53d76e451eba0ac63207c7c816b2d2c394f0afc10cf23",
@@ -48,7 +49,7 @@
     "rigid.rs": "98127cb6099a922d289ecf636638a0c1f99cd616b4f1c34ae19b5c314a7ee520",
     "liftables.rs": "939478dc5bf232f07d3a24c9236f0adff947aae76fbbc41e7f785fa326934260",
     "radio.rs": "90567932a6b7da15a29b2afcc81e29e5b827d4fcce4fe7f4ec8697ea099c6b92",
-    "chainsaw.rs": "7cb5360e2ce027785d19405e96b606523ffcd5f440b4f1f8acb5fb408a35ac08",
+    "chainsaw.rs": "ad9ca07794e0dff25c41f483f6cf11401a24c89773ff1db6f3ffb9d9cc3d6e80",
     "workshop_disk.rs": "85bf4aebd1eb1c5febed735c694cd5446006ae79d88971fd700dd0ea43042336",
     "workshop_site.rs": "75202c118d0cf73b48bae84fd47728cfb639b57344b109363ecda1d3b083020e",
     "cards.rs": "ee4e6512ca503f804047a5ad65a825216c8f36357cbf6c08ec3803cf965fe69a",
@@ -63,13 +64,16 @@
     "spawner.rs": "ee1efc4fa59b7a9e7d7ce97dfff09706fe143b9562591360a814749ad556ee15",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4a567a936d8f0f42eaf1b62d2b18a15870e11dcf7d314d425b32f23040cccd70",
-    "heli.rs": "bd16570b8e6446411a1634724bb3c49dc5f44eb6c3052ba7c0db3f2f29124cb9",
-    "pavement.rs": "5122f7a889cb83d07453cac6365b2c825ebca3a434720691aa3436a54b8a8d04",
+    "heli.rs": "5bb83769eb46d76979f499724959f241e078eb4ac92da8a071a40b40d69009bb",
+    "pavement.rs": "d07b1e863f053d005edc8f681cf030e9696c8cd738bbc7ee39ca1497cb307b38",
     "xl_contact.rs": "ae652e5d5bcb6fd00b44fab50329333f434ae072f3e5923dfbb24c18e0b01b2d",
-    "xl_rocks.rs": "7f40c9052d77874ea8e8544b190ba1f5818baa8ae5a13def7dad771283aa50cb",
+    "xl_rocks.rs": "81e6111c91f075a6a2b2c5e6c774da78a30099bfc527c910b1265a138bc08032",
     "hold.rs": "d1330f2e1ea6bafc2e9c428f8cdc6be08e283421041e6965a2228ae5d7130fbb",
     "hold_consts.rs": "f412f89645af25175fe55a5055bdbdb7fa80028485a3f1bb880bb67fdf5c21ad",
-    "saw_logic.rs": "89f6989fd2caee765fbc270889918e10692b99ffaca1f0ac97e36d7c93b2b6e7"
+    "saw_logic.rs": "89f6989fd2caee765fbc270889918e10692b99ffaca1f0ac97e36d7c93b2b6e7",
+    "xl_wood.rs": "d426995aeeab6f25e2a9c17ee056456ac7b2f5cb4abf5136c38bd7c26328ffe8",
+    "xl_stability.rs": "032b3f2c42ba3ce5a70506083adf20042a0c41dc1c55abdce39efd8e0aebfb88",
+    "radio_globe.rs": "6d5ee8d1970d43da8ccd0732e86365d4a828e53afaccc562961433d2bdfd7e12"
   },
   "tests": {
     "tools-test.log": [

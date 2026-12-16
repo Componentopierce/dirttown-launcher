@@ -11,8 +11,9 @@ use std::{
 mod boneyard;
 mod paving;
 mod xl;
-const ARCHIVE: &str = "Machine-Art-1.5.63.zip";
+const ARCHIVE: &str = "Machine-Art-1.5.64.zip";
 const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
+const V63: &str = "e926da21d0e8d52d520c3c9209797516fe3e38f6f898d3c6799f1d2d5953bb19";
 const V62: &str = "339215f0323479f571e093fe1aa0e86681f4c2e20da07c145365011528ad47bb";
 const V61: &str = "9e284a570a632538169852681a0392014fe067333b4b85c1452e6cbe0e19b57d";
 const V60: &str = "205403a61671854328b53d76e451eba0ac63207c7c816b2d2c394f0afc10cf23";
@@ -27,8 +28,8 @@ const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f
 const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
 const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.63.zip";
-const TOOLS_HASH: &str = "5c8df21f4c4a538f563161967a8f7eefa9b4a7aacfd6b2a7a56506eebabd73f6";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.64.zip";
+const TOOLS_HASH: &str = "514d4856af9a64984a02561a268b9605d597f4fce89d74c5e333a489679b3d9c";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
@@ -178,7 +179,7 @@ pub fn pending(game: &Path) -> bool {
             || boneyard::pending(game)
             // The 1.5.60 and 1.5.59 DLLs have the same byte length.
             || checked(game, RECORD).ok().and_then(|p| fs::read_to_string(p).ok())
-                .is_some_and(|record| record.contains(V59) || record.contains(V60) || record.contains(V61) || record.contains(V62))
+                .is_some_and(|record| record.contains(V59) || record.contains(V60) || record.contains(V61) || record.contains(V62) || record.contains(V63))
             || timber_pending(game)
             || files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
             || !fs::metadata(game.join("version.dll"))
@@ -186,9 +187,9 @@ pub fn pending(game: &Path) -> bool {
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.63", 63540622, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.64", 63549965, TOOLS_HASH)
     } else {
-        (ARCHIVE, "v1.5.63", 140719839, HASH)
+        (ARCHIVE, "v1.5.64", 140719839, HASH)
     };
     let asset = Asset {
         name: name.into(),
@@ -296,7 +297,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
-    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, hash].contains(&old.as_str()) {
+    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, hash].contains(&old.as_str()) {
         return Err(
             "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
                 .into(),
@@ -399,7 +400,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.63-")
+        .prefix("v1.5.64-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();

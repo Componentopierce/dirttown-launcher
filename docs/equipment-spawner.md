@@ -1,4 +1,10 @@
-# Equipment Spawner for Launcher 1.5.63
+# Equipment Spawner for Launcher 1.5.64
+
+## Clearing trees with the Dozer XL
+
+On Steam build 27366926, drive forward with the blade close to the ground. The XL uses the ground beside the tracks to follow the slope and damp sudden movement. Steering becomes gentler at speed. Use a lower gear for tight turns or precise grading.
+
+The blade loosens trees at the roots and pushes fallen timber outward. The tracks can crush sections of long logs. Short pieces remain on the ground. In multiplayer, the driver controls the machine and the host handles wood breaks. Use matching versions on all PCs.
 
 ## Chainsaw
 
@@ -38,11 +44,11 @@ On Steam build 27366926, setup adds **ap655f_finish** when the supported Easy Mo
 
 ## Cab accessory fix
 
-Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from a complete 1.5.55 install, put **Equipment-Spawner-Tools-1.5.63.zip** beside the new **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
+Version 1.5.53 corrected the paint data for added cab parts. Affected Dozer XL appearances rebuild from their saved choices when loaded. Leave your saves and presets in place. For an offline upgrade from a complete 1.5.55 install, put **Equipment-Spawner-Tools-1.5.64.zip** beside the new **DirtTownLauncher.exe** and run **Set Up Mods**. Keep the ZIP intact.
 
 ## Dozer XL Six Speed
 
-Launcher 1.5.63 includes **Boneyard XL** in Equipment Spawner setup. With the official **Dozer XL**, **Dozer XL | Six Speed** and **Equipment Spawner Tools** enabled, run **Set Up Mods** and open **Machines → Crawler Dozer → Boneyard XL**. The launcher builds the machine locally. Version 1.1 bakes wear directly into the mesh and adds a matching Customize Machine preview. No ReShade or extra texture pack is required. Setup preserves manually edited XL files. Each player needs matching versions and mod order. Disabling Boneyard XL leaves the original XL available.
+Launcher 1.5.64 includes **Boneyard XL** in Equipment Spawner setup. With the official **Dozer XL**, **Dozer XL | Six Speed** and **Equipment Spawner Tools** enabled, run **Set Up Mods** and open **Machines → Crawler Dozer → Boneyard XL**. The launcher builds the machine locally. Version 1.1 bakes wear directly into the mesh and adds a matching Customize Machine preview. No ReShade or extra texture pack is required. Setup preserves manually edited XL files. Each player needs matching versions and mod order. Disabling Boneyard XL leaves the original XL available.
 
 ### Crushing rocks with either XL
 

@@ -5,6 +5,13 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.64
+### Dozer XL improvements for Steam build 27366926
+- The XL follows hillsides more closely, reducing bounce and deep cuts when crossing timber.
+- Steering settles at high speed. Low-speed pivot turns still work.
+- The blade pushes fallen timber aside. Tracks crush sections of long logs and leave shorter pieces behind.
+- Update everyone before joining multiplayer. Back up your saves before clearing a forest.
+
 ## 1.5.63
 ### Chainsaw improvements for Steam build 27366926
 - Both hands follow the saw through a smoother crouch and recovery.

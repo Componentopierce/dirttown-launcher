@@ -5,6 +5,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.69
+### Dozer grade hold on Steam build 27366926
+- Grade hold now compensates for bumps to reduce blade dives on the XL and other dozers.
+- Tilt lock counters side-to-side roll. Manual controls, float and grade offsets work as before.
+
 ## 1.5.68
 ### Smooth Stride on Steam build 27366926
 - Walking and running blend sooner with turns. Full forward speed increases from 4.5 to 4.65 m/s.

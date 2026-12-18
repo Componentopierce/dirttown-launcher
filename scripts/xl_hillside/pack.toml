@@ -1,0 +1,45 @@
+# Dirt Town share pack. Open it with DirtTownLauncher.exe (Packs, Import). It holds mods only, no game file.
+format = 1
+name = "XL-Hillside Trial"
+author = ""
+made_unix = 1797568232
+made_with = "Dirt Town launcher 1.5.71"
+sideloader_min = "2.2.12"
+order = ["xl_hillside_trial"]
+
+[game]
+name = "Dirt Town"
+app_id = 5275590
+build = 27366926
+exe_sha256 = "c8569b9d05f75550d7adc4ef868e2826fe792bcf194290c20979ca76e01acf35"
+pack_sha256 = "fe1d13fd40eba34f324d5a571d3856a35e6f75bfa8083e9235ca8c1be89ce6aa"
+
+[[mod]]
+id = "xl_hillside_trial"
+name = "XL Hillside | Optional physics test"
+version = "0.1.0"
+author = ""
+description = "Experimental. Changes XL suspension and starting lift in all modes and dirt bearing strength for all machines. Match on every peer. Load last, after XL Six Speed and AP655F Finish. Use a separate save."
+source = "Local XL Six Speed and AP655F Finish settings"
+third_party = true
+game_files = false
+code = []
+plugins = []
+needs_patches = ["variants"]
+depends = []
+bytes = 19371
+
+[[mod.file]]
+path = "machines/dozer_xl.toml"
+size = 6512
+sha256 = "84c6c9d677872be365c91e0cb56ac6fa42b35a30e84a73d5638e6bd599171ed4"
+
+[[mod.file]]
+path = "materials/materials.toml"
+size = 12403
+sha256 = "aa5d1c97b5d643abd4a06f08310f031365d37fb0d134aa776888cebbb479e0a9"
+
+[[mod.file]]
+path = "mod.toml"
+size = 456
+sha256 = "7ab3eb401c6fc413e4d010571bdebf672594bec922143da24d8dda397d65ae32"

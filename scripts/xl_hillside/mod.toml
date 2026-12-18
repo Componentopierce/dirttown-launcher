@@ -1,0 +1,7 @@
+id = "xl_hillside_trial"
+name = "XL Hillside | Optional physics test"
+description = "Experimental. Changes XL suspension and starting lift in all modes and dirt bearing strength for all machines. Match on every peer. Load last, after XL Six Speed and AP655F Finish. Use a separate save."
+version = "0.1.0"
+only_with = ["xl_traction", "ap655f_finish", "dozer_xl"]
+needs_patches = ["variants"]
+source = "Local XL Six Speed and AP655F Finish settings"

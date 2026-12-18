@@ -5,6 +5,11 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.70
+### Launcher Settings
+- **Portable Radio** now appears first in Settings when Equipment Spawner Tools is installed. Restart Dirt Town after changing it.
+- Scroll with the mouse wheel or drag the scrollbar to reach every setting on smaller windows and scaled displays.
+
 ## 1.5.69
 ### Dozer grade hold on Steam build 27366926
 - Grade hold now compensates for bumps to reduce blade dives on the XL and other dozers.

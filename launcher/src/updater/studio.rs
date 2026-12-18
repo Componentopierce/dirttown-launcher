@@ -13,7 +13,7 @@ mod paving;
 mod soil;
 mod stride;
 mod xl;
-const ARCHIVE: &str = "Machine-Art-1.5.69.zip";
+const ARCHIVE: &str = "Machine-Art-1.5.70.zip";
 const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
 const V68: &str = "c83089494b4d29d6835573134ee284df1a8390b9b1f3e6747043885f774710b9";
 const V66: &str = "0de41e5a0c43dca2abfa35366a12fbba656d915bc3742ef3561647efef439846";
@@ -34,7 +34,7 @@ const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f
 const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
 const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.69.zip";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.70.zip";
 const TOOLS_HASH: &str = "5a403b03f059b7da615d3ba47f73390f37b6533dd52865d9ad5c3e30df166a97";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
@@ -194,9 +194,9 @@ pub fn pending(game: &Path) -> bool {
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.69", 63556714, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.70", 63556714, TOOLS_HASH)
     } else {
-        (ARCHIVE, "v1.5.69", 140719839, HASH)
+        (ARCHIVE, "v1.5.70", 140719839, HASH)
     };
     let asset = Asset {
         name: name.into(),
@@ -409,7 +409,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.69-")
+        .prefix("v1.5.70-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();

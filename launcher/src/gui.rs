@@ -2664,6 +2664,7 @@ no game folder picked
             }
             ui.label(type_("Turn this off to disable radio sound, menus and shortcuts on this PC. Restart the game after changing it.", 12.5).color(MUTED));
         });
+        ui.add_space(8.0);
         if let Some(r) = result { self.say(r); }
     }
 
@@ -3612,6 +3613,24 @@ no game folder picked
     fn settings(&mut self, ui: &mut egui::Ui) {
         banner_title(ui, "SETTINGS");
         ui.add_space(4.0);
+        // Reserve a gutter so the thumb never covers a full-width card.
+        ui.spacing_mut().scroll = egui::style::ScrollStyle {
+            bar_width: 12.0,
+            bar_inner_margin: 8.0,
+            foreground_color: true,
+            ..egui::style::ScrollStyle::solid()
+        };
+        egui::ScrollArea::vertical()
+            .id_source("settings")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                self.settings_cards(ui);
+                ui.add_space(12.0);
+            });
+    }
+
+    fn settings_cards(&mut self, ui: &mut egui::Ui) {
+        self.radio_card(ui);
         let busy = self.job.is_some();
         card(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -3650,15 +3669,13 @@ no game folder picked
         ui.add_space(8.0);
         self.beeper_card(ui);
         ui.add_space(8.0);
-        self.radio_card(ui);
-        ui.add_space(8.0);
         self.classic_keys_card(ui);
         ui.add_space(8.0);
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("GAME FOLDER").size(12.0).color(MUTED));
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.game_text).desired_width(360.0));
+            ui.add(egui::TextEdit::singleline(&mut self.game_text).desired_width(ui.available_width()));
+            ui.horizontal_wrapped(|ui| {
                 if ui.button("Use this folder").clicked() {
                     let p = PathBuf::from(self.game_text.trim().trim_matches('"'));
                     if is_game_folder(&p) {
@@ -3689,7 +3706,7 @@ no game folder picked
             });
             // both games may be installed: the full game is put in the box, each can be picked
             for f in self.found.clone() {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.small_button("put in the box").clicked() {
                         self.game_text = f.path.display().to_string();
                     }

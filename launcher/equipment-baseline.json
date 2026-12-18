@@ -1,19 +1,19 @@
 {
-  "version": "1.5.70",
+  "version": "1.5.71",
   "tools": {
-    "name": "Equipment-Spawner-Tools-1.5.70.zip",
-    "sha256": "5a403b03f059b7da615d3ba47f73390f37b6533dd52865d9ad5c3e30df166a97",
-    "size": 63556714
+    "name": "Equipment-Spawner-Tools-1.5.71.zip",
+    "sha256": "58ba6be2d80bbaa34038703a02949311a633116c8d2312ccb445f59bbfe122d7",
+    "size": 63260996
   },
   "art": {
-    "name": "Machine-Art-1.5.70.zip",
+    "name": "Machine-Art-1.5.71.zip",
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
   "loader": "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa",
-  "dll_size": 63578624,
+  "dll_size": 63579136,
   "members": {
-    "Tools.dll": "e40906f12fb765cc6362881ebd069d2eeb0f66d18e23bccfadc431cfe8e76234",
+    "Tools.dll": "26617994699a4d60700948b85fd7054aeb75950aa35ce009ba41047a5c3c3c40",
     "ap655f_finish/mod.toml": "dd2599c2be14a29cc22bbd8ed01ff6475ea0b6dea5887586ab23c50952d01aa2",
     "ap655f_finish/mod.dtenc": "0cca9437d3f8c1cc8d61d7decbe1eb6a8dda58b50d8786e17fad3ff48543f124",
     "dt_tools/CREDITS_chainsaw.txt": "938f8cb59242973a8c093c0a4c8873a81edc6e89d83af23805b8cd4aad95221a",
@@ -40,7 +40,8 @@
     "V53": "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c",
     "MP2": "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7",
     "OLD": "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed",
-    "BETA": "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c"
+    "BETA": "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c",
+    "V69": "e40906f12fb765cc6362881ebd069d2eeb0f66d18e23bccfadc431cfe8e76234"
   },
   "catalogs": {
     "official_1545.tsv": "75ff3fc90d168fcba90c87452edeab3651b86e676bdb21e78c8c8b02fe2119b7",
@@ -82,7 +83,7 @@
     "needles.rs": "9906e9d6ae40c1f20ecafd764ed276e9acbf99b3f8570922384061f893fed044",
     "skid.rs": "2598476dfffbc391dc9e89dc503d8e9463c38b7f2221144c05f56a4475ab354e",
     "station_scroll.rs": "ec73333af032fdd0d9fc8171a32e54756f931a7905f62fcbc621962d1b02b575",
-    "grade_hold.rs": "8c18570ace499152ec854021936b397a2f6f88bf52251e4da3319f09d765f3eb"
+    "grade_hold.rs": "99cd62fb014cffeca630c677f9d89a8cf1753f2b57a81bb54a8753c616c8671d"
   },
   "tests": {
     "tools-test.log": [
@@ -92,7 +93,9 @@
       "test result: ok.",
       "grade_hold::tests::following_grade_is_neutral_in_both_directions ... ok",
       "grade_hold::tests::down_pitch_raises_edge_and_roll_corrects_only_locked_tilt ... ok",
-      "grade_hold::tests::simulated_rough_pass ... ok"
+      "grade_hold::tests::simulated_rough_pass ... ok",
+      "grade_hold::tests::adaptive_scope_and_limits ... ok",
+      "grade_hold::tests::separate_xl_history ... ok"
     ],
     "launcher-test.log": [
       "test result: ok."
@@ -110,7 +113,8 @@
       "base passed"
     ],
     "grade-checks.log": [
-      "Grade checks passed"
+      "Grade checks passed",
+      "Sixth gear host and guest passed"
     ]
   }
 }

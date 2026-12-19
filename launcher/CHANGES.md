@@ -5,6 +5,14 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.73
+### XL dozer
+- The standard XL gets suspension travel and firmer dirt support only when auto grade and tilt are both locked.
+- Release either lock or use float to restore normal handling. Other vehicles keep their usual dirt response.
+- This requires the standard XL suspension and wheels on Steam build 27366926.
+- Disable the optional XL Hillside preview on all clients first. That pack still changes dirt for every vehicle.
+- Use matching launcher and equipment versions in multiplayer.
+
 ## 1.5.72
 ### Steam Workshop vehicles
 - Find Workshop vehicles by package name, vehicle name or ID in Mods. Select a vehicle to review its Workshop details.

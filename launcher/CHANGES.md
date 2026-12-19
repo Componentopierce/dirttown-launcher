@@ -8,8 +8,8 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 ## 1.5.72
 ### Steam Workshop vehicles
 - Find Workshop vehicles by package name, vehicle name or ID in Mods. Select a vehicle to review its Workshop details.
-- Enable format 2 vehicles in Dirt Town's Mods menu. Load a site and search Machines in the spawner.
-- Disabled mods and temporary session downloads stay out of the list.
+- Subscribe to a compatible format 2 vehicle on Steam. Once downloaded, press Play and find it in Machines.
+- Play leaves disabled vehicles off and skips temporary downloads and other accounts’ subscriptions.
 
 ## 1.5.71
 ### XL dozer

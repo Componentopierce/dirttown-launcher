@@ -774,8 +774,8 @@ fn type_(text: impl Into<String>, size: f32) -> RichText {
 
 fn workshop_status(m: &crate::workshop::Mod) -> (&'static str, Color32) {
     match (m.pending, m.enabled) {
-        (true, _) => ("PENDING", RED),
         (_, Some(false)) => ("OFF", MUTED),
+        (true, _) => ("PENDING", MUTED),
         _ if m.shadowed => ("LOCAL", MUTED),
         (_, None) => ("CHECK", MUTED),
         _ if !m.issues.is_empty() => ("CHECK", RED),
@@ -2108,7 +2108,7 @@ impl App {
                         ui.label(bold("WORKSHOP VEHICLES", 18.0).color(INK));
                         ui.label("Dirt Town manages these vehicles. The launcher’s load order only applies to launcher mods.");
                         ui.add_space(8.0);
-                        ui.label("If a vehicle is pending, let Steam finish downloading it. Open Mods in Dirt Town, then rescan Workshop in the launcher.");
+                        ui.label("Subscribe on Steam and wait for the download to finish. Press Play to load new vehicles. Use the game’s Mods menu to turn them off or back on.");
                         if ui.button("OPEN WORKSHOP").clicked() {
                             self.workshop_filter.clear();
                             self.workshop_issues = false;
@@ -2225,7 +2225,7 @@ impl App {
                                     self.page = Page::Workshop;
                                 }
                             });
-                            ui.add(egui::Label::new(type_("Enable in Dirt Town's Mods menu, then load a site and open the spawner's Machines tab.", 12.0).color(MUTED)).wrap());
+                            ui.add(egui::Label::new(type_("Subscribe on Steam, then press Play. Find vehicles in Machines when you load a site.", 12.0).color(MUTED)).wrap());
                             for m in workshop.iter().filter(|m| m.matches(&needle)) {
                                 ui.horizontal_wrapped(|ui| {
                                     let (status, col) = workshop_status(m);
@@ -3432,7 +3432,7 @@ no game folder picked
             card(ui,|ui|{
                 ui.set_width(ui.available_width());
                 ui.label(bold(format!("{} WORKSHOP MODS     {} LOCAL MODS     {} SITES",steam,inv.mods.len()-steam,inv.sites.len()),16.0).color(INK));
-                ui.label(type_("Use the game's Mods page to enable or reload mods. Temporary session downloads are excluded. All players still need matching launcher tools.",13.0).color(MUTED));
+                ui.label(type_("Play imports new vehicle subscriptions after Steam finishes downloading. Disabled mods stay off. Players still need matching launcher tools.",13.0).color(MUTED));
                 for w in &inv.warnings{ui.label(type_(w,13.0).color(RED));}
                 if !inv.pending.is_empty(){
                     ui.label(type_("Waiting for Steam to finish downloading or identify these items.",13.0).color(RED));

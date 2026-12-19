@@ -2412,6 +2412,12 @@ pub fn play(game: &Path) -> Res<String> {
         });
     }
     crate::guard::check(game,&Progress::default(),true)?;
+    if which_game(game).is_some_and(|g| g.build == 27366926) {
+        let inv = crate::workshop::scan(game);
+        if crate::workshop::prepare::on_play(game, &inv) > 0 {
+            crate::guard::check(game,&Progress::default(),true)?;
+        }
+    }
     // the first start with mods from this launcher: the saves are copied first (1.3.7)
     let kept = crate::spawns::backup_saves_once(game)?;
     if started_directly(game) {
@@ -2781,7 +2787,7 @@ pub fn state_build(st: &GameState) -> Option<u64> {
 /// steam_appid.txt (as spawns::homes).
 fn home_roots(game: &Path) -> Vec<PathBuf> {
     if game.join("steam_appid.txt").is_file() {
-        vec![game.join("out").join("home")]
+        vec![game.join("out").join("home"), game.join("appdata").join("Dirt Town")]
     } else {
         let title = guess_game(game).map(|g| g.0.name).unwrap_or("Dirt Town");
         std::env::var_os("APPDATA").map(|a| vec![PathBuf::from(a).join(title)]).unwrap_or_default()

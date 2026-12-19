@@ -1,7 +1,8 @@
-//! Read-only inventory for Dirt Town's local and Steam Workshop format-2 mods.
+//! Inventory for Dirt Town's local and Steam Workshop format-2 mods.
 //! The game snapshots subscriptions into workshop-mods. remote-mods belongs to a
 //! single session and must never contribute to the player's persistent inventory.
 
+pub(crate) mod prepare;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
@@ -194,6 +195,8 @@ fn number(path: &Path) -> Option<u64> {
 
 #[derive(Default)]
 struct SteamItem {
+    owner: Option<u64>,
+    bytes: Option<u64>,
     installed: Option<u64>,
     latest: Option<u64>,
     subscribed: bool,
@@ -270,7 +273,11 @@ fn steam_records(text: &str) -> Option<BTreeMap<u64, SteamItem>> {
                 ("WorkshopItemsInstalled", "manifest") => item.installed = n,
                 ("WorkshopItemDetails", "latest_manifest") => item.latest = n.or(item.latest),
                 ("WorkshopItemDetails", "manifest") if item.latest.is_none() => item.latest = n,
-                ("WorkshopItemDetails", "subscribedby") => item.subscribed = n.is_some(),
+                ("WorkshopItemDetails", "subscribedby") => {
+                    item.subscribed = n.is_some();
+                    item.owner = n;
+                }
+                ("WorkshopItemsInstalled", "size") => item.bytes = n,
                 _ => {}
             }
         }
@@ -531,7 +538,7 @@ impl Scan {
                     if m.pending {
                         m.pending = true;
                         m.issues.push(
-                            "Steam's copy differs from the game snapshot. Reload the Mods page."
+                            "Steam's copy differs from the installed version. Let Steam finish updating, then restart Dirt Town."
                                 .into(),
                         );
                     }
@@ -542,7 +549,7 @@ impl Scan {
                     m.enabled = Some(false);
                 }
                 m.issues
-                    .push("Steam has the files. Open the game's Mods page to import them.".into());
+                    .push("Steam has the files. Play imports completed vehicle subscriptions for this account.".into());
                 self.out.mods.push(m);
             } else if item.site {
                 self.out.sites.push(id);

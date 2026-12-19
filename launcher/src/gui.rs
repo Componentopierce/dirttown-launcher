@@ -772,7 +772,17 @@ fn type_(text: impl Into<String>, size: f32) -> RichText {
     RichText::new(text).family(egui::FontFamily::Monospace).size(size)
 }
 
-/// How wide chip() draws `text`: the typewriter text plus its frame.
+fn workshop_status(m: &crate::workshop::Mod) -> (&'static str, Color32) {
+    match (m.pending, m.enabled) {
+        (true, _) => ("PENDING", RED),
+        (_, Some(false)) => ("OFF", MUTED),
+        _ if m.shadowed => ("LOCAL", MUTED),
+        (_, None) => ("CHECK", MUTED),
+        _ if !m.issues.is_empty() => ("CHECK", RED),
+        _ => ("ON", GREEN),
+    }
+}
+
 fn workshop_link(ui:&mut egui::Ui,id:u64){
     ui.hyperlink_to(format!("Steam #{id}"),format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}"));
 }
@@ -2024,6 +2034,8 @@ impl App {
         let mods = d.mods.clone();
         let native_here = d.native_here.clone();
         let home_mods = d.home_mods.clone();
+        let workshop: Vec<_> = d.workshop.mods.iter()
+            .filter(|m| m.workshop_id.is_some()).cloned().collect();
         let loaded: Option<Vec<String>> = d.last.as_ref().map(|l| l.loaded.clone());
         let probs = self.problems();
         // 2026-12-06: the whole library is one sheet of paper, like the game's site register: a ruled list on the
@@ -2062,7 +2074,11 @@ impl App {
             };
             ui.horizontal(|ui| {
                 ui.label(bold("MOD LIBRARY", 26.0).color(INK));
-                ui.label(type_(format!("{n_on} of {} on", mods.len()), 14.0).color(MUTED));
+                if mods.is_empty() && !workshop.is_empty() {
+                    ui.label(type_(format!("{} Workshop", workshop.len()), 14.0).color(MUTED));
+                } else {
+                    ui.label(type_(format!("{n_on} of {} on", mods.len()), 14.0).color(MUTED));
+                }
                 if one_row {
                     tools(self, ui);
                 }
@@ -2074,7 +2090,7 @@ impl App {
             ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0_f32, INK));
             ui.add(egui::Label::new(type_("Top to bottom is the load order: the lower mod wins when two carry the same file. Changes apply when the game next starts.", 12.5).color(MUTED)).wrap());
             ui.add_space(8.0);
-            if mods.is_empty() {
+            if mods.is_empty() && workshop.is_empty() && !home_mods.as_ref().is_some_and(|h| !h.1.is_empty()) {
                 ui.label("No mods yet. Use SET UP MODS on the Start page, or add your own there.");
                 return;
             }
@@ -2087,6 +2103,19 @@ impl App {
                 // list takes what is left, so nothing can push past the sheet
                 let list_h = ui.available_height();
                 ui.allocate_ui_with_layout(Vec2::new(detail_w, list_h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                    if mods.is_empty() && !workshop.is_empty() {
+                        ui.set_width(detail_w);
+                        ui.label(bold("WORKSHOP VEHICLES", 18.0).color(INK));
+                        ui.label("Dirt Town manages these vehicles. The launcher’s load order only applies to launcher mods.");
+                        ui.add_space(8.0);
+                        ui.label("If a vehicle is pending, let Steam finish downloading it. Open Mods in Dirt Town, then rescan Workshop in the launcher.");
+                        if ui.button("OPEN WORKSHOP").clicked() {
+                            self.workshop_filter.clear();
+                            self.workshop_issues = false;
+                            self.page = Page::Workshop;
+                        }
+                        return;
+                    }
                     let shown = self.picked.as_ref().and_then(|p| mods.iter().find(|m| &m.id == p)).or(mods.first());
                     if let Some(m) = shown {
                         ui.set_width(detail_w);
@@ -2184,6 +2213,36 @@ impl App {
                     egui::ScrollArea::vertical().id_source("mods").auto_shrink([false, false]).max_width(list_w).show(ui, |ui| {
                         // the rows' width, inside the scroll bar
                         let row_w = ui.available_width().min(list_w - 14.0);
+                        // Subscriptions are game-managed. Keep them out of the
+                        // loader's ordering, enable-all and uninstall actions.
+                        if workshop.iter().any(|m| m.matches(&needle)) {
+                            ui.set_max_width(row_w);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(bold("STEAM WORKSHOP", 14.0).color(INK));
+                                if ui.small_button("DETAILS").clicked() {
+                                    self.workshop_filter = self.search.clone();
+                                    self.workshop_issues = false;
+                                    self.page = Page::Workshop;
+                                }
+                            });
+                            ui.add(egui::Label::new(type_("Enable in Dirt Town's Mods menu, then load a site and open the spawner's Machines tab.", 12.0).color(MUTED)).wrap());
+                            for m in workshop.iter().filter(|m| m.matches(&needle)) {
+                                ui.horizontal_wrapped(|ui| {
+                                    let (status, col) = workshop_status(m);
+                                    chip(ui, status, col);
+                                    let title = m.vehicle_names.first().unwrap_or(&m.name);
+                                    if ui.link(type_(title, 14.0).color(INK)).on_hover_text(&m.name).clicked() {
+                                        self.workshop_filter = m.workshop_id.map(|id| id.to_string()).unwrap_or_default();
+                                        self.workshop_issues = false;
+                                        self.page = Page::Workshop;
+                                    }
+                                });
+                            }
+                            if !mods.is_empty() {
+                                ui.separator();
+                                ui.label(bold("LAUNCHER MODS", 14.0).color(INK));
+                            }
+                        }
                         for (i, m) in mods.iter().enumerate() {
                             if !needle.is_empty() && !m.card.name.to_lowercase().contains(&needle) && !m.id.contains(&needle) {
                                 continue;
@@ -3391,13 +3450,11 @@ no game folder picked
                 for m in &inv.mods{
                     let warn=!m.issues.is_empty() || m.enabled.is_none() || m.pending;
                     if self.workshop_issues && !warn {continue;}
-                    if !needle.is_empty() && !m.name.to_lowercase().contains(&needle) && !m.id.to_lowercase().contains(&needle) && !m.requires.iter().any(|s|s.to_lowercase().contains(&needle)) && !m.workshop_id.is_some_and(|i|i.to_string().contains(&needle)){continue;}
+                    if !m.matches(&needle) {continue;}
                     shown+=1;
                     ui.separator();
                     ui.horizontal_wrapped(|ui|{
-                        let (status,col)=match (m.pending,m.enabled){
-                            (true,_)=>("PENDING",RED),(_,None)=>("CHECK",MUTED),(_,Some(false))=>("OFF",MUTED),(_,Some(true))=>("ON",GREEN)
-                        };
+                        let (status,col)=workshop_status(m);
                         chip(ui,status,col);
                         ui.label(bold(&m.name,15.0).color(INK));
                         ui.label(type_(format!("v{}   {}",m.version,m.id),12.5).color(MUTED));
@@ -3409,6 +3466,9 @@ no game folder picked
                         }else{chip(ui,"LOCAL",MUTED);}
                         if ui.small_button("Folder").on_hover_text(m.path.display().to_string()).clicked(){open_in_explorer(&m.path);}
                     });
+                    for name in &m.vehicle_names {
+                        ui.label(type_(format!("Vehicle  {name}"), 13.0).color(INK));
+                    }
                     if !m.requires.is_empty(){
                         let list=m.requires.iter().map(|id|m.minimum.get(id).map_or_else(||id.clone(),|v|format!("{id} v{v}+"))).collect::<Vec<_>>().join(", ");
                         ui.label(type_(format!("Requires {list}"),13.0).color(INK));

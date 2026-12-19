@@ -22,6 +22,8 @@ pub struct Inventory {
 
 #[derive(Clone, Debug, Default)]
 pub struct Mod {
+    /// The vehicle names in item definitions can differ from the package title.
+    pub vehicle_names: Vec<String>,
     pub items: Vec<String>,
     pub shadowed: bool,
     pub id: String,
@@ -36,6 +38,16 @@ pub struct Mod {
     pub requires: Vec<String>,
     pub minimum: BTreeMap<String, u64>,
     pub issues: Vec<String>,
+}
+
+impl Mod {
+    pub fn matches(&self, needle: &str) -> bool {
+        self.name.to_lowercase().contains(needle)
+            || self.id.to_lowercase().contains(needle)
+            || self.workshop_id.is_some_and(|id| id.to_string().contains(needle))
+            || self.items.iter().chain(&self.vehicle_names).chain(&self.requires)
+                .any(|s| s.to_lowercase().contains(needle))
+    }
 }
 
 const MAX_ENTRIES: usize = 4096;
@@ -59,6 +71,7 @@ pub(crate) fn regular(path: &Path, dir: bool) -> io::Result<bool> {
 struct Scan {
     out: Inventory,
     left: usize,
+    labels_left: usize,
 }
 
 impl Scan {
@@ -266,6 +279,31 @@ fn steam_records(text: &str) -> Option<BTreeMap<u64, SteamItem>> {
 }
 
 impl Scan {
+    // Display metadata only. A missing optional name must not invalidate a
+    // subscription or affect the multiplayer stamp. Reject linked directories.
+    fn vehicle_name(&mut self, root: &Path, relative: &str) -> Option<String> {
+        let mut path = root.to_owned();
+        for segment in relative.split(['/', '\\']) {
+            if segment.is_empty() || segment.ends_with(['.', ' ']) || segment.contains(':') {
+                return None;
+            }
+            if !regular(&path, true).ok()? { return None; }
+            path.push(segment);
+        }
+        if !regular(&path, false).ok()? { return None; }
+        // Optional labels must never crowd out another mod's card.
+        let file = fs::File::open(&path).ok()?;
+        let max = self.labels_left.min(MAX_CARD);
+        if max == 0 || file.metadata().ok()?.len() > max as u64 { return None; }
+        let mut bytes = Vec::new();
+        file.take(max as u64 + 1).read_to_end(&mut bytes).ok()?;
+        self.labels_left = self.labels_left.saturating_sub(bytes.len());
+        if bytes.len() > max { return None; }
+        let text = std::str::from_utf8(&bytes).ok()?;
+        let table: toml::Table = text.trim_start_matches('\u{feff}').parse().ok()?;
+        table.get("name").and_then(value_text)
+    }
+
     fn card(
         &mut self,
         dir: &Path,
@@ -344,6 +382,12 @@ impl Scan {
                     });
                     if !valid {
                         entry.issues.push("Unsafe or invalid item path.".into());
+                    } else if let Some(name) = item.get("file").and_then(value_text)
+                        .and_then(|file| self.vehicle_name(dir, &file))
+                    {
+                        if name != entry.name && !entry.vehicle_names.contains(&name) {
+                            entry.vehicle_names.push(name);
+                        }
                     }
                 }
             }
@@ -582,6 +626,7 @@ fn inventory(home: Option<&Path>, workshop: Option<&Path>) -> Inventory {
     Scan {
         out: Inventory::default(),
         left: MAX_TOTAL,
+        labels_left: MAX_TOTAL,
     }
     .collect(home, workshop)
 }
@@ -598,6 +643,27 @@ mod tests {
 
     fn native(id: &str, version: u64) -> String {
         format!("format = 2\nid = \"{id}\"\nversion = {version}\n[[item]]\nid = \"machine\"\nfile = \"machine.toml\"\n")
+    }
+
+    #[test]
+    fn workshop_vehicle_search_finds_both_names_and_keeps_import_status() {
+        let tmp = tempfile::tempdir().unwrap();
+        let steam = tmp.path().join("steam");
+        let home = tmp.path().join("home");
+        let card = "format=2\nid='truck_pack'\nname='Truck 2GEN'\nversion=1\n[[item]]\nid='my_vehicle'\nfile='truck.toml'";
+        put(&home, "settings.machine.toml", "");
+        put(&steam, "content/5275590/42/mod.toml", card);
+        put(&steam, "content/5275590/42/truck.toml", "name='Truck 4x4'");
+        let inv = inventory(Some(&home), Some(&steam));
+        assert!(inv.mods[0].pending && inv.mods[0].matches("4x4"));
+        put(&home, "workshop-mods/42/mod.toml", card);
+        put(&home, "workshop-mods/42/truck.toml", "name='Truck 4x4'");
+        let inv = inventory(Some(&home), Some(&steam));
+        assert_eq!(inv.mods.len(), 1);
+        let m = &inv.mods[0];
+        assert!(!m.pending && m.matches("2gen") && m.matches("4x4"));
+        assert!(m.matches("my_vehicle") && m.matches("42"));
+        assert_eq!(m.enabled, Some(true));
     }
 
     #[test]

@@ -1,19 +1,19 @@
 {
-  "version": "1.5.71",
+  "version": "1.5.72",
   "tools": {
-    "name": "Equipment-Spawner-Tools-1.5.71.zip",
-    "sha256": "58ba6be2d80bbaa34038703a02949311a633116c8d2312ccb445f59bbfe122d7",
-    "size": 63260996
+    "name": "Equipment-Spawner-Tools-1.5.72.zip",
+    "sha256": "b700ed456731a63e579268a828e33ce92d056a541351caa9ebdebd8a08010e28",
+    "size": 63269708
   },
   "art": {
-    "name": "Machine-Art-1.5.71.zip",
+    "name": "Machine-Art-1.5.72.zip",
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
   "loader": "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa",
-  "dll_size": 63579136,
+  "dll_size": 63590400,
   "members": {
-    "Tools.dll": "26617994699a4d60700948b85fd7054aeb75950aa35ce009ba41047a5c3c3c40",
+    "Tools.dll": "06399ad7a299c1c0c232b5f655faa096124c62bebcdc28313ec47144efa7f362",
     "ap655f_finish/mod.toml": "dd2599c2be14a29cc22bbd8ed01ff6475ea0b6dea5887586ab23c50952d01aa2",
     "ap655f_finish/mod.dtenc": "0cca9437d3f8c1cc8d61d7decbe1eb6a8dda58b50d8786e17fad3ff48543f124",
     "dt_tools/CREDITS_chainsaw.txt": "938f8cb59242973a8c093c0a4c8873a81edc6e89d83af23805b8cd4aad95221a",
@@ -41,7 +41,8 @@
     "MP2": "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7",
     "OLD": "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed",
     "BETA": "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c",
-    "V69": "e40906f12fb765cc6362881ebd069d2eeb0f66d18e23bccfadc431cfe8e76234"
+    "V69": "e40906f12fb765cc6362881ebd069d2eeb0f66d18e23bccfadc431cfe8e76234",
+    "V71": "26617994699a4d60700948b85fd7054aeb75950aa35ce009ba41047a5c3c3c40"
   },
   "catalogs": {
     "official_1545.tsv": "75ff3fc90d168fcba90c87452edeab3651b86e676bdb21e78c8c8b02fe2119b7",
@@ -66,7 +67,7 @@
     "item_skin.rs": "08ebf921db3f75268ced8b09cd5f992b4c14d9dffbcee5e06f9e2403d5a47ea3",
     "lighting.rs": "5a3948a16753d7ef3413a36d3360fba790ff85e520dfdef8aec4aa631813822f",
     "machine_view.rs": "f82a55c761e6e3629ea1ccaae8bf93715f8a48b0e43405357c42ec6eb4bfe2df",
-    "spawner.rs": "acb61cb150855624ebb5ab3fdc3d7287105972ca9f6becd4d701adbfe767d967",
+    "spawner.rs": "a6edab66ae3e5ca0d1b5defaf22cf2e8e450a6108c3c5571f45431b495d6d218",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4a567a936d8f0f42eaf1b62d2b18a15870e11dcf7d314d425b32f23040cccd70",
     "heli.rs": "5bb83769eb46d76979f499724959f241e078eb4ac92da8a071a40b40d69009bb",
@@ -83,7 +84,8 @@
     "needles.rs": "9906e9d6ae40c1f20ecafd764ed276e9acbf99b3f8570922384061f893fed044",
     "skid.rs": "2598476dfffbc391dc9e89dc503d8e9463c38b7f2221144c05f56a4475ab354e",
     "station_scroll.rs": "ec73333af032fdd0d9fc8171a32e54756f931a7905f62fcbc621962d1b02b575",
-    "grade_hold.rs": "99cd62fb014cffeca630c677f9d89a8cf1753f2b57a81bb54a8753c616c8671d"
+    "grade_hold.rs": "99cd62fb014cffeca630c677f9d89a8cf1753f2b57a81bb54a8753c616c8671d",
+    "native_catalog.rs": "9ea98a5d2ca7680c3e5ec3453d828ff641cdf467749f4a48b37d0540063e0fab"
   },
   "tests": {
     "tools-test.log": [

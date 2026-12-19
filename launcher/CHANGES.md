@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.72
+### Steam Workshop vehicles
+- Find Workshop vehicles by package name, vehicle name or ID in Mods. Select a vehicle to review its Workshop details.
+- Enable format 2 vehicles in Dirt Town's Mods menu. Load a site and search Machines in the spawner.
+- Disabled mods and temporary session downloads stay out of the list.
+
 ## 1.5.71
 ### XL dozer
 - With level and tilt locked, the XL blade moves less on flat ground and recovers faster over bumps.

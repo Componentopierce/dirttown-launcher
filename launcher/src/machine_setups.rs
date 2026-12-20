@@ -494,8 +494,8 @@ mod tests {
 pub const TOOLS: &str = "75a6bbfdd065ceec3387370313aac615390f16183575da0dbcce1b2fc6a7236d\t63588352\tdt_tools/dt_breaker_27366926.dll";
 
 pub fn check_kit(game: &Path) -> Res<()> {
-    if !which_game(game).is_some_and(|g| g.build == 27366926) {
-        return Err("Equipment Spawner requires Steam build 27366926.".into());
+    if !which_game(game).is_some_and(|g| matches!(g.build,27366926|27535554)) {
+        return Err("Equipment Spawner requires a supported Steam build.".into());
     }
     let mut required = BTreeSet::from(["dt_tools", "machine_pbr", "d8t", "dozer_d8t_live_screen"]);
     for row in include_str!("spawner_studio.tsv").lines() {

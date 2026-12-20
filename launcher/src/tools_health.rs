@@ -19,7 +19,7 @@ fn old_issue(i: &StartIssue,build:&str) -> bool {
     }) else {
         return false;
     };
-    (build=="27366926" && p.ends_with(DLL)) || OLD.contains(&p.rsplit(['\\', '/']).next().unwrap_or(""))
+    (build=="27535554" && (p.ends_with(DLL) || p.ends_with("dt_breaker_27366926.dll"))) || (build=="27366926" && p.ends_with(DLL)) || OLD.contains(&p.rsplit(['\\', '/']).next().unwrap_or(""))
 }
 #[cfg(test)]
 fn check(game:&Path)->Result<(),String>{check_build(game,DLL,"27345207")}
@@ -67,6 +67,7 @@ fn check_build(game:&Path,dll:&str,build:&str)->Result<(),String>{
 }
 pub fn explain(game: &Path, last: &mut LastStart) {
     let (build,dll)=match last.build_note.as_str(){
+        "stock build 27535554"=>("27535554","dt_breaker_27535554.dll"),
         "stock build 27366926"=>("27366926","dt_breaker_27366926.dll"),
         "stock build 27345207"=>("27345207",DLL),
         _=>return,

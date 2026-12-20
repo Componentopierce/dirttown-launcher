@@ -222,7 +222,7 @@ fn change(home: &Path, inv: &Inventory, action: Action) -> Res<String> {
 }
 pub fn apply(game: &Path, action: Action) -> Res<String> {
     need_closed(game)?;
-    if !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926)) {
+    if !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926|27535554)) {
         return Err("Workshop switching requires build 27345207 or 27366926.".into());
     }
     let h =

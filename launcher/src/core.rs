@@ -141,6 +141,17 @@ pub static PUBLIC4: KnownGame = KnownGame {
     installer_route: false,
     dtserver_join: false,
 };
+pub static PUBLIC5: KnownGame = KnownGame {
+    name: "Dirt Town",
+    app_id: 5275590,
+    build: 27535554,
+    exe_sha256: "9f02cd8c62056b51927afb3ed1f094f2ffa8d0e5589c74083d604a2231cc906c",
+    pack_sha256: "3827dc4bd9906fdae0b8ac4317e82b9d4ef337016a0ad54e84db0d22aead9cb4",
+    exe_size: 34397464,
+    pack_size: 309799262,
+    installer_route: false,
+    dtserver_join: false,
+};
 pub static DEMO: KnownGame = KnownGame {
     name: "Dirt Town Demo",
     app_id: 5471710,
@@ -154,10 +165,10 @@ pub static DEMO: KnownGame = KnownGame {
 };
 /// The games this launcher knows, the preferred one first: when Steam has both, the full game is taken unless
 /// --game or the saved setting names the other.
-pub static GAMES: [&KnownGame; 9] = [&FULL, &PUBLIC4, &PUBLIC3, &PUBLIC2, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
+pub static GAMES: [&KnownGame; 10] = [&FULL, &PUBLIC5, &PUBLIC4, &PUBLIC3, &PUBLIC2, &STAGING, &STAGING2, &STAGING3, &STAGING4, &DEMO];
 /// Builds of one game whose mods are the same files: a pack made on one of them imports on the other (2026-12-06,
 /// the full game's public and staging branches; the sideloader ports the exe side per build).
-pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622, 27290801, 27345207, 27366926]];
+pub const FAMILIES: [&[u64]; 1] = [&[27140130, 27184849, 27212622, 27290801, 27345207, 27366926, 27535554]];
 pub fn same_family(a: u64, b: u64) -> bool {
     a == b || FAMILIES.iter().any(|f| f.contains(&a) && f.contains(&b))
 }
@@ -199,12 +210,13 @@ pub const PACK_EXTENSIONS: [&str; 4] = [PACK_EXT, BASE_EXT, PUBLIC_PACK_EXT, PUB
 // Public packs share the older family build in pack.toml. The plug-in list tells us
 // whether the Tools in that pack actually support the December 13 game.
 const PUBLIC3_DLL: &str = "dt_breaker_27345207.dll";
+const PUBLIC5_DLL: &str = "dt_breaker_27535554.dll";
 const PUBLIC4_DLL: &str = "dt_breaker_27366926.dll";
 pub(crate) fn public_dll(st: &GameState) -> &'static str {
-    if st.stock_game().is_some_and(|g| g.build==PUBLIC4.build) { PUBLIC4_DLL } else { PUBLIC3_DLL }
+    if st.stock_game().is_some_and(|g| g.build==PUBLIC5.build) { PUBLIC5_DLL } else if st.stock_game().is_some_and(|g| g.build==PUBLIC4.build) { PUBLIC4_DLL } else { PUBLIC3_DLL }
 }
 pub(crate) fn is_public3(st: &GameState) -> bool {
-    st.stock_game().is_some_and(|g| g.build == PUBLIC3.build || g.build == PUBLIC4.build)
+    st.stock_game().is_some_and(|g| g.build == PUBLIC3.build || g.build == PUBLIC4.build || g.build == PUBLIC5.build)
 }
 
 pub fn public_tools_missing(game: &Path, st: &GameState) -> bool {
@@ -215,6 +227,15 @@ pub fn public_tools_missing(game: &Path, st: &GameState) -> bool {
 }
 
 fn public_tools_fit(st:&GameState, m: &PackManifest) -> bool {
+    // The pinned 1.5.48 parent kit is followed by the build-specific Studio overlay.
+    // Accept only its original card and Tools binary for this setup path.
+    #[cfg(feature="spawner-studio")]
+    if st.stock_game().is_some_and(|g|g.build==PUBLIC5.build) && m.name=="Dirt Town 1.5.48 public game update"
+        && m.mods.iter().any(|md| md.id=="dt_tools" && md.plugins.iter().any(|p|p==PUBLIC4_DLL)
+        && md.files.iter().any(|f|f.path=="mod.toml" && f.sha256==crate::updater::studio::steam_020::BASE_CARD)
+        && md.files.iter().any(|f|f.path==PUBLIC4_DLL && f.sha256=="0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed")) {
+        return true;
+    }
     m.mods.iter().any(|md| md.id == "dt_tools" && md.plugins.iter().any(|p| p == public_dll(st))
         && md.files.iter().any(|f| f.path == public_dll(st) && f.size > 0))
 }
@@ -2412,7 +2433,7 @@ pub fn play(game: &Path) -> Res<String> {
         });
     }
     crate::guard::check(game,&Progress::default(),true)?;
-    if which_game(game).is_some_and(|g| g.build == 27366926) {
+    if which_game(game).is_some_and(|g| matches!(g.build,27366926 | 27535554)) {
         let inv = crate::workshop::scan(game);
         if crate::workshop::prepare::on_play(game, &inv) > 0 {
             crate::guard::check(game,&Progress::default(),true)?;

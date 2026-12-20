@@ -1,5 +1,5 @@
 {
-  "version": "1.5.74",
+  "version": "1.5.75",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -10,7 +10,7 @@
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
-  "loader": "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa",
+  "loader": "c07b4d2b07d46f0f38c224c6908d2131326c020f9552c0a58cc3bf90645915e5",
   "dll_size": 63588352,
   "members": {
     "Tools.dll": "75a6bbfdd065ceec3387370313aac615390f16183575da0dbcce1b2fc6a7236d",
@@ -51,49 +51,57 @@
     "official_1547.tsv": "6356bc48e83562a8f057b6a7751710205a9ed5c2900723c1574375ffc1a3d679",
     "official_1548.tsv": "270a43983687ad763c814e13136c821bcbbf5da6242adcc65390c7531314682e",
     "spawner_studio.tsv": "1a1daaf0cfa10fad56ff50103a1c8d35aee269530bfea78967270245041d11be",
-    "timber.tsv": "cbb3e826f65899847d0581d8d3573e551bb5a2061332957af991cac8b1221edf"
+    "timber.tsv": "cbb3e826f65899847d0581d8d3573e551bb5a2061332957af991cac8b1221edf",
+    "updater/studio/high_pass.tsv": "018a95ace547a4acd11de4a6f2eb440593385f7fe29e4d37fded67eb71d0bcfd"
   },
   "protected_sources": {
-    "rigid.rs": "98127cb6099a922d289ecf636638a0c1f99cd616b4f1c34ae19b5c314a7ee520",
-    "liftables.rs": "939478dc5bf232f07d3a24c9236f0adff947aae76fbbc41e7f785fa326934260",
-    "radio.rs": "26ee422256e5c3e3bde9a053a6b05c159b0966c61b9571f1c093055ee5f437df",
-    "chainsaw.rs": "ad9ca07794e0dff25c41f483f6cf11401a24c89773ff1db6f3ffb9d9cc3d6e80",
-    "workshop_disk.rs": "85bf4aebd1eb1c5febed735c694cd5446006ae79d88971fd700dd0ea43042336",
-    "workshop_site.rs": "75202c118d0cf73b48bae84fd47728cfb639b57344b109363ecda1d3b083020e",
+    "rigid.rs": "6e8c605cc5d3c4455bf5f9a8b4f9da66ea9c8952ce2342843760cc18e0616858",
+    "liftables.rs": "37db6cff31d20f1025082f2dd55d0dc21c5f4ba8a40d29ef44970651c7760911",
+    "radio.rs": "baf8f16183142f26fa90d12be75efd338a77e067472d67544ee591d5aedc4ca3",
+    "chainsaw.rs": "fed2ebba4224ab68185f62063cfc5dcad90d510216e90a9b11895de2f213f5a8",
+    "workshop_disk.rs": "aaee08ab00390bbf8e0e1c2eca513aea7db48839c8d5fd868929700445631eb6",
+    "workshop_site.rs": "9dc85550538e556266c7b1f7026cf6210319fd7e7f091559c5fd860bbd61eb2c",
     "cards.rs": "ee4e6512ca503f804047a5ad65a825216c8f36357cbf6c08ec3803cf965fe69a",
-    "depot.rs": "b89a0a9df6f1f3ca5e8748ad8329b100547e23fe062c8cf3587449f8c9c44445",
+    "depot.rs": "fd680a5df746edbf03a78e3bda67eae52ee5b10a34dccb934bf876fde4f00976",
     "factory.rs": "2e3a621b744714d33a59db4a67701990c93ce706e335df26fe9c9fb56b660d90",
-    "finish.rs": "5de30859578a9e55d419f609367293eecfb3c23203a7284befa381cb31743c95",
+    "finish.rs": "4fbaa27cb22dd87120493901bce74db675de5f44fff40163fbf81b97552459e3",
     "garage.rs": "4afd53f9cd2617a16a3834e3ecd1d23ee8c23bce4fb49814fa3e4532bd35e596",
-    "heli_fx.rs": "e807005e5eebd9cead23390d4f93877b5e76ae4a8388f044d5dfaff31b31fa71",
+    "heli_fx.rs": "fcdd27d6cee2bd325c0a1ffb49ae085ae4ac6d494d7800d86268f952b5061cf3",
     "item_skin.rs": "08ebf921db3f75268ced8b09cd5f992b4c14d9dffbcee5e06f9e2403d5a47ea3",
     "lighting.rs": "5a3948a16753d7ef3413a36d3360fba790ff85e520dfdef8aec4aa631813822f",
     "machine_view.rs": "f82a55c761e6e3629ea1ccaae8bf93715f8a48b0e43405357c42ec6eb4bfe2df",
-    "spawner.rs": "a6edab66ae3e5ca0d1b5defaf22cf2e8e450a6108c3c5571f45431b495d6d218",
+    "spawner.rs": "b01541d603727bc2b06a191a01c99cdfcb357d61482d559ccbee9a738806eb9c",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4a567a936d8f0f42eaf1b62d2b18a15870e11dcf7d314d425b32f23040cccd70",
-    "heli.rs": "5bb83769eb46d76979f499724959f241e078eb4ac92da8a071a40b40d69009bb",
-    "pavement.rs": "d07b1e863f053d005edc8f681cf030e9696c8cd738bbc7ee39ca1497cb307b38",
+    "heli.rs": "1ed3eedb64cd6d924932b38462082572d941941ce39c5920a005480251adf355",
+    "pavement.rs": "507fad654bcbd78c97785e2edd1cd861caa75849188a8c40802d31f099c6a907",
     "xl_contact.rs": "c2dd38e486767d13c9013f4031109b89d4174e3b2da0caa67fedc2f142e4e201",
-    "xl_rocks.rs": "16d0bb68e4959f36b510ee846d27b77863356d86cd11cf960311cdaa63c86d06",
-    "hold.rs": "d1330f2e1ea6bafc2e9c428f8cdc6be08e283421041e6965a2228ae5d7130fbb",
+    "xl_rocks.rs": "089cf3d49b69e1383611f3ce7777015f5cd9b462d08f7532f8ad1785349b6161",
+    "hold.rs": "64f458a5a4de375b28f9bb8eb5f1105918a5cd38edbd0fc5493a1f21ce9bcaa8",
     "hold_consts.rs": "f412f89645af25175fe55a5055bdbdb7fa80028485a3f1bb880bb67fdf5c21ad",
     "saw_logic.rs": "89f6989fd2caee765fbc270889918e10692b99ffaca1f0ac97e36d7c93b2b6e7",
-    "xl_wood.rs": "d426995aeeab6f25e2a9c17ee056456ac7b2f5cb4abf5136c38bd7c26328ffe8",
+    "xl_wood.rs": "024595126b8a21df71b58414d399bb65557392a95055419240ab179d71495e67",
     "xl_stability.rs": "36199fa1398a0d2e777010c95772ba27a119628138b625c03d955895f15243d1",
-    "radio_globe.rs": "6d5ee8d1970d43da8ccd0732e86365d4a828e53afaccc562961433d2bdfd7e12",
+    "radio_globe.rs": "36ead19fc861b318003902b404c29e991de960ac09a56c87838a2d5f2ab7f900",
     "blade_fill.rs": "6a3ed12cd1941a80a4f89b78f0b0e4d0c6986b963509111330b0ca17302b5941",
-    "needles.rs": "9906e9d6ae40c1f20ecafd764ed276e9acbf99b3f8570922384061f893fed044",
-    "skid.rs": "2598476dfffbc391dc9e89dc503d8e9463c38b7f2221144c05f56a4475ab354e",
-    "station_scroll.rs": "ec73333af032fdd0d9fc8171a32e54756f931a7905f62fcbc621962d1b02b575",
-    "grade_hold.rs": "2b88ae9e519e1c87fc23d51103ed79f22a8278582bf83f7446dd30b5686432dc",
-    "native_catalog.rs": "9ea98a5d2ca7680c3e5ec3453d828ff641cdf467749f4a48b37d0540063e0fab"
+    "needles.rs": "fa65af6b229b99ee6d7d8ecd69d598748931c983c66e7fcb90ee50d9ac144594",
+    "skid.rs": "2eee14027ff8035f23265dbbc58d8cf0784305f7c81b708eb069f5ab4987a904",
+    "station_scroll.rs": "9547d26f10b712a14176b5a7b47760e6e6c8a00524138c4e40202c91699dd951",
+    "grade_hold.rs": "c7f23672b7d4130eb075354aa41d35bae269de4d5786ff79aad43e04d9d99ce3",
+    "native_catalog.rs": "9ea98a5d2ca7680c3e5ec3453d828ff641cdf467749f4a48b37d0540063e0fab",
+    "snowcat.rs": "220a90522cdb1407b656baab228ad7a9f68943159fa669ed15674803d3ae8b2e",
+    "grade_controls.rs": "1551235c6a7b844119910a2d0bfe5150b7dfd149e5555b6e428a324d702cc766",
+    "smooth_grading.rs": "14a38c4299ac18505c99d71e1df7ca68678ef03209197feeb8e4ca3c9e0c8f53",
+    "toolmesh.rs": "7defaefa10915867e2ba6f5fb7ff3b9c6975f78c1122760e93e56aa77578206b",
+    "paver_grid.rs": "72815ac9f5748889060214d01b7796479f2d0821d4bc5ba53ada0b4d0007e7c3",
+    "lib.rs": "68dd2117e6a83cde87d68882742c1964613550dbec50c7a6c49848e42ad9fe58",
+    "pad.rs": "f398ae968cb6093d754f96ed39373a5bf57f0fa236788654be80386c495ab9f8"
   },
   "tests": {
     "tools-test.log": [
       "rigid::tests::wheels_back_on_their_hubs ... ok",
       "rigid::tests::t800_frame_and_driver_stay_on_chassis ... ok",
-      "liftables::handheld_site_and_delivery_paths_27366926 ... ok",
+      "liftables::handheld_site_and_delivery_paths_27535554 ... ok",
       "test result: ok.",
       "grade_hold::tests::following_grade_is_neutral_in_both_directions ... ok",
       "grade_hold::tests::down_pitch_raises_edge_and_roll_corrects_only_locked_tilt ... ok",
@@ -104,10 +112,14 @@
       "lock_tests::wheel_roundtrip ... ok",
       "lock_tests::firm_dirt_only ... ok",
       "deep_blade_does_not_create_a_nose_up_impulse ... ok",
-      "depot::shared_session_never_uses_solo_depot ... ok"
+      "depot::shared_session_never_uses_solo_depot ... ok",
+      "snow_keypad ... ok",
+      "steam_texture_pipeline ... ok"
     ],
     "launcher-test.log": [
-      "test result: ok."
+      "test result: ok.",
+      "high_pass_fresh_install ... ok",
+      "high_pass_preserves_existing_mods_and_disabled_cats ... ok"
     ],
     "audit.log": [
       "Fleet audit passed"
@@ -125,6 +137,56 @@
       "Grade checks passed",
       "Sixth gear host and guest passed",
       "XL isolation passed"
+    ],
+    "loader-test.log": [
+      "compatibility_tests::classes_are_additive ... ok",
+      "compatibility_tests::keep_native_settings ... ok",
+      "test result: ok.",
+      "legacy_hauler_default_only ... ok",
+      "legacy_rotor_has_zero_angle ... ok"
+    ],
+    "winter.log": [
+      "Snowcat keyboard passed",
+      "All eight delivered and groomed",
+      "Guest check passed",
+      "Production High Pass passed"
     ]
+  },
+  "base_version": "1.5.74",
+  "steam_020": {
+    "name": "Steam-27535554-Tools.zip",
+    "size": 59969503,
+    "sha256": "1fa9a6db8c18d8f09d09701b7c3ec0be6618eb40c23f8a52a809988bbb95fba5"
+  },
+  "high_pass": {
+    "name": "Snowcats-High-Pass-27535554.zip",
+    "size": 105660457,
+    "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
+  },
+  "steam_files": {
+    "dt_breaker_27535554.dll": "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1",
+    "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
+    "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
+    "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",
+    "builds/27535554/machines/excavator_kx080.toml": "b61e72225ec643093336541a0476f2b7564a988882d2b8766127d190274ade54",
+    "builds/27535554/machines/excavator_kx080_drill.toml": "aa73ee825c1d7e4f7ca85b193598b0ce65b6948cfda7a95337d537fd3e936c31",
+    "builds/27535554/machines/excavator_kx080_hammer.toml": "c309a221e2381489cc323ba09b8a9c51b17577be290d9b153f2b707fed64b3da",
+    "builds/27535554/machines/excavator_kx080_hm049t.toml": "639aee62111e39bf0c736cfd65e0b518883a5e32d947f3f595163e6c37be54b0",
+    "builds/27535554/machines/excavator_kx080_rotor.toml": "67e1bc5ca90ec89f39f7a161b7293ffd392bf47a5d6458e8cc1d4eec48a53899",
+    "builds/27535554/machines/excavator_kx080_tiltrotator.toml": "ffc563cc8a62fb29b5afe6999646ded82369a4823eb25be5aeb4eae75e206fc6",
+    "builds/27535554/machines/excavator_kx080_tr_bigbucket.toml": "7e862f95af8af9e03b4be5254131523dc83809393eb942fa93e6dd806e234571",
+    "builds/27535554/machines/excavator_kx080_tr_bucket.toml": "9e94830d4d7b3b1d9f096b4338a4efd54431b3feff29daf859fda72586fcac17",
+    "builds/27535554/machines/excavator_kx080_tr_general.toml": "6229e27f13238cc0cdcb02b34f39ecdbff0f8175129df9766062e1dfc34bdb10",
+    "builds/27535554/machines/excavator_kx080_tr_grading.toml": "88034e85719d1794418f0407fb6a1ab73651cce9aee39252e79fe021989715fd",
+    "builds/27535554/machines/excavator_kx080_tr_jcb_gp.toml": "7867d53bf8db355c000f8ceb41cc62a08d1bdb649c9c7fe5fe1d2ea6a96b3089",
+    "builds/27535554/machines/excavator_kx080_tr_jcb_grading.toml": "91810286b294753fb0b6b6b3f530abc4b4f2f9ec04a0cb0752545a6e0f8996a1",
+    "builds/27535554/machines/excavator_kx080_tr_jcb_trench.toml": "5a23655f6ba0843642508dceee5174303a835943bc118f30635556cf5743cce0",
+    "builds/27535554/machines/excavator_kx080_tr_tiltbucket.toml": "9206a4c51387c418bb090c2afc960b151863375a6671998a69935d0cfd725594",
+    "builds/27535554/machines/excavator_kx080_tr_trench.toml": "16b59a3606bc3015c3fa6291b619f329baa2b2d2d3df5cf36face30748ad9ead",
+    "builds/27535554/machines/excavator_kx080_tr_vditch.toml": "e9a34c9490f07e0eaf7c7f8c0bc7dbc221d906f93baba155eb8809a7d755e9de",
+    "builds/27535554/machines/excavator_r924.toml": "6111548ae9ce0e63e8f8da90175bda4c749ee9f8b47f02e84cd7b129c3e0d44f",
+    "builds/27535554/machines/excavator_sk480_crusher.toml": "5d8b8c5e231fd27f8138b3c5d25799bbf9d32f7979b8cbea533d378019ae53fd",
+    "builds/27535554/machines/excavator_sk480_drill.toml": "3b7f00aadfb9329284be383547f7e4622c25e9a357ec9d1a988853eb3e0a299e",
+    "builds/27535554/machines/excavator_sk480_hammer.toml": "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a"
   }
 }

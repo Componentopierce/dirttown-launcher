@@ -40,6 +40,39 @@ def check_local(build, evidence):
         require(data == (build / "dt_breaker.dll").read_bytes(), "Stale Tools package")
         require(not any(s in data for s in (b"skin audit ", b"garage QA open=", b"driveqa.keys")),
                 "Test build in release package")
+    with zipfile.ZipFile(build / PINS["steam_020"]["name"]) as archive:
+        files = PINS["steam_files"]
+        name = "dt_breaker_27535554.dll"
+        rotors = {}
+        for line in (ROOT / "src/official_1548.tsv").read_text().splitlines():
+            digest, size, rel = line.split(chr(9))
+            if rel.startswith("dt_tools/builds/27366926/machines/excavator_") and rel.endswith(".toml"):
+                rotors[rel[9:].replace("27366926","27535554")] = digest
+        require(len(rotors)==22 and sorted(archive.namelist()) == sorted(files) == sorted([name,"mod.toml",*rotors]), "Unexpected Steam payload")
+        for item, digest in rotors.items():
+            require(files[item]==digest, "Unverified attachment definition")
+        for item, expected in files.items():
+            require(sha(archive.read(item)) == expected, "Wrong Steam plugin or card")
+        data = archive.read(name)
+        require(data == (build / "prod.dll").read_bytes() and b"dt_build_27535554" in data,
+                "Plugin missing, stale or for another game")
+        require(not any(s in data for s in (b"skin audit ", b"garage QA open=", b"driveqa.keys")),
+                "Test build in current Steam package")
+        require(name in tomllib.loads(archive.read("mod.toml").decode("utf8"))["plugins"], "Unlisted Tools plugin")
+    with zipfile.ZipFile(build / PINS["high_pass"]["name"]) as archive:
+        entries = (ROOT / "src/updater/studio/high_pass.tsv").read_text().splitlines()
+        require(len(entries) == 59, "Review High Pass inventory")
+        paths = set()
+        for row in entries:
+            digest, size, path = row.split("\t")
+            require(path.startswith("mods/") and ".." not in path and path not in paths,
+                    "Unrecognized snowcat path")
+            paths.add(path)
+            data = archive.read(path)
+            require(len(data) == int(size) and sha(data) == digest, f"Unexpected {path}")
+        require(len({p.split("/")[1] for p in paths}) == 9, "Incomplete winter bundle")
+        require(sorted(p for p in archive.namelist() if p.startswith("mods/")) == sorted(paths),
+                "Unreviewed winter files")
     require(sha((build / "version.dll").read_bytes()) == PINS["loader"], "Review loader changes")
     for log, markers in PINS["tests"].items():
         text = (evidence / log).read_text(encoding="utf-8-sig")
@@ -57,12 +90,24 @@ def main():
     require(version == PINS["version"], "Review equipment baseline before bumping the launcher")
     studio = (ROOT / "src/updater/studio.rs").read_text(encoding="utf8")
     setups = (ROOT / "src/machine_setups.rs").read_text(encoding="utf8")
+    # A Steam port adds a new build-specific plugin beside the previous one.
+    # Keep the immutable, independently verified base archives on their original tag.
+    base = PINS["base_version"]
+    require(base == "1.5.74", "Review the shared base release")
+    for group in ("steam_020", "high_pass"):
+        entry = PINS[group]
+        src = (ROOT / "src/updater/studio" / (group + ".rs")).read_text(encoding="utf8")
+        for pin in ("name", "size", "sha256"):
+            require(str(entry[pin]) in src, f"Review the {group} {pin} pin")
+        require(f'"v{version}"' in src, f"Review the {group} download tag")
+        if args.build:
+            check_package(args.build, entry["name"], entry["sha256"], entry["size"])
     for group, prefix, title in (("tools", "TOOLS_", "Equipment-Spawner-Tools"), ("art", "", "Machine-Art")):
         entry = PINS[group]
         name, digest, size = entry["name"], entry["sha256"], entry["size"]
-        require(name == f"{title}-{version}.zip" and f'const {prefix}ARCHIVE: &str = "{name}";' in studio
+        require(name == f"{title}-{base}.zip" and f'const {prefix}ARCHIVE: &str = "{name}";' in studio
                 and f'const {prefix}HASH: &str = "{digest}";' in studio
-                and f'({prefix}ARCHIVE, "v{version}", {size}, {prefix}HASH)' in studio,
+                and f'({prefix}ARCHIVE, "v{base}", {size}, {prefix}HASH)' in studio,
                 f"Wrong {group} package or version")
         if args.build:
             check_package(args.build, name, digest, size)

@@ -10,7 +10,7 @@ struct V {
 }
 unsafe fn verts(name: &[u8]) -> Option<&'static mut [V]> {
     let find = std::mem::transmute::<usize, unsafe extern "system" fn(*const u8) -> usize>(
-        BASE + 0x17c8cd0,
+        BASE + if crate::build() == crate::BUILD_PUBLIC5 { 0x1841f50 } else { 0x17c8cd0 },
     );
     let win = find(name.as_ptr());
     if win < 65536 || win % 8 != 0 {
@@ -304,7 +304,7 @@ fn tray(v: &[V]) -> Option<[f32; 4]> {
 }
 pub(super) static TRAY: Mutex<Option<[f32; 4]>> = Mutex::new(None);
 pub(super) unsafe fn paint() -> bool {
-    if KIT.get_io != 0x17c7160 || crate::build() != crate::BUILD_PUBLIC4 {
+    if !matches!((crate::build(), KIT.get_io), (crate::BUILD_PUBLIC4, 0x17c7160) | (crate::BUILD_PUBLIC5, 0x18403e0)) {
         return false;
     }
     let Some(v) = verts(b"start screen\0") else {

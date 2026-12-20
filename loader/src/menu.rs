@@ -207,6 +207,19 @@ const PUBLIC4_KIT_SIGS: [crate::sig::Sig; 10] = [
     crate::sig::Sig { name: "palette", rva: 0x1301460, delta: 0, pat: STAGING3_KIT_SIGS[8].pat },
     crate::sig::Sig { name: "paper panel", rva: 0x1301890, delta: 0, pat: STAGING3_KIT_SIGS[9].pat },
 ];
+// Steam build 27535554
+const PUBLIC5_KIT_SIGS: [crate::sig::Sig; 10] = [
+    crate::sig::Sig { name: "start screen", rva: 0x12e7070, delta: 0, pat: "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec 68 05 00 00 c5 f8 11 b4 24 e0 04 00 00 c5 f8 11 bc" },
+    crate::sig::Sig { name: "ImGui GetIO", rva: 0x18403e0, delta: 0, pat: "48 8b 05 41 a3 a7 00 48 83 c0 30 c3 0f 1f 40 00" },
+    crate::sig::Sig { name: "ImGui GetFontSize", rva: 0x18440b0, delta: 0, pat: "48 8b 05 71 66 a7 00 f3 0f 10 80 38 13 00 00 c3" },
+    crate::sig::Sig { name: "ImGui GetForegroundDrawList", rva: 0x1840620, delta: 0, pat: "57 56 53 48 83 ec 40 48 8b 3d fa a0 a7 00 48 89" },
+    crate::sig::Sig { name: "ImDrawList AddText", rva: 0x18b8bb0, delta: 0, pat: "48 81 ec 88 00 00 00 0f 11 74 24 60 0f 11 7c 24 70 4c 8b 84 24 c0 00 00" },
+    crate::sig::Sig { name: "ImDrawList AddRectFilled", rva: 0x18a34e0, delta: 0, pat: "53 48 83 ec 30 48 89 cb 49 89 d2 4d 89 c3 41 81" },
+    crate::sig::Sig { name: "body font", rva: 0x13786b0, delta: 0, pat: "84 c9 74 14 48 8b 05 25 ec d1 00 48 85 c0 74 14" },
+    crate::sig::Sig { name: "heading font", rva: 0x13786e0, delta: 0, pat: "48 8b 05 f1 eb d1 00 48 85 c0 74 04 c3 0f 1f 00" },
+    crate::sig::Sig { name: "palette", rva: 0x13787e0, delta: 0, pat: "56 53 48 81 ec a8 00 00 00 c5 f8 11 74 24 70 c5 f8 11 bc 24 80 00 00 00 c5 78 11 84 24 90 00 00 00 c5 f8 10 05 d7 f3 ad 00 c5 c8 57 f6 48 89 cb" },
+    crate::sig::Sig { name: "paper panel", rva: 0x1378c10, delta: 0, pat: "55 57 56 53 48 81 ec 08 01 00 00 c5 f8 11 74 24 60 c5 f8 11 7c 24 70 c5 78 11 84 24 80 00 00 00 c5 78 11 8c 24 90 00 00 00 c5 78 11 94 24 a0 00 00 00 c5 78 11 9c 24 b0 00 00 00 c5 78 11 a4 24 c0 00 00 00 c5 78 11 ac 24 d0 00 00 00 c5 78 11 b4 24 e0 00 00 00 c5 78 11 bc 24 f0 00 00 00 c4 41 20 57 db bb 0a 00 00 00 c5 79 6e fa 48 c1 ea 20 48 89 ce 44 89 cf 4c 89 84 24 40 01 00 00 c5" },
+];
 static mut KIT: Kit = DEMO_KIT;
 /// Test switch for the full game (2026-12-04), the plug-in's autostart moved into the loader: a file
 /// <game>\dt_autostart.toml (site = "<stem>", wait_frames = 90, action = 1) makes the start screen answer PLAY on that
@@ -314,6 +327,7 @@ pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_b
             crate::BUILD_PUBLIC2 => &PUBLIC2_KIT_SIGS,
             crate::BUILD_PUBLIC3 => &PUBLIC3_KIT_SIGS,
             crate::BUILD_PUBLIC4 => &PUBLIC4_KIT_SIGS,
+            crate::BUILD_PUBLIC5 => &PUBLIC5_KIT_SIGS,
             _ => &FULL_KIT_SIGS,
         };
         match crate::sig::resolve(base, sigs) {
@@ -343,7 +357,7 @@ pub unsafe fn init(base: usize, mods_dir: PathBuf, loaded: Vec<String>, all_on_b
     match crate::detour(base + KIT.main_menu, hook) {
         Ok(t) => {
             T_MAIN_MENU = t;
-            if crate::build() == crate::BUILD_PUBLIC4 && KIT.get_io == 0x17c7160 {
+            if crate::build() == crate::BUILD_PUBLIC4 && KIT.get_io == 0x17c7160 || crate::build() == crate::BUILD_PUBLIC5 && KIT.get_io == 0x18403e0 {
                 STUDIO.store(true, Ordering::Release);
             }
             format!("menu: the start screen {:#x} is hooked; a MODS button on the main menu opens the mod manager", KIT.main_menu)
@@ -1044,6 +1058,13 @@ unsafe extern "system" fn h_start_screen(ret: *mut [u64; 3], a: usize, rows: usi
         crate::prepare::begin(BASE);
         timing_overlay(m.operator);
     }
+    // Bypassing the menu also bypasses the native construction of the
+    // optional string in the new return structure. Initialize its inline buffer.
+    if crate::build() == crate::BUILD_PUBLIC5 && (m.open || m.host_pending.is_some()) {
+        let base = ret.cast::<u8>();
+        std::ptr::write_bytes(base.add(0x18), 0, 0x29);
+        base.add(0x18).cast::<*mut u8>().write(base.add(0x28));
+    }
     if let Some(mut task)=m.host_pending.take(){
         *ret=[0;3];
         let pending=crate::prepare::loading();
@@ -1097,11 +1118,16 @@ unsafe fn site_rows(files: usize) -> Option<Vec<(usize, String)>> {
         return None;
     }
     let (b, e) = (*(files as *const usize), *((files + 8) as *const usize));
-    if b == 0 || e < b || (e - b) % 0x28 != 0 || (e - b) / 0x28 > 4096 {
-        return None;
-    }
+    if b == 0 { return None; }
+    let count = if crate::build() == crate::BUILD_PUBLIC5 {
+        e
+    } else {
+        if e < b || (e-b) % 0x28 != 0 { return None; }
+        (e-b)/0x28
+    };
+    if count > 4096 { return None; }
     let mut out = Vec::new();
-    for i in 0..(e - b) / 0x28 {
+    for i in 0..count {
         let p = b + i * 0x28;
         let (ptr, len) = (*(p as *const usize), *((p + 8) as *const usize));
         let text = if ptr == 0 || len == 0 || len > 1024 { String::new() } else { String::from_utf16_lossy(std::slice::from_raw_parts(ptr as *const u16, len)) };
@@ -1153,7 +1179,7 @@ unsafe fn autostart(ret: *mut [u64; 3], rows: usize) {
 /// row bleed through the heading when the scroll bar reaches its lower limit.
 /// Apply this only to the register's existing ImDrawCmd, after child rendering.
 unsafe fn pad_site_register() {
-    let find=std::mem::transmute::<usize,unsafe extern "system" fn(*const u8)->usize>(BASE+0x17c8cd0);
+    let find=std::mem::transmute::<usize,unsafe extern "system" fn(*const u8)->usize>(BASE + if crate::build() == crate::BUILD_PUBLIC5 { 0x1841f50 } else { 0x17c8cd0 });
     let win=find(b"start screen/register_7329DD08\0".as_ptr());
     if win<0x10000 || win%8!=0 {return}
     let [x,y,w,h]=*((win+0x60)as *const [f32;4]);
@@ -1197,7 +1223,7 @@ unsafe fn timing_overlay(operator: bool) {
         return;
     }
     let dl = std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(
-        BASE + 0x17c71f0,
+        BASE + if crate::build() == crate::BUILD_PUBLIC5 { 0x1840470 } else { 0x17c71f0 },
     )(0);
     if dl == 0 {
         return;

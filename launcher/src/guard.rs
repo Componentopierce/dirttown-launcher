@@ -72,10 +72,11 @@ fn matches_file(path: &Path, len: u64, digest: &str, check: bool) -> bool {
 }
 
 pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
-    if !managed(game) || !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926)) {
+    if !managed(game) || !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926|27535554)) {
         return Health::default();
     }
-    let plugin_path=if which_game(game).is_some_and(|g|g.build==27366926){"dt_tools/dt_breaker_27366926.dll"}else{"dt_tools/dt_breaker_27345207.dll"};
+    let current=which_game(game).is_some_and(|g|g.build==27535554);
+    let plugin_path=if current {"dt_tools/dt_breaker_27535554.dll"}else if which_game(game).is_some_and(|g|g.build==27366926){"dt_tools/dt_breaker_27366926.dll"}else{"dt_tools/dt_breaker_27345207.dll"};
     let mut out = Health {
         applicable: true,
         ..Default::default()
@@ -87,7 +88,7 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
         true,
     );
     // Older builds may still carry the verified loader from the last stable release.
-    if plugin_path!="dt_tools/dt_breaker_27366926.dll" && !out.loader {
+    if !current && plugin_path!="dt_tools/dt_breaker_27366926.dll" && !out.loader {
         out.loader=sha_file(&game.join(DLL)).is_ok_and(|h|h=="510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1");
     }
     if !out.loader {
@@ -105,7 +106,13 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
     // Hash large assets concurrently without trusting timestamps or a persistent cache.
     // Keep result ordering stable so repair advice is reproducible.
     let mut jobs = Vec::with_capacity(index().len());
-    for (&path, &(len, hash)) in index() {
+    #[cfg(feature="spawner-studio")]
+    let extras=crate::updater::studio::steam_020::PAYLOAD;
+    #[cfg(not(feature="spawner-studio"))]
+    let extras:[(&str,u64,&str);0]=[];
+    let upgraded_card = !current && extras.iter().any(|(path,len,hash)| *path=="dt_tools/mod.toml" && matches_file(&dirs.join(path),*len,hash,true));
+    let overlay=extras.into_iter().filter(|(p,_,_)|current || (upgraded_card && *p=="dt_tools/mod.toml")).map(|(path,len,hash)|(path,(len,hash)));
+    for (path,(len,hash)) in index().iter().map(|(&k,&v)|(k,v)).filter(|(p,_)|!(current || upgraded_card) || *p!="dt_tools/mod.toml").chain(overlay) {
         #[cfg(feature = "spawner-studio")]
         let (len,hash)=if plugin_path=="dt_tools/dt_breaker_27345207.dll" && (path=="dt_tools/dt_breaker_27366926.dll" || crate::updater::studio::timber_asset(path)) {
             let row=include_str!("official_1548.tsv").lines().find(|s|s.ends_with(path)).unwrap();
@@ -285,7 +292,7 @@ pub fn conflicts(inv: &Inventory) -> Vec<String> {
 
 pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
     let state = audit(game, true, pr);
-    if !state.applicable && !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926)) {
+    if !state.applicable && !which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926|27535554)) {
         return Ok(state);
     }
     if !state.changed.is_empty() {

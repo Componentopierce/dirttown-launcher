@@ -5,6 +5,31 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.75
+### Three Pines High Pass
+- Find **Three Pines High Pass** in the site list. The original Three Pines map and saves stay separate.
+- Groom three runs, find two hidden passes and shape twelve jumps. Six jumps flank the Main Line.
+- Search the spawner for **Snowcat**. The eight standalone models are conversions from Winter Resort Simulator 3.
+  - Choose Bison X, Husky, Leitwolf, PB 100, PB 600, PB 600 W, PB 800 or PB 800 W.
+
+### Grooming controls
+- Keyboard number pad with Num Lock on
+  - **8 / 2** raise or lower the tiller. Lowering it arms automatic lift for reverse and sharp turns.
+  - **5** cycles both wings, left and right. **4 / 6** fold the selected wings in or fan them out.
+  - **7** toggles trailer mode. **9** toggles snow spray. **0** toggles controller rumble.
+- Hold **Y** and press D-pad up or down to raise or lower the tiller.
+- Hold **Y** and press D-pad left for trailer mode or right for snow spray.
+- Hold **Y** and click the left stick to choose both blade wings or either side.
+  - Hold **Y** and use LB to fold or RB to fan. Hold **Y** and click the right stick for rumble.
+- Drive as host or solo for custom snow pushing and corduroy. Guests use the game's normal terrain handling.
+
+### Steam compatibility
+- Added Windows Steam build 27535554 support for Dirt Town 0.2.0. The native station manages ownership and multiple units.
+- Restored the T800 model, XL grade support and machine previews for the updated game.
+- Close the game, update the launcher and let Equipment Spawner setup finish.
+- Use the same game build and mods on the host and every guest.
+- Setup preserves custom Tools plugins. Restore the official Tools plugin before updating.
+
 ## 1.5.74
 ### Multiplayer equipment
 - Fixed stock station deliveries appearing as different modded machines on other players' screens.

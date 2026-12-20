@@ -347,7 +347,7 @@ fn current_mode(file: &Path) -> &'static str {
 fn set_mode(game: &Path, mode: &str) -> Result<(), String> {
     if !matches!(mode, "off" | "measure" | "multiplayer")
         || graphics::game_path(Some(game)).is_none()
-        || !game.join("mods/dt_tools/dt_breaker_27366926.dll").is_file()
+        || !(game.join("mods/dt_tools/dt_breaker_27366926.dll").is_file() || game.join("mods/dt_tools/dt_breaker_27535554.dll").is_file())
     {
         return Err("Select a supported game folder and install the latest mods first.".into());
     }

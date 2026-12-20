@@ -15,11 +15,12 @@ static WORK: OnceLock<Mutex<Option<JoinHandle<()>>>> = OnceLock::new();
 const INITIALIZER: usize = 0x89e0b0;
 pub unsafe fn begin(base: usize) {
     WORK.get_or_init(|| {
-        let address = base + INITIALIZER;
+        let current = crate::build() == crate::BUILD_PUBLIC5;
+        let address = base + if current { 0x8f8630 } else { INITIALIZER };
         // Refuse another executable, even if its manifest was left in place.
-        let prefix = [
+        let prefix = if current { [86, 83, 72, 131, 236, 56, 15, 182, 5, 35, 210, 121, 1] } else { [
             0x56u8, 0x53, 0x48, 0x83, 0xec, 0x38, 0x0f, 0xb6, 0x05, 0x23, 0xea, 0x6e, 0x01,
-        ];
+        ] };
         if std::slice::from_raw_parts(address as *const u8, prefix.len()) != prefix {
             crate::log("studio: native preparation unavailable, keeping normal hosting");
             return Mutex::new(None);

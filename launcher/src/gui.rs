@@ -1440,7 +1440,7 @@ impl App {
         let (Some(game), Some(d)) = (&self.game, &self.data) else { return };
         let Some(build) = d.state.stock_game() else { return };
         #[cfg(feature = "spawner-studio")]
-        if d.studio_pending && d.base_installed && !d.tools_missing && build.build==27366926 {
+        if d.studio_pending && d.base_installed && (!d.tools_missing || build.build==27535554) && matches!(build.build,27366926|27535554) {
             if game_running(game) {ctx.request_repaint_after(std::time::Duration::from_secs(3));return;}
             let target=game.clone();
             self.auto_setup_attempted=true;
@@ -2635,7 +2635,7 @@ impl App {
                 "They only open with the official launcher from the releases page.",
             ]);
             section(ui, "Steam branches and game updates", &[
-                "The mods support Steam build 27366926 and earlier compatible builds. Mods stay off if Steam installs an unknown build. Press UPDATE to check for a compatible release.",
+                "The mods support Steam build 27535554 and earlier compatible builds. Mods stay off if Steam installs an unknown build. Press UPDATE to check for a compatible release.",
                 "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
             ]);
             section(ui, "Help and bugs", &[
@@ -3397,7 +3397,7 @@ no game folder picked
                         if let Some(path)=h.changed.first(){
                             ui.label(type_(format!("Check {path}. Open Problems and choose Fix My Install."),13.0).color(RED));
                         }
-                    } else {ui.label(type_("Official file checks require the matching packs on build 27345207 or 27366926.",13.0).color(MUTED));}
+                    } else {ui.label(type_("Official file checks require the matching packs on build 27345207, 27366926 or 27535554.",13.0).color(MUTED));}
                     ui.label(type_("Play checks official files and Workshop conflicts. Safe Mode pauses Workshop mods and keeps local mods and subscriptions in place.",13.0).color(MUTED));
                     if let Some(issue)=crate::guard::conflicts(inv).first(){ui.label(type_(issue,13.0).color(RED));}
                     if crate::switches::missed(inv){ui.label(type_("Workshop switches changed. Reapply Safe Mode or restore.",13.0).color(RED));}

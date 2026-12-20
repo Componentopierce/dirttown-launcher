@@ -119,6 +119,20 @@ unsafe fn rd(base: usize, rva: usize, n: usize) -> &'static [u8] {
     std::slice::from_raw_parts((base + rva) as *const u8, n)
 }
 
+const LOADERS_PUBLIC5: [(usize, usize, usize); 11] = [
+    (0x1b79581, 0x1b796e8, 0x1b79748),
+    (0x1b7a481, 0x1b7a5e8, 0x1b7a648),
+    (0x1b7adf7, 0x1b7af58, 0x1b7afb8),
+    (0x1b7ba71, 0x1b7bbd8, 0x1b7bc38),
+    (0x1b7c3e1, 0x1b7c548, 0x1b7c5a8),
+    (0x1b7cca1, 0x1b7ce08, 0x1b7ce68),
+    (0x1b7d701, 0x1b7d868, 0x1b7d8c8),
+    (0x1b7de4c, 0x1b7dfb0, 0x1b7e010),
+    (0x1b7ede1, 0x1b7ef48, 0x1b7efa8),
+    (0x1b7f4a1, 0x1b7f608, 0x1b7f668),
+    (0x1b7fc41, 0x1b7fda8, 0x1b7fe08),
+];
+
 unsafe fn write(at: usize, bytes: &[u8]) -> Result<(), String> {
     let mut old = 0u32;
     if VirtualProtect(at as *mut c_void, bytes.len(), 0x40, &mut old) == 0 {
@@ -192,11 +206,15 @@ pub unsafe fn apply(base: usize, build: u32) -> Result<(usize, String), String> 
         crate::BUILD_PUBLIC2 => (0x5e2ae4, 0x10, 0xe688c0, 0x1b4e510, 0x150, &LOADERS_PUBLIC2),
         crate::BUILD_PUBLIC3 => (0x650ac4, 0x10, 0xed1dc0, 0x1bc8a50, 0x150, &LOADERS_PUBLIC3),
         crate::BUILD_PUBLIC4 => (0x650ac4, 0x10, 0xed1e00, 0x1bc9610, 0x150, &LOADERS_PUBLIC4),
+        crate::BUILD_PUBLIC5 => (0x6d434c, 0, 0xf2c350, 0x1cb53b0, 0x150, &LOADERS_PUBLIC5),
         _ => return Err(format!("variants are unavailable on build {build}")),
     };
     let pe = base + *((base + 0x3c) as *const u32) as usize;
     let image = *((pe + 0x18 + 56) as *const u32) as usize;
-    if rd(base, kind_check, 8) != [0x48, 0x83, 0xbb, kind_disp, 0xff, 0xff, 0xff, 0x00] || rd(base, kind_check + 8, 2) != [0x0f, 0x85] {
+    let kind_branch = if build == crate::BUILD_PUBLIC5 { 10 } else { 8 };
+    if build == crate::BUILD_PUBLIC5 {
+        if rd(base, kind_check, 12) != [72, 139, 187, 0, 255, 255, 255, 72, 133, 255, 15, 133] { return Err("changed machine kind test".into()); }
+    } else if rd(base, kind_check, 8) != [0x48, 0x83, 0xbb, kind_disp, 0xff, 0xff, 0xff, 0x00] || rd(base, kind_check + 8, 2) != [0x0f, 0x85] {
         return Err(format!("the row parser's kind check at {kind_check:#x} is not the expected code"));
     }
     if rd(base, string_ctor, 8) != CTOR_HEAD || rd(base, string_append, 9) != APPEND_HEAD {
@@ -214,10 +232,11 @@ pub unsafe fn apply(base: usize, build: u32) -> Result<(usize, String), String> 
             _ => return Err(format!("loader {k}: the slot test's jump at {je:#x} is not a je rel32")),
         }
         let sh = rd(base, je + 6, 9);
-        if sh[..3] != [0x49, 0x39, 0xdd] || sh[3..5] != [0x0f, 0x84] {
+        let r14 = build == crate::BUILD_PUBLIC5 && *je == 0x1b7ba71;
+        if sh[..3] != [0x49, 0x39, if r14 {0xde} else {0xdd}] || sh[3..5] != [0x0f, 0x84] {
             return Err(format!("loader {k}: the test after the slot test ({:#x}) is not `cmp r13,rbx ; je rel32`", je + 6));
         }
-        if rd(base, *row, 3) != [0x4c, 0x89, 0xea] { // mov rdx,r13
+        if rd(base, *row, 3) != [0x4c, 0x89, if r14 {0xf2} else {0xea}] { // mov rdx,r13
             return Err(format!("loader {k}: file resolver at {row:#x} did not use the first row"));
         }
         let c = rd(base, *call, 5);
@@ -230,7 +249,7 @@ pub unsafe fn apply(base: usize, build: u32) -> Result<(usize, String), String> 
     let code = stub(base + string_ctor, base + string_append, kind_ptr);
     std::ptr::copy_nonoverlapping(code.as_ptr(), page as *mut u8, code.len());
     let mut n = 0;
-    write(base + kind_check + 8, &[0x90; 6])?;
+    write(base + kind_check + kind_branch, &[0x90; 6])?;
     n += 1;
     for (je, call, row) in loaders.iter() {
         let b = rd(base, *je, 6);

@@ -9,6 +9,8 @@ use std::{
     sync::atomic::AtomicBool,
 };
 mod boneyard;
+mod high_pass;
+pub(crate) mod steam_020;
 mod paving;
 mod soil;
 mod stride;
@@ -180,11 +182,11 @@ fn checked(game: &Path, rel: &str) -> Res<PathBuf> {
     Ok(p)
 }
 pub fn supported(game: &Path) -> bool {
-    which_game(game).is_some_and(|g| g.build == 27366926) && game.join(RECORD).is_file()
+    which_game(game).is_some_and(|g| matches!(g.build,27366926|27535554)) && game.join(RECORD).is_file()
 }
 pub fn pending(game: &Path) -> bool {
     supported(game)
-        && (paving::pending(game)
+        && ((which_game(game).is_some_and(|g|g.build==27535554) && steam_020::pending(game)) || paving::pending(game)
             || stride::pending(game)
             || xl::pending(game)
             || boneyard::pending(game)
@@ -202,6 +204,9 @@ fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<
     } else {
         (ARCHIVE, "v1.5.74", 140719839, HASH)
     };
+    cached(game,pr,cancel,name,tag,size,hash)
+}
+fn cached(game:&Path,pr:&Progress,cancel:&AtomicBool,name:&str,tag:&str,size:u64,hash:&str)->Res<PathBuf>{
     let asset = Asset {
         name: name.into(),
         size,
@@ -304,19 +309,19 @@ fn order(text: &str) -> Res<String> {
 pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     need_closed(game)?;
     if !supported(game) {
-        return Err("Set up the official Tools on Steam build 27366926 first.".into());
+        return Err("Set up the official Tools on a supported Steam build first.".into());
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
     if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V68, V69, V71, V72, V73, hash].contains(&old.as_str()) {
         return Err(
-            "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
+            "Custom Tools plugin preserved. Back it up and restore the official Tools plugin before updating."
                 .into(),
         );
     }
     let loader = checked(game, "version.dll")?;
     let current = sha_bytes(SIDELOADER);
-    if loader.exists() && ![LOADER, PRE_FLIGHT, FLIGHT, DRAFT56, &current].contains(&sha_file(&loader)?.as_str()) {
+    if loader.exists() && ![LOADER, PRE_FLIGHT, FLIGHT, DRAFT56, "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa", &current].contains(&sha_file(&loader)?.as_str()) {
         return Err("Unknown version.dll left in place. Use Set Up Mods first.".into());
     }
     let mut changes = Vec::new();
@@ -340,7 +345,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         size,
         hash,
     )?;
-    let updated = plan_timber(game, &updated, &mut changes)?;
+    let mut updated = plan_timber(game, &updated, &mut changes)?;
     let mut enabled = order(&fs::read_to_string(checked(game, ORDER)?).map_err(err)?)?;
     let paving_status = paving::plan(game, &mut enabled, &mut changes)?;
     let stage = tempfile::Builder::new()
@@ -383,6 +388,10 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
             paths.push(rel);
         }
     }
+    let winter_status=if which_game(game).is_some_and(|g|g.build==27535554) {
+        updated=steam_020::stage(game,stage.path(),&updated,&mut paths,pr,cancel)?;
+        high_pass::stage(game,stage.path(),&mut enabled,&mut paths,pr,cancel)?
+    }else{String::new()};
     let xl_status = xl::stage(game, stage.path(), &mut enabled, &mut paths)?;
     super::repair::cancelled(cancel)?;
     let soil_status = soil::stage(game, stage.path(), &mut enabled, &mut paths)?;
@@ -404,6 +413,13 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         paths.push(rel.into());
     }
     if paths.is_empty() {
+        if which_game(game).is_some_and(|g|g.build==27535554) {
+            for (name,_,hash) in steam_020::PAYLOAD {
+                if sha_file(&checked(game,&format!("mods/{name}"))?)?!=hash {
+                    return Err(format!("Incomplete Steam 0.2.0 installation for {name}"));
+                }
+            }
+        }
         machine_setups::check_kit(game)?;
         return Ok(format!("Equipment Spawner is current. {xl_status} {paving_status} {boneyard_status} {soil_status} {stride_status}"));
     }
@@ -413,7 +429,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.74-")
+        .prefix("v1.5.75-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();
@@ -429,6 +445,13 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
             }
             applied.push((dst.clone(), saved));
             fs::rename(stage.path().join(rel), dst).map_err(err)?;
+        }
+        if which_game(game).is_some_and(|g|g.build==27535554) {
+            for (name,_,hash) in steam_020::PAYLOAD {
+                if sha_file(&checked(game,&format!("mods/{name}"))?)?!=hash {
+                    return Err(format!("Incomplete Steam 0.2.0 installation for {name}"));
+                }
+            }
         }
         machine_setups::check_kit(game)?;
         Ok(())
@@ -449,7 +472,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
         ));
     }
     Ok(format!(
-        "Equipment Spawner installed. {xl_status} {paving_status} {boneyard_status} {soil_status} {stride_status} Backup: {}",
+        "Equipment Spawner installed. {winter_status} {xl_status} {paving_status} {boneyard_status} {soil_status} {stride_status} Backup: {}",
         backup.display()
     ))
 }

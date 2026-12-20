@@ -1,0 +1,310 @@
+pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
+pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
+    (
+        "dt_tools/dt_breaker_27535554.dll",
+        63681536,
+        "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1",
+    ),
+    (
+        "dt_tools/mod.toml",
+        1725,
+        "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_cat_m314.toml",
+        27687,
+        "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_jcb220x.toml",
+        28169,
+        "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080.toml",
+        29071,
+        "b61e72225ec643093336541a0476f2b7564a988882d2b8766127d190274ade54",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_drill.toml",
+        28830,
+        "aa73ee825c1d7e4f7ca85b193598b0ce65b6948cfda7a95337d537fd3e936c31",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_hammer.toml",
+        28844,
+        "c309a221e2381489cc323ba09b8a9c51b17577be290d9b153f2b707fed64b3da",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_hm049t.toml",
+        29055,
+        "639aee62111e39bf0c736cfd65e0b518883a5e32d947f3f595163e6c37be54b0",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_rotor.toml",
+        29484,
+        "67e1bc5ca90ec89f39f7a161b7293ffd392bf47a5d6458e8cc1d4eec48a53899",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tiltrotator.toml",
+        29388,
+        "ffc563cc8a62fb29b5afe6999646ded82369a4823eb25be5aeb4eae75e206fc6",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_bigbucket.toml",
+        29294,
+        "7e862f95af8af9e03b4be5254131523dc83809393eb942fa93e6dd806e234571",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_bucket.toml",
+        29284,
+        "9e94830d4d7b3b1d9f096b4338a4efd54431b3feff29daf859fda72586fcac17",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_general.toml",
+        29287,
+        "6229e27f13238cc0cdcb02b34f39ecdbff0f8175129df9766062e1dfc34bdb10",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_grading.toml",
+        29287,
+        "88034e85719d1794418f0407fb6a1ab73651cce9aee39252e79fe021989715fd",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_jcb_gp.toml",
+        29284,
+        "7867d53bf8db355c000f8ceb41cc62a08d1bdb649c9c7fe5fe1d2ea6a96b3089",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_jcb_grading.toml",
+        29298,
+        "91810286b294753fb0b6b6b3f530abc4b4f2f9ec04a0cb0752545a6e0f8996a1",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_jcb_trench.toml",
+        29296,
+        "5a23655f6ba0843642508dceee5174303a835943bc118f30635556cf5743cce0",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_tiltbucket.toml",
+        29296,
+        "9206a4c51387c418bb090c2afc960b151863375a6671998a69935d0cfd725594",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_trench.toml",
+        29285,
+        "16b59a3606bc3015c3fa6291b619f329baa2b2d2d3df5cf36face30748ad9ead",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_kx080_tr_vditch.toml",
+        29308,
+        "e9a34c9490f07e0eaf7c7f8c0bc7dbc221d906f93baba155eb8809a7d755e9de",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_r924.toml",
+        28184,
+        "6111548ae9ce0e63e8f8da90175bda4c749ee9f8b47f02e84cd7b129c3e0d44f",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_sk480_crusher.toml",
+        28253,
+        "5d8b8c5e231fd27f8138b3c5d25799bbf9d32f7979b8cbea533d378019ae53fd",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_sk480_drill.toml",
+        28375,
+        "3b7f00aadfb9329284be383547f7e4622c25e9a357ec9d1a988853eb3e0a299e",
+    ),
+    (
+        "dt_tools/builds/27535554/machines/excavator_sk480_hammer.toml",
+        28279,
+        "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a",
+    ),
+];
+const SIZE: u64 = 59969503;
+const SHA: &str = "1fa9a6db8c18d8f09d09701b7c3ec0be6618eb40c23f8a52a809988bbb95fba5";
+use super::*;
+pub(crate) const BASE_CARD: &str =
+    "7556ab1c0ea76b78a8748f8b2fe3dc7500013abff5a9a60b501bfa938f310bb3";
+pub(super) fn pending(game: &Path) -> bool {
+    PAYLOAD.iter().any(|(rel, len, _)| {
+        !fs::metadata(game.join("mods").join(rel)).is_ok_and(|m| m.len() == *len)
+    })
+}
+pub(super) fn stage(
+    game: &Path,
+    stage: &Path,
+    text: &str,
+    paths: &mut Vec<String>,
+    pr: &Progress,
+    cancel: &AtomicBool,
+) -> Res<String> {
+    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(err)?;
+    let entries = doc
+        .get_mut("file")
+        .and_then(|x| x.as_array_of_tables_mut())
+        .ok_or("Missing Tools inventory")?;
+    let mut pending = Vec::new();
+    for (rel, len, hash) in PAYLOAD {
+        let name = rel.strip_prefix("dt_tools/").unwrap();
+        let target = checked(game, &format!("mods/{rel}"))?;
+        let exists = target.exists();
+        if exists {
+            let disk = sha_file(&target)?;
+            if disk != hash {
+                if name != "mod.toml" || disk != BASE_CARD {
+                    return Err(format!(
+                        "Custom {name} preserved. Restore the official Tools before updating."
+                    ));
+                }
+                pending.push((rel, name, len, hash));
+            }
+        } else {
+            pending.push((rel, name, len, hash));
+        }
+        let mut found = false;
+        for entry in entries
+            .iter_mut()
+            .filter(|r| r.get("path").and_then(|v| v.as_str()) == Some(name))
+        {
+            let old = entry.get("sha256").and_then(|v| v.as_str()).unwrap_or("");
+            if found || (old != hash && !(name == "mod.toml" && old == BASE_CARD)) {
+                return Err(format!("Unexpected inventory for {name}"));
+            }
+            found = true;
+            if old != hash {
+                entry["size"] = toml_edit::value(len as i64);
+                entry["sha256"] = toml_edit::value(hash);
+            }
+        }
+        if !found {
+            if name == "mod.toml" {
+                return Err("Missing Tools mod card in inventory".into());
+            }
+            let mut e = toml_edit::Table::new();
+            e["path"] = toml_edit::value(name);
+            e["size"] = toml_edit::value(len as i64);
+            e["sha256"] = toml_edit::value(hash);
+            entries.push(e);
+        }
+    }
+    if !pending.is_empty() {
+        let path = cached(
+            game,
+            pr,
+            cancel,
+            "Steam-27535554-Tools.zip",
+            "v1.5.75",
+            SIZE,
+            SHA,
+        )?;
+        let mut zip = zip::ZipArchive::new(fs::File::open(path).map_err(err)?).map_err(err)?;
+        for (rel, name, len, h) in pending {
+            let r = format!("mods/{rel}");
+            let dst = stage.join(&r);
+            fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
+            let mut src = zip.by_name(name).map_err(err)?;
+            if src.size() != len
+                || std::io::copy(&mut src, &mut fs::File::create_new(&dst).map_err(err)?)
+                    .map_err(err)?
+                    != len
+                || sha_file(&dst)? != h
+            {
+                return Err(format!("Invalid payload for {name}"));
+            }
+            paths.push(r);
+        }
+    }
+    carry_excavators(game, stage, &mut doc, paths)?;
+    Ok(doc.to_string())
+}
+
+// Keep map-specific excavators and optional machines under their original mod.
+// Only migrate definitions that match the public inventory byte for byte.
+fn carry_excavators(
+    game: &Path,
+    stage: &Path,
+    tools: &mut toml_edit::DocumentMut,
+    paths: &mut Vec<String>,
+) -> Res<()> {
+    let list = include_str!("../../official_1548.tsv");
+    for id in ["dt_tools", "hitachi_zx870lc", "sk480_speed"] {
+        let receipt = format!("mods/.installed/{id}.toml");
+        let mut other;
+        let doc = if id == "dt_tools" {
+            &mut *tools
+        } else {
+            let path = checked(game, &receipt)?;
+            if !path.is_file() {
+                continue;
+            }
+            other = fs::read_to_string(path)
+                .map_err(err)?
+                .parse::<toml_edit::DocumentMut>()
+                .map_err(err)?;
+            &mut other
+        };
+        let Some(table) = doc.get_mut("file").and_then(|x| x.as_array_of_tables_mut()) else {
+            continue;
+        };
+        let mut changed = false;
+        for line in list.lines() {
+            let mut data = line.split('\t');
+            let (Some(hash), Some(len), Some(rel)) = (data.next(), data.next(), data.next()) else {
+                continue;
+            };
+            let Some((owner, old)) = rel.split_once('/') else {
+                continue;
+            };
+            if owner != id
+                || !old.starts_with("builds/27366926/")
+                || !old.contains("/machines/excavator_")
+                || !old.ends_with(".toml")
+            {
+                continue;
+            }
+            if id == "dt_tools" && old.starts_with("builds/27366926/machines/") {
+                continue;
+            }
+            let current = old.replacen("27366926", "27535554", 1);
+            let target = format!("mods/{id}/{current}");
+            if table
+                .iter()
+                .any(|v| v.get("path").and_then(|s| s.as_str()) == Some(current.as_str()))
+                || checked(game, &target)?.exists()
+            {
+                continue;
+            }
+            if !table.iter().any(|v| {
+                v.get("path").and_then(|s| s.as_str()) == Some(old)
+                    && v.get("sha256").and_then(|s| s.as_str()) == Some(hash)
+            }) {
+                continue;
+            }
+            let prior = checked(game, &format!("mods/{rel}"))?;
+            if !prior.is_file() || sha_file(&prior)? != hash {
+                continue;
+            }
+            let dest = stage.join(&target);
+            fs::create_dir_all(dest.parent().unwrap()).map_err(err)?;
+            fs::copy(prior, &dest).map_err(err)?;
+            if sha_file(&dest)? != hash {
+                return Err(format!("Changed attachment file {target}"));
+            }
+            let mut row = toml_edit::Table::new();
+            row["path"] = toml_edit::value(current);
+            row["size"] = toml_edit::value(len.parse::<i64>().map_err(err)?);
+            row["sha256"] = toml_edit::value(hash);
+            table.push(row);
+            paths.push(target);
+            changed = true;
+        }
+        if changed && id != "dt_tools" {
+            let dest = stage.join(&receipt);
+            fs::create_dir_all(dest.parent().unwrap()).map_err(err)?;
+            fs::write(&dest, doc.to_string()).map_err(err)?;
+            paths.push(receipt);
+        }
+    }
+    Ok(())
+}

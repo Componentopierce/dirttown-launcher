@@ -73,7 +73,7 @@ pub struct Build {
     /// the owner colour site: add r,3 ; and r,3 ; lea ..,[r+r*2] ; lea ..,[rip+table] (register differs per build)
     pub colour_use: &'static [u8; 13],
 }
-pub const BUILDS: [Build; 8] = [
+pub const BUILDS: [Build; 9] = [
     // public 27140130: lea rax,[rsp+250h] ; mov [rsp+70h],rax ; cmp r8d,3 ; jg (RVA 0xb53d8b)
     Build { id: 27140130, stamp: 0x6b12_8eec, image_size: 0x0276_a000, cap: &CAP_PATTERN, cap_cmp_at: 13, away_mid: &AWAY_MID, colour_use: &COLOUR_USE },
     // staging 27184849: lea r15,[rsp+250h] ; cmp r8d,3 ; jg (RVA 0xb9487a, function 0xb91780 = public 0xb50db0);
@@ -90,6 +90,7 @@ pub const BUILDS: [Build; 8] = [
     // December 13 uses cmp r10d,3 followed by jle, test sil,sil, jne.
     Build { id: 27345207, stamp: 0x6b1d_9278, image_size: 0x021f_b000, cap: &[0x8d, 0x51, 0x18, 0x49, 0x39, 0xd0, 0x75, 0xa8, 0x41, 0x83, 0xfa, 0x3, 0x7e, 0x9, 0x40, 0x84, 0xf6, 0xf, 0x85], cap_cmp_at: 8, away_mid: &[0x2, 0x0, 0x0, 0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x2, 0x0, 0x0, 0xe8, 0x63, 0x65, 0xe2, 0x0, 0x48, 0x8b, 0xbc, 0x24, 0x88, 0x0, 0x0, 0x0, 0xba], colour_use: &COLOUR_USE_STAGING2 },
     Build { id: 27366926, stamp: 0x6b1f_24c2, image_size: 0x021f_c000, cap: &[0x8d, 0x51, 0x18, 0x49, 0x39, 0xd0, 0x75, 0xa8, 0x41, 0x83, 0xfa, 0x3, 0x7e, 0x9, 0x40, 0x84, 0xf6, 0xf, 0x85], cap_cmp_at: 8, away_mid: &[0x2, 0x0, 0x0, 0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x2, 0x0, 0x0, 0xe8, 0xe3, 0x70, 0xe2, 0x0, 0x48, 0x8b, 0xbc, 0x24, 0x88, 0x0, 0x0, 0x0, 0xba], colour_use: &COLOUR_USE_STAGING2 },
+    Build { id: 27535554, stamp: 0x6b26_da3e, image_size: 0x0230_5000, cap: &[141, 82, 24, 76, 57, 202, 117, 168, 65, 131, 253, 3, 126, 9, 64, 132, 246, 15, 133], cap_cmp_at: 8, away_mid: &[72, 141, 132, 36, 144, 2, 0, 0, 72, 137, 132, 36, 128, 0, 0, 0, 232, 240, 203, 237, 0, 72, 141, 132, 36, 200, 2, 0, 0, 186], colour_use: &COLOUR_USE_STAGING2 },
 ];
 const CAP_PATTERN_STAGING3: [u8; 14] = [0x4c, 0x8d, 0xa4, 0x24, 0x60, 0x02, 0x00, 0x00, 0x41, 0x83, 0xf8, 0x03, 0x0f, 0x8f];
 const AWAY_MID_STAGING3: [u8; 17] = [0x48, 0x8b, 0xbc, 0x24, 0xd0, 0x00, 0x00, 0x00, 0x41, 0xc7, 0x46, 0x08, 0xff, 0xff, 0xff, 0xff, 0xba];
@@ -209,7 +210,7 @@ fn find_all(hay: &[u8], needle: &[u8]) -> Vec<usize> {
 
 /// Find the patch points in the .text bytes. `text_rva` is the section's RVA.
 pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
-    let cap_jg_rel_at = b.cap_cmp_at + if matches!(b.id, 27345207 | 27366926) { 11 } else { 6 };
+    let cap_jg_rel_at = b.cap_cmp_at + if matches!(b.id, 27345207 | 27366926 | 27535554) { 11 } else { 6 };
     let away_imm2_at = AWAY_MID_AT + b.away_mid.len();
     let hits = find_all(text, b.cap);
     if hits.len() != 1 {
@@ -220,7 +221,7 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
         return Err("the join check sits at the section's end".into());
     }
     let rel = i32::from_le_bytes(text[at + cap_jg_rel_at..at + cap_jg_rel_at + 4].try_into().unwrap());
-    let away = (at as i64 + cap_jg_rel_at as i64 + 4 + rel as i64) as usize;
+    let away = (at as i64 + cap_jg_rel_at as i64 + 4 + rel as i64) as usize + if b.id == 27535554 { 8 } else { 0 };
     let away_ok = away + away_imm2_at + 5 <= text.len()
         && text[away..away + AWAY_HEAD.len()] == AWAY_HEAD
         && text[away + AWAY_MID_AT..away + AWAY_MID_AT + b.away_mid.len()] == *b.away_mid
@@ -262,10 +263,11 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
         27290801 => Some((0xb2ee84, 0xb51a84)),
         27345207 => Some((0xba1aa4, 0xbc4ce2)),
         27366926 => Some((0xba1ae4, 0xbc4d22)),
+        27535554 => Some((0xbff9d2, 0xc1d230)),
         _ => None,
     };
     let guest_welcome = if let Some((welcome_rva, _)) = guest_checks {
-        let (welcome, limit_at, rejection): (&[u8], usize, &[u8]) = if matches!(b.id, 27345207 | 27366926) {
+        let (welcome, limit_at, rejection): (&[u8], usize, &[u8]) = if matches!(b.id, 27345207 | 27366926 | 27535554) {
             // This build reads the guest slot into r9d instead of esi.
             (&[0x44,0x8b,0x8c,0x24,0xb0,1,0,0,0x41,0x8d,0x41,0xff,0x83,0xf8,2,0x0f,0x87], 14,
              &[0x41,0xb8,4,0,0,0,0x44,0x89,0xca,0x48,0x8d,0x0d])
@@ -288,7 +290,14 @@ pub fn find(text: &[u8], text_rva: u32, b: &Build) -> Result<Found, String> {
     } else {
         None
     };
-    let guest_roster_diagnostic = if let Some((_, roster_rva)) = guest_checks {
+    let guest_roster_diagnostic = if b.id == 27535554 {
+        let at = 0xc1d230 - text_rva as usize;
+        let refusal = 0xc1f290 - text_rva as usize;
+        if text.get(at..at+9) != Some(&[131, 254, 3, 15, 135, 87, 32, 0, 0][..]) || text.get(refusal..refusal+13) != Some(&[73, 137, 193, 65, 184, 4, 0, 0, 0, 137, 242, 72, 141][..]) {
+            return Err("roster diagnostic mismatch".into());
+        }
+        Some((0xc1d232, 0xc1f295))
+    } else if let Some((_, roster_rva)) = guest_checks {
         let hits = find_all(text, &GUEST_ROSTER_DIAGNOSTIC_STAGING3);
         let [at] = hits.as_slice() else {
             return Err(format!("the roster diagnostic matched {} times, wanted 1", hits.len()));

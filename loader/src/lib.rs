@@ -78,9 +78,10 @@ pub const BUILD_PUBLIC2: u32 = 27290801;
 /// Windows public build of December 13, 2026.
 pub const BUILD_PUBLIC3: u32 = 27345207;
 pub const BUILD_PUBLIC4: u32 = 27366926;
+pub const BUILD_PUBLIC5: u32 = 27535554;
 /// The full game on any Steam branch: what the demo-or-full choices below go by.
 pub fn is_full(id: u32) -> bool {
-    matches!(id, BUILD_FULL | BUILD_STAGING | BUILD_STAGING2 | BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2 | BUILD_PUBLIC3 | BUILD_PUBLIC4)
+    matches!(id, BUILD_FULL | BUILD_STAGING | BUILD_STAGING2 | BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2 | BUILD_PUBLIC3 | BUILD_PUBLIC4 | BUILD_PUBLIC5)
 }
 /// A build-specific value of a code feature (2026-12-06): the public build's, or the staging build's when that runs.
 /// The code features are not ported to staging2 (STAGING2_FEATURES is empty), so none of them reaches this call there.
@@ -105,7 +106,7 @@ pub struct KnownBuild {
     pub pack: &'static str,
     pub what: &'static str,
 }
-pub const KNOWN_BUILDS: [KnownBuild; 9] = [
+pub const KNOWN_BUILDS: [KnownBuild; 10] = [
     KnownBuild {
         id: BUILD_DEMO,
         exe: "d8fddd701778b9c4e19ffeedc68243d49bac983c87e6900cc6d14f6997c0e898",
@@ -159,6 +160,12 @@ pub const KNOWN_BUILDS: [KnownBuild; 9] = [
         exe: "c8569b9d05f75550d7adc4ef868e2826fe792bcf194290c20979ca76e01acf35",
         pack: "fe1d13fd40eba34f324d5a571d3856a35e6f75bfa8083e9235ca8c1be89ce6aa",
         what: "Dirt Town, Steam build 27366926",
+    },
+    KnownBuild {
+        id: BUILD_PUBLIC5,
+        exe: "9f02cd8c62056b51927afb3ed1f094f2ffa8d0e5589c74083d604a2231cc906c",
+        pack: "3827dc4bd9906fdae0b8ac4317e82b9d4ef337016a0ad54e84db0d22aead9cb4",
+        what: "Dirt Town, Steam build 27535554",
     },
 ];
 /// The build that passed the check at this start (0 before the check, and when none did).
@@ -313,6 +320,18 @@ const PUBLIC4_FILE_SIGS: [sig::Sig; 9] = [
     sig::Sig { name: "operator new", rva: 0x1c0e800, delta: 0, pat: STAGING4_FILE_SIGS[6].pat },
     sig::Sig { name: "operator delete", rva: 0x1c0e7a0, delta: 0, pat: STAGING4_FILE_SIGS[7].pat },
     sig::Sig { name: "get_pack", rva: 0x1326650, delta: 0, pat: STAGING4_FILE_SIGS[8].pat },
+];
+// Steam build 27535554
+const PUBLIC5_FILE_SIGS: [sig::Sig; 9] = [
+    crate::sig::Sig { name: "in_pack", rva: 0x13aeca0, delta: 0, pat: "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec 78 01 00 00 49 89 c9 48 89" },
+    crate::sig::Sig { name: "read_file", rva: 0x13b2d70, delta: 0, pat: "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec 28 04 00 00 48 8d bc 24 80" },
+    crate::sig::Sig { name: "is_file", rva: 0x13afe80, delta: 0, pat: "57 56 53 48 81 ec 90 00 00 00 48 8d 7c 24 50 c6 44 24 50 00 48 89 cb 48 8d 74 24 40 48 89 7c 24 40 48 c7 44 24 48 00 00 00 00 e8 41 1b ff ff 48" },
+    crate::sig::Sig { name: "is_dir", rva: 0x13afce0, delta: 0, pat: "57 56 53 48 81 ec 90 00 00 00 48 8d 7c 24 50 c6 44 24 50 00 48 89 cb 48 8d 74 24 40 48 89 7c 24 40 48 c7 44 24 48 00 00 00 00 e8 e1 1c ff ff 48" },
+    crate::sig::Sig { name: "exists", rva: 0x13b0030, delta: 0, pat: "41 54 55 57 56 53 48 81 ec 90 00 00 00 48 8d 6c" },
+    crate::sig::Sig { name: "list_dir", rva: 0x13b1ac0, delta: 0, pat: "41 57 41 56 41 55 41 54 55 57 56 53 48 81 ec 18 01 00 00 48 8d 84 24 90" },
+    crate::sig::Sig { name: "operator new", rva: 0x1cfa9f0, delta: 0, pat: "53 48 83 ec 20 b8 01 00 00 00 48 85 c9 48 0f 45" },
+    crate::sig::Sig { name: "operator delete", rva: 0x1cfa990, delta: 0, pat: "e9 db ff ff ff 90 90 90 90 90 90 90 90 90 90 90" },
+    crate::sig::Sig { name: "get_pack", rva: 0x13a19f0, delta: 0, pat: "48 83 ec 28 e8 67 f7 ff ff 48 89 c2 31 c0 80 7a" },
 ];
 static mut FILES: FileRvas = DEMO_FILES;
 
@@ -826,7 +845,7 @@ unsafe fn init() {
     let Some(kb) = KNOWN_BUILDS.iter().find(|b| exe_hash.as_deref() == Some(b.exe)) else {
         log(&format!("build check: dirttown.exe is NOT the stock exe of a build this loader knows (SHA-256 {}). The loader does nothing; the game runs as it is.",
                      exe_hash.unwrap_or_else(|| "unreadable".into())));
-        log("  Known: Steam builds 26690600, 27140130, 27184849, 27212622, 27236198, 27267753, 27290801, 27345207 and 27366926.");
+        log("  Known: Steam builds 26690600, 27140130, 27184849, 27212622, 27236198, 27267753, 27290801, 27345207, 27366926 and 27535554.");
         log("  If the mod pack installer was used on this game, run its Restore first: the loader and the installer are two separate ways and cannot be mixed.");
         log("  If the game has updated, the loader needs a new version.");
         issue("", "dirttown.exe is not the stock exe of a build this loader knows (the game updated, or it was patched on disk): no mod was loaded".to_string());
@@ -854,6 +873,7 @@ unsafe fn init() {
             BUILD_PUBLIC2 => &PUBLIC2_FILE_SIGS,
             BUILD_PUBLIC3 => &PUBLIC3_FILE_SIGS,
             BUILD_PUBLIC4 => &PUBLIC4_FILE_SIGS,
+            BUILD_PUBLIC5 => &PUBLIC5_FILE_SIGS,
             _ => &FULL_FILE_SIGS,
         };
         match sig::resolve(base, file_sigs) {
@@ -974,13 +994,23 @@ unsafe fn init() {
                      if mt.needs_patches.is_empty() { String::new() } else { format!(", needs {}", mt.needs_patches.join(" ")) }));
         groups.extend(mt.needs_patches);
         let ci = containers.len();
+        let mut list=list;
+        if kb.id==BUILD_PUBLIC5 {
+            if let Some((target,_))=compatible_profile(&id) {
+                if !list.iter().any(|(rel,_)|rel==target || rel==&format!("builds/{BUILD_PUBLIC5}/{target}") || rel==&format!("builds/{BUILD_PUBLIC5}/remove/{target}")) {
+                    if let Some((_,path))=list.iter().find(|(_,path)| approved_profile(path,&id,target)) {
+                        list.push((format!("builds/{BUILD_PUBLIC5}/{target}"),path.clone()));
+                    }
+                }
+            }
+        }
         let loose = list.into_iter().map(|(rel, p)| (rel, Src::Disk(p)));
         let encrypted = locked.iter().flat_map(|c| c.entries.iter().enumerate())
             .filter(|(_, e)| e.path != "mod.toml" && !mt.plugins.contains(&e.path))
             .map(|(i, e)| (e.path.clone(), Src::Enc { c: ci, i }));
         // This 27140130 shader predates the game's current ground-paint format.
         // Never remove a mod or suppress a replacement shader from a newer pack.
-        let stale_snow = id=="groomed_snow" && matches!(kb.id, BUILD_PUBLIC3 | BUILD_PUBLIC4)
+        let stale_snow = id=="groomed_snow" && matches!(kb.id, BUILD_PUBLIC3 | BUILD_PUBLIC4 | BUILD_PUBLIC5)
             && locked.is_some() && data::sha256_file(&enc).as_deref()==Some(LEGACY_GROOM);
         if stale_snow {log("groomed_snow: using the game's terrain shaders on this build to display ground spray paint");}
         for (rel, source) in select_mod_files(&mt.files_root, kb.id, loose.chain(encrypted)) {
@@ -1031,6 +1061,7 @@ unsafe fn init() {
         BUILD_PUBLIC2 => include_str!("../patches_27290801.toml"),
         BUILD_PUBLIC3 => include_str!("../patches_27345207.toml"),
         BUILD_PUBLIC4 => include_str!("../patches_27366926.toml"),
+        BUILD_PUBLIC5 => include_str!("../patches_27535554.toml"),
         _ => include_str!("../patches.toml"),
     };
     match toml::from_str::<Patches>(table) {
@@ -1053,7 +1084,7 @@ unsafe fn init() {
             }
             // 2026-12-07: staging2's "variants" is code (variants.rs), applied after the table patches (it leaves an
             // always_load patch alone); it needs the groups' places checked, so it is one write-or-nothing step
-            let variants_code = matches!(kb.id, BUILD_STAGING2 | BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2 | BUILD_PUBLIC3 | BUILD_PUBLIC4) && groups.contains("variants");
+            let variants_code = matches!(kb.id, BUILD_STAGING2 | BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2 | BUILD_PUBLIC3 | BUILD_PUBLIC4 | BUILD_PUBLIC5) && groups.contains("variants");
             if variants_code {
                 known.insert("variants");
             }
@@ -1220,7 +1251,7 @@ unsafe fn init() {
     //     A mod whose card says plugin_checks_build (2.2.0; every Dirt Town Mod Loader 2.0 mod) is loaded on any build:
     //     its DLL reads the build and stands down on one it does not know.
     let fitting: Vec<bool> = plugins.iter().map(|(_, p, any)| {
-        if matches!(build(), BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2 | BUILD_PUBLIC3 | BUILD_PUBLIC4) {
+        if matches!(build(), BUILD_STAGING3 | BUILD_STAGING4 | BUILD_PUBLIC2 | BUILD_PUBLIC3 | BUILD_PUBLIC4 | BUILD_PUBLIC5) {
             fits(p)
         } else {
             *any || build() == BUILD_DEMO || fits(p)
@@ -1265,8 +1296,9 @@ pub struct GStr {
 #[repr(C)]
 struct GVec {
     begin: *mut GStr,
-    end: *mut GStr,
-    cap: *mut GStr,
+    // From 27535554 onward these are element counts. Earlier builds use pointers.
+    end: usize,
+    cap: usize,
 }
 unsafe fn g_new(n: usize) -> *mut u8 {
     let f: extern "system" fn(usize) -> *mut u8 = std::mem::transmute(STATE.get().unwrap().base + FILES.new);
@@ -1357,6 +1389,160 @@ unsafe fn trace(kind: &str, path: *const GStr) {
     }
 }
 
+// Steam 0.2.0 changed the avatar and soil schema. Retain only the settings
+// supplied by the two official profiles, leaving the rest to the installed game.
+fn compatible_profile(id:&str) -> Option<(&'static str,&'static str)> {
+    match id {
+        "dt_smooth_stride"=>Some(("avatar.toml",include_str!("../../launcher/assets/stride/avatar.toml"))),
+        "dt_loose_soil"=>Some(("grains.toml",include_str!("../../launcher/assets/loose-soil/grains.toml"))),
+        _=>None,
+    }
+}
+fn approved_profile(path:&std::path::Path, id:&str,rel:&str)->bool {
+    let Some((target,approved))=compatible_profile(id) else{return false};
+    rel==target && path.ends_with(std::path::Path::new(id).join("builds/27366926").join(target))
+        && std::fs::read_to_string(path).is_ok_and(|text|text.replace("\r\n","\n")==approved.replace("\r\n","\n"))
+}
+fn settings_overlay(stock:&[u8],id:&str)->Option<Vec<u8>> {
+    let mut current=std::str::from_utf8(stock).ok()?.parse::<toml::Table>().ok()?;
+    let profile=compatible_profile(id)?.1.parse::<toml::Table>().ok()?;
+    let (dest,src,keys):(_,_,&[&str])=if id=="dt_smooth_stride" {
+        (current.get_mut("walk")?.as_table_mut()?,profile.get("walk")?.as_table()?,
+        &["speed","acceleration","run","sprint","turn_rate_deg","turn_half_life_s","face_motion_ms","jump_speed"])
+    } else {
+        (&mut current,&profile,&["sleep_ticks","sleep_move","sleep_wake"])
+    };
+    for &key in keys {
+        if let (Some(existing),Some(value))=(dest.get_mut(key),src.get(key)) {
+            if (existing.is_float()||existing.is_integer()) && (value.is_float()||value.is_integer()){
+                *existing=value.clone();
+            }
+        }
+    }
+    Some(toml::to_string(&current).ok()?.into_bytes())
+}
+#[cfg(test)]
+mod compatibility_tests {
+    use super::*;
+    #[test]
+    fn legacy_rotor_has_zero_angle() {
+        let path = "machines/excavator.toml";
+        let old = b"[tiltrotator]\nrotor_boxes=[[0,1,2,3,4,5],[1,2,3,4,5,6,0.5]]\n[coupler]\nboxes=[[0,1,2,3,4,5]]";
+        let bytes = legacy_rotor(path, old).unwrap();
+        let doc: toml::Table = toml::from_str(std::str::from_utf8(&bytes).unwrap()).unwrap();
+        let rows = &doc["tiltrotator"]["rotor_boxes"];
+        assert_eq!(rows[0][6].as_float(), Some(0.0));
+        assert_eq!(rows[1][6].as_float(), Some(0.5));
+        assert_eq!(doc["coupler"]["boxes"].as_array().unwrap()[0].as_array().unwrap().len(), 6);
+        assert!(legacy_rotor(path, &bytes).is_none());
+        assert!(legacy_rotor("sites/a/machines/excavator_1.toml", old).is_some());
+        assert!(legacy_rotor("profile.toml", old).is_none());
+        assert!(legacy_rotor(path, b"[tiltrotator]\nrotor_boxes=[[0,1,2,3,4,5],[1]]").is_none());
+        assert!(legacy_rotor(path, b"[tiltrotator]\nrotor_boxes=[[0,1,2,3,4,'bad']]").is_none());
+    }
+    #[test]
+    fn legacy_hauler_default_only(){
+        let old=b"# [mesh] file\r\n[mesh]\r\nfile='t800.mesh'\r\n";
+        let rel="machines/hauler_t800.toml";
+        let fixed=legacy_hauler_rig(rel,old).unwrap();
+        assert!(legacy_hauler_rig(rel,&fixed).is_none());
+        assert!(legacy_hauler_rig(rel,b"[mesh]\nrig='custom.toml'\nfile='t800.mesh'").is_none());
+        assert!(legacy_hauler_rig("machines/dozer_a.toml",old).is_none());
+        assert!(legacy_hauler_rig(rel,b"[mesh]\nfile=").is_none());
+    }
+    #[test]
+    fn classes_are_additive(){
+        let out=ship_overlay(b"demo=['a']\n[items]\na=2\n",b"demo=[]\n[items]\na=3\nb=1\n").unwrap();
+        let d=std::str::from_utf8(&out).unwrap().parse::<toml::Table>().unwrap();
+        assert_eq!(d["items"]["a"].as_integer(),Some(2));
+        assert_eq!(d["items"]["b"].as_integer(),Some(1));
+        assert_eq!(d["demo"][0].as_str(),Some("a"));
+    }
+    #[test]
+    fn keep_native_settings() {
+        let out=settings_overlay(b"[walk]\nspeed=4.1\nnew_flag=true\n[hands]\noffset=36\n","dt_smooth_stride").unwrap();
+        let d=std::str::from_utf8(&out).unwrap().parse::<toml::Table>().unwrap();
+        assert_eq!(d["walk"]["new_flag"].as_bool(),Some(true));
+        assert_eq!(d["walk"]["speed"].as_float(),Some(4.65));
+        assert_eq!(d["hands"]["offset"].as_integer(),Some(36));
+        assert!(d["walk"].get("sprint").is_none());
+        let out=settings_overlay(b"sleep_ticks=8\nsubsteps=17\n","dt_loose_soil").unwrap();
+        let d=std::str::from_utf8(&out).unwrap().parse::<toml::Table>().unwrap();
+        assert_eq!(d["sleep_ticks"].as_integer(),Some(2));
+        assert_eq!(d["substeps"].as_integer(),Some(17));
+    }
+}
+
+// Older tiltrotator boxes are axis-aligned. The seventh field is the
+// rotation, not part of the six-coordinate coupler or bucket box format.
+// Apply only to delivered mod definitions, never the underlying files.
+fn legacy_rotor(rel: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+    if !(rel.starts_with("machines/") || rel.contains("/machines/")) || !rel.ends_with(".toml") {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    if !text.contains("rotor_boxes") {
+        return None;
+    }
+    let mut config = text.parse::<toml::Table>().ok()?;
+    let boxes = config.get_mut("tiltrotator")?.get_mut("rotor_boxes")?.as_array_mut()?;
+    let mut changed = false;
+    for entry in boxes {
+        let row = entry.as_array_mut()?;
+        if !matches!(row.len(), 6 | 7) || !row.iter().all(|v| v.is_integer() || v.is_float()) {
+            return None;
+        }
+        if row.len() == 6 {
+            row.push(toml::Value::Float(0.0));
+            changed = true;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    let data = toml::to_string(&config).ok()?;
+    log_once(rel, &format!("compatibility: added neutral rotor angle for {rel}"));
+    Some(data.into_bytes())
+}
+
+// Only bring over missing machine definitions from the installed class pack.
+// Existing classes, new demo lists and all other defaults belong to the current game.
+// The 0.2.0 hauler now requires a model rig even for the older, fixed-wheel
+// configurations. Use the game's native asset and leave authored rigs intact.
+fn legacy_hauler_rig(rel:&str, bytes:&[u8])->Option<Vec<u8>> {
+    let file=rel.strip_prefix("machines/hauler_")?.strip_suffix(".toml")?;
+    if file.is_empty() || file.contains('/') || file.ends_with("_rig") {return None}
+    let text=std::str::from_utf8(bytes).ok()?;
+    let config=text.parse::<toml::Table>().ok()?;
+    let mesh=config.get("mesh")?.as_table()?;
+    if mesh.contains_key("rig") || !mesh.get("file")?.as_str()?.ends_with(".mesh"){return None}
+    let mut output=String::with_capacity(text.len()+32);
+    for line in text.split_inclusive('\n') {
+        output.push_str(line);
+        if line.split('#').next()?.trim()=="[mesh]" {
+            let rest=&text[output.len()..];
+            output.push_str("rig = \"hauler_rig.toml\"\n");
+            output.push_str(rest);
+            let check=output.parse::<toml::Table>().ok()?;
+            if check["mesh"].get("rig")?.as_str()?=="hauler_rig.toml" {return Some(output.into_bytes())}
+            return None
+        }
+    }
+    None
+}
+fn ship_overlay(stock:&[u8],legacy:&[u8])->Option<Vec<u8>>{
+    let parse=|data:&[u8]| std::str::from_utf8(data).ok()?.parse::<toml::Table>().ok();
+    let mut live=parse(stock)?;
+    let old=parse(legacy)?;
+    let items=live.get_mut("items")?.as_table_mut()?;
+    for (name,definition) in old.get("items")?.as_table()? {
+        if !items.contains_key(name) {
+            items.insert(name.clone(),definition.clone());
+        }
+    }
+    Some(toml::to_string(&live).ok()?.into_bytes())
+}
+
 unsafe extern "system" fn h_read(path: *const GStr, out: *mut GStr) -> usize {
     trace("read", path);
     if menu::studio_enabled() && !prepare::checking() && path.as_ref().is_some_and(|p|p.bytes().ends_with(b"logo.png")) && rel_of(path).as_deref()==Some("ui/logo.png"){
@@ -1368,6 +1554,16 @@ unsafe extern "system" fn h_read(path: *const GStr, out: *mut GStr) -> usize {
         if let Some(Src::Enc { .. }) = st.files.get(&rel) {
             // a locked mod's file: decrypted into memory and put straight into the game's string, no file involved
             if let Some(b) = st.bytes(&rel) {
+                let mut b=b;
+                if build()==BUILD_PUBLIC5 && rel=="ship.toml" && matches!(st.files.get(&rel),Some(Src::Enc{c,..}) if st.containers[*c].0=="ship_classes"){
+                    let r=orig(path,out);
+                    if r&255==0 {return r}
+                    let Some(merged)=ship_overlay((*out).bytes(),&b) else {log_once("ship_skip","ship overlay unavailable, keeping stock");return r};
+                    b=merged;
+                }
+                if build()==BUILD_PUBLIC5 {
+                    if let Some(fixed)=legacy_hauler_rig(&rel,&b).or_else(||legacy_rotor(&rel,&b)){b=fixed;}
+                }
                 GStr::assign(out, &b);
                 SERVED.fetch_add(1, Ordering::Relaxed);
                 if let Ok(mut seen) = st.seen.lock() {
@@ -1378,12 +1574,30 @@ unsafe extern "system" fn h_read(path: *const GStr, out: *mut GStr) -> usize {
                 return 1;
             }
         } else if let Some(file) = st.disk(&rel) {
+            if build()==BUILD_PUBLIC5 {
+                for id in ["dt_smooth_stride","dt_loose_soil"] {
+                    if compatible_profile(id).is_some_and(|(name,_)|name==rel) && file.ends_with(std::path::Path::new(id).join("builds/27366926").join(&rel)) {
+                        let r=orig(path,out);
+                        if r&255!=0 && approved_profile(file,id,&rel) {
+                            if let Some(bytes)=settings_overlay((*out).bytes(),id) {
+                                GStr::assign(out,&bytes);
+                                log_once(id,&format!("profile: {id} applied to the current {rel}"));
+                            }
+                        }
+                        return r;
+                    }
+                }
+            }
             // a path outside <exe dir>/data: the game's own reader takes it from disk
             let mut p = std::mem::MaybeUninit::<GStr>::uninit();
             GStr::init(p.as_mut_ptr(), file.to_string_lossy().replace('\\', "/").as_bytes());
             let r = orig(p.as_ptr(), out);
             GStr::drop_in_place(p.as_mut_ptr());
             if r & 0xff != 0 {
+                if build()==BUILD_PUBLIC5 && rel.ends_with(".toml") {
+                    let bytes=(*out).bytes();
+                    if let Some(fixed)=legacy_hauler_rig(&rel,bytes).or_else(||legacy_rotor(&rel,bytes)){GStr::assign(out,&fixed);}
+                }
                 SERVED.fetch_add(1, Ordering::Relaxed);
                 if let Ok(mut seen) = st.seen.lock() {
                     if seen.insert(rel.clone()) {
@@ -1430,7 +1644,13 @@ unsafe extern "system" fn h_list(ret: *mut GVec, path: *const GStr) -> *mut GVec
     let (Some(st), Some(rel)) = (STATE.get(), rel_of(path)) else { return r };
     let Some(extra) = st.children.get(&rel) else { return r };
     // the names the pack gave, plus the mods', sorted as the game sorts them (by bytes), in a vector built anew
-    let n = if (*ret).begin.is_null() { 0 } else { (*ret).end.offset_from((*ret).begin) as usize };
+    let counted = build() == BUILD_PUBLIC5;
+    let n = if (*ret).begin.is_null() { 0 } else if counted {
+        if (*ret).end > (*ret).cap || (*ret).cap > isize::MAX as usize / 32 { return r; }
+        (*ret).end
+    } else {
+        ((*ret).end as *mut GStr).offset_from((*ret).begin) as usize
+    };
     let mut names: BTreeSet<Vec<u8>> = (0..n).map(|i| (*(*ret).begin.add(i)).bytes().to_vec()).collect();
     let before = names.len();
     names.extend(extra.iter().map(|s| s.as_bytes().to_vec()));
@@ -1441,15 +1661,16 @@ unsafe extern "system" fn h_list(ret: *mut GVec, path: *const GStr) -> *mut GVec
         GStr::drop_in_place((*ret).begin.add(i));
     }
     if !(*ret).begin.is_null() {
-        g_delete((*ret).begin as *mut u8, (*ret).cap as usize - (*ret).begin as usize);
+        let bytes = if counted { (*ret).cap * 32 } else { (*ret).cap - (*ret).begin as usize };
+        g_delete((*ret).begin as *mut u8, bytes);
     }
     let buf = g_new(names.len() * 32) as *mut GStr;
     for (i, s) in names.iter().enumerate() {
         GStr::init(buf.add(i), s);
     }
     (*ret).begin = buf;
-    (*ret).end = buf.add(names.len());
-    (*ret).cap = buf.add(names.len());
+    (*ret).end = if counted { names.len() } else { buf.add(names.len()) as usize };
+    (*ret).cap = (*ret).end;
     LISTED.fetch_add(1, Ordering::Relaxed);
     r
 }

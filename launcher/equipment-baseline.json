@@ -1,5 +1,5 @@
 {
-  "version": "1.5.75",
+  "version": "1.5.76",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -95,7 +95,7 @@
     "toolmesh.rs": "7defaefa10915867e2ba6f5fb7ff3b9c6975f78c1122760e93e56aa77578206b",
     "paver_grid.rs": "72815ac9f5748889060214d01b7796479f2d0821d4bc5ba53ada0b4d0007e7c3",
     "lib.rs": "68dd2117e6a83cde87d68882742c1964613550dbec50c7a6c49848e42ad9fe58",
-    "pad.rs": "f398ae968cb6093d754f96ed39373a5bf57f0fa236788654be80386c495ab9f8"
+    "pad.rs": "92ac2fdfb43242d8f2ab7f8508d39c8303eb54cbbc86c6ad3cdf2d015291a4b6"
   },
   "tests": {
     "tools-test.log": [
@@ -114,7 +114,8 @@
       "deep_blade_does_not_create_a_nose_up_impulse ... ok",
       "depot::shared_session_never_uses_solo_depot ... ok",
       "snow_keypad ... ok",
-      "steam_texture_pipeline ... ok"
+      "steam_texture_pipeline ... ok",
+      "snow_compact_controls ... ok"
     ],
     "launcher-test.log": [
       "test result: ok.",
@@ -149,14 +150,18 @@
       "Snowcat keyboard passed",
       "All eight delivered and groomed",
       "Guest check passed",
-      "Production High Pass passed"
+      "Production High Pass passed",
+      "Number row passed"
+    ],
+    "hotfix.log": [
+      "Completed independent check hotfix"
     ]
   },
   "base_version": "1.5.74",
   "steam_020": {
-    "name": "Steam-27535554-Tools.zip",
-    "size": 59969503,
-    "sha256": "1fa9a6db8c18d8f09d09701b7c3ec0be6618eb40c23f8a52a809988bbb95fba5"
+    "name": "Steam-27535554-Tools-1.5.76.zip",
+    "size": 59967035,
+    "sha256": "7cb7caceb8d8577f51cf75e83323e6bb0a00ef3f8e6d9d8cd34ea4b5f1c511e5"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -164,7 +169,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1",
+    "dt_breaker_27535554.dll": "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",

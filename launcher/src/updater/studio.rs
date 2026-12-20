@@ -429,7 +429,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.75-")
+        .prefix("v1.5.76-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();

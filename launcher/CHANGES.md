@@ -5,6 +5,16 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.76
+### Compact keyboard controls for snowcats
+- Use the number row above the letters on all eight snowcats. Num Lock is optional for these shortcuts.
+- **7** raises the tiller and **8** lowers it with automatic lift on reverse and tight turns.
+- **9** folds the selected wings in and **0** fans them out.
+- **Shift + 7** cycles both wings, left only and right only.
+- **Shift + 8** toggles trailer mode. **Shift + 9** toggles snow spray. **Shift + 0** toggles controller rumble.
+- Numpad and controller bindings still work. See Dozers and graders in the launcher controls.
+- Close Dirt Town and let the launcher finish Equipment Spawner setup. Hosts and guests should use the same version.
+
 ## 1.5.75
 ### Three Pines High Pass
 - Find **Three Pines High Pass** in the site list. The original Three Pines map and saves stay separate.

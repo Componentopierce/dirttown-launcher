@@ -2,8 +2,8 @@ pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
 pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
     (
         "dt_tools/dt_breaker_27535554.dll",
-        63681536,
-        "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1",
+        63674368,
+        "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13",
     ),
     (
         "dt_tools/mod.toml",
@@ -121,12 +121,25 @@ pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
         "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a",
     ),
 ];
-const SIZE: u64 = 59969503;
-const SHA: &str = "1fa9a6db8c18d8f09d09701b7c3ec0be6618eb40c23f8a52a809988bbb95fba5";
+const SIZE: u64 = 59967035;
+const SHA: &str = "7cb7caceb8d8577f51cf75e83323e6bb0a00ef3f8e6d9d8cd34ea4b5f1c511e5";
 use super::*;
 pub(crate) const BASE_CARD: &str =
     "7556ab1c0ea76b78a8748f8b2fe3dc7500013abff5a9a60b501bfa938f310bb3";
+const V75: &str = "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1";
+
+fn official_previous(name: &str, digest: &str) -> bool {
+    (name == "mod.toml" && digest == BASE_CARD)
+        || (name == "dt_breaker_27535554.dll" && digest == V75)
+}
+
 pub(super) fn pending(game: &Path) -> bool {
+    // A linker may produce the same length for different revisions.
+    if checked(game, RECORD).ok().and_then(|p| fs::read_to_string(p).ok())
+        .is_some_and(|receipt| receipt.contains(V75))
+    {
+        return true;
+    }
     PAYLOAD.iter().any(|(rel, len, _)| {
         !fs::metadata(game.join("mods").join(rel)).is_ok_and(|m| m.len() == *len)
     })
@@ -152,7 +165,7 @@ pub(super) fn stage(
         if exists {
             let disk = sha_file(&target)?;
             if disk != hash {
-                if name != "mod.toml" || disk != BASE_CARD {
+                if !official_previous(name, &disk) {
                     return Err(format!(
                         "Custom {name} preserved. Restore the official Tools before updating."
                     ));
@@ -168,7 +181,7 @@ pub(super) fn stage(
             .filter(|r| r.get("path").and_then(|v| v.as_str()) == Some(name))
         {
             let old = entry.get("sha256").and_then(|v| v.as_str()).unwrap_or("");
-            if found || (old != hash && !(name == "mod.toml" && old == BASE_CARD)) {
+            if found || (old != hash && !official_previous(name, old)) {
                 return Err(format!("Unexpected inventory for {name}"));
             }
             found = true;
@@ -193,8 +206,8 @@ pub(super) fn stage(
             game,
             pr,
             cancel,
-            "Steam-27535554-Tools.zip",
-            "v1.5.75",
+            "Steam-27535554-Tools-1.5.76.zip",
+            "v1.5.76",
             SIZE,
             SHA,
         )?;

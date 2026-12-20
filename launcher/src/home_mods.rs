@@ -84,7 +84,9 @@ pub fn carriers(game: &Path) -> Vec<(String, PathBuf)> {
 
 /// At the launcher's start and after a setup, update or FIX MY INSTALL. Some(what it did) when it did anything.
 pub fn sync(game: &Path) -> Option<String> {
-    sync_to(game, &native_to(game))
+    let mut notes = crate::equipment_020::repair(game);
+    notes.extend(sync_to(game, &native_to(game)));
+    (!notes.is_empty()).then(|| notes.join(" "))
 }
 
 pub fn sync_to(game: &Path, to: &NativeTo) -> Option<String> {

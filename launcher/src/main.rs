@@ -50,6 +50,7 @@ mod crew;
 mod gui;
 mod home_mods;
 mod cat_native;
+mod equipment_020;
 mod locked;
 mod news;
 mod notes;
@@ -317,6 +318,7 @@ fn cli(args: &[String]) -> Res<()> {
         "setup-verify" => {
             need_closed(&game)?;
             let h = guard::check(&game, &pr, false)?;
+            equipment_020::check_map(&game)?;
             if !h.applicable || !h.plugin || !h.loader {
                 return Err("Equipment Spawner needs the matching Tools and loader.".into());
             }

@@ -78,7 +78,7 @@ pub fn needs(game: &Path, mods: &[ModEntry]) -> BTreeMap<String, Vec<Need>> {
                         _ => continue,
                     };
                     for r in rows {
-                        if let (Some(k), true, true) = (r.get("kind").and_then(|k| k.as_str()), r.contains_key("x"), r.contains_key("file")) {
+                        if let (Some(k), true, true) = (r.get("kind").and_then(|k| k.as_str()), r.contains_key("x"), r.contains_key("file") || r.contains_key("z")) {
                             refs.push(format!("machines/{cls}_{k}.toml"));
                         }
                     }
@@ -87,7 +87,8 @@ pub fn needs(game: &Path, mods: &[ModEntry]) -> BTreeMap<String, Vec<Need>> {
             for name in refs.into_iter().collect::<BTreeSet<_>>() {
                 let base = name.rsplit('/').next().unwrap_or(&name).to_string();
                 let mut cands = vec![if dir.is_empty() { name.clone() } else { format!("{dir}/{name}") }];
-                if machine_cfg {
+                // A site's machine may be supplied by a global machines/ entry.
+                if machine_cfg || (site_file && name.starts_with("machines/")) {
                     cands.push(format!("machines/{base}"));
                 }
                 if cands.iter().any(|c| mine.contains(c) || pack.contains(c)) {

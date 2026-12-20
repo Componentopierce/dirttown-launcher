@@ -1,5 +1,5 @@
 {
-  "version": "1.5.77",
+  "version": "1.5.78",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -70,7 +70,7 @@
     "item_skin.rs": "08ebf921db3f75268ced8b09cd5f992b4c14d9dffbcee5e06f9e2403d5a47ea3",
     "lighting.rs": "5a3948a16753d7ef3413a36d3360fba790ff85e520dfdef8aec4aa631813822f",
     "machine_view.rs": "f82a55c761e6e3629ea1ccaae8bf93715f8a48b0e43405357c42ec6eb4bfe2df",
-    "spawner.rs": "b01541d603727bc2b06a191a01c99cdfcb357d61482d559ccbee9a738806eb9c",
+    "spawner.rs": "03326a9eda866214464ed838f64bff1647b0acb7abc27db914754785867e812f",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4a567a936d8f0f42eaf1b62d2b18a15870e11dcf7d314d425b32f23040cccd70",
     "heli.rs": "1ed3eedb64cd6d924932b38462082572d941941ce39c5920a005480251adf355",
@@ -94,8 +94,9 @@
     "smooth_grading.rs": "14a38c4299ac18505c99d71e1df7ca68678ef03209197feeb8e4ca3c9e0c8f53",
     "toolmesh.rs": "7defaefa10915867e2ba6f5fb7ff3b9c6975f78c1122760e93e56aa77578206b",
     "paver_grid.rs": "72815ac9f5748889060214d01b7796479f2d0821d4bc5ba53ada0b4d0007e7c3",
-    "lib.rs": "68dd2117e6a83cde87d68882742c1964613550dbec50c7a6c49848e42ad9fe58",
-    "pad.rs": "92ac2fdfb43242d8f2ab7f8508d39c8303eb54cbbc86c6ad3cdf2d015291a4b6"
+    "lib.rs": "8583b4576514574ded33c78058221f984a795fb27b1af63d31b74f2864befe84",
+    "pad.rs": "92ac2fdfb43242d8f2ab7f8508d39c8303eb54cbbc86c6ad3cdf2d015291a4b6",
+    "coupler.rs": "0cc8fd7414ccd5f58cefcfe5d0bfb955fb66265cada8a8c033f0401adc2fee74"
   },
   "tests": {
     "tools-test.log": [
@@ -115,7 +116,8 @@
       "depot::shared_session_never_uses_solo_depot ... ok",
       "snow_keypad ... ok",
       "steam_texture_pipeline ... ok",
-      "snow_compact_controls ... ok"
+      "snow_compact_controls ... ok",
+      "invalid_excavator_marker_is_ignored ... ok"
     ],
     "launcher-test.log": [
       "test result: ok.",
@@ -155,13 +157,17 @@
     ],
     "hotfix.log": [
       "Completed independent check hotfix"
+    ],
+    "offxe8.log": [
+      "All three buckets fitted",
+      "Passed offxe8"
     ]
   },
   "base_version": "1.5.74",
   "steam_020": {
-    "name": "Steam-27535554-Tools-1.5.76.zip",
-    "size": 59967035,
-    "sha256": "7cb7caceb8d8577f51cf75e83323e6bb0a00ef3f8e6d9d8cd34ea4b5f1c511e5"
+    "name": "Steam-27535554-Tools-1.5.78.zip",
+    "size": 59967546,
+    "sha256": "80b97639e6bc803915d9c73805a0c6a0051b371006ee5bccb60924817f61c509"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -169,7 +175,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13",
+    "dt_breaker_27535554.dll": "5845450e41dee3c404d59a83a9e3756131099a2bea16c0111ec603b317703bb5",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",

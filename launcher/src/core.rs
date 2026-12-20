@@ -1396,7 +1396,8 @@ pub fn list_mods(game: &Path) -> Vec<ModEntry> {
 /// The same for any mods folder (a server profile's, 2026-11-29).
 pub fn list_mods_in(mods: &Path) -> Vec<ModEntry> {
     let mods = mods.to_path_buf();
-    let folders = mod_folders(&mods);
+    let mut folders = mod_folders(&mods);
+    folders.retain(|id| id != "grader120m" || !crate::equipment_020::empty_grader(&mods));
     let lo_path = mods.join("loadorder.toml");
     let lo: LoadOrder = fs::read_to_string(&lo_path).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
     let no_file = !lo_path.is_file();

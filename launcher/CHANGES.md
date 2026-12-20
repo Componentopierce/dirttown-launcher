@@ -5,6 +5,18 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.78
+### Equipment and Emberfall Valley
+- Repairs the original loose ZX350, ZX670 and ZX870 files on Steam build 27535554. Open the launcher with Dirt Town closed.
+- Backs up matching files and keeps disabled machines off. Edited machines and the separate ZX870LC stay unchanged.
+- Hides the empty 120M grader entry. A populated grader folder still appears.
+- Finds map variants even when the map omits a file name. Toggle Emberfall Valley off and on to enable installed providers.
+- Install any missing machines or leave Emberfall off before launching.
+- Optional XeSS Frame Generation 0.1.2 for DirectX 12 is attached separately. Import the .dtpack in Packs with Dirt Town closed.
+- Review the native plugin prompt. Ctrl+F10 toggles the FPS counter and Ctrl+F11 toggles generation.
+- Checks for returned excavators during bucket swaps. Let Equipment Spawner finish updating before playing.
+- Host and guests should use matching versions and enabled machines.
+
 ## 1.5.77
 ### CAT machine compatibility
 - Restores the CAT 6090 FS and AP655F paver on Windows Steam build 27535554.

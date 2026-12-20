@@ -2,8 +2,8 @@ pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
 pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
     (
         "dt_tools/dt_breaker_27535554.dll",
-        63674368,
-        "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13",
+        63676416,
+        "5845450e41dee3c404d59a83a9e3756131099a2bea16c0111ec603b317703bb5",
     ),
     (
         "dt_tools/mod.toml",
@@ -121,22 +121,23 @@ pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
         "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a",
     ),
 ];
-const SIZE: u64 = 59967035;
-const SHA: &str = "7cb7caceb8d8577f51cf75e83323e6bb0a00ef3f8e6d9d8cd34ea4b5f1c511e5";
+const SIZE: u64 = 59967546;
+const SHA: &str = "80b97639e6bc803915d9c73805a0c6a0051b371006ee5bccb60924817f61c509";
 use super::*;
 pub(crate) const BASE_CARD: &str =
     "7556ab1c0ea76b78a8748f8b2fe3dc7500013abff5a9a60b501bfa938f310bb3";
+const V76: &str = "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13";
 const V75: &str = "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1";
 
 fn official_previous(name: &str, digest: &str) -> bool {
     (name == "mod.toml" && digest == BASE_CARD)
-        || (name == "dt_breaker_27535554.dll" && digest == V75)
+        || (name == "dt_breaker_27535554.dll" && (digest == V75 || digest == V76))
 }
 
 pub(super) fn pending(game: &Path) -> bool {
     // A linker may produce the same length for different revisions.
     if checked(game, RECORD).ok().and_then(|p| fs::read_to_string(p).ok())
-        .is_some_and(|receipt| receipt.contains(V75))
+        .is_some_and(|receipt| receipt.contains(V75) || receipt.contains(V76))
     {
         return true;
     }
@@ -206,8 +207,8 @@ pub(super) fn stage(
             game,
             pr,
             cancel,
-            "Steam-27535554-Tools-1.5.76.zip",
-            "v1.5.76",
+            "Steam-27535554-Tools-1.5.78.zip",
+            "v1.5.78",
             SIZE,
             SHA,
         )?;

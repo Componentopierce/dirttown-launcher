@@ -314,6 +314,9 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
     if crate::updater::studio::supported(game) {
         crate::machine_setups::check_kit(game)?;
         if launch {
+            crate::equipment_020::check_map(game)?;
+        }
+        if launch {
             crate::machine_setups::refresh(game)?;
         } else {
             crate::machine_setups::validate(game, &list_mods(game), false)?;

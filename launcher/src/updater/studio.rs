@@ -13,8 +13,9 @@ mod paving;
 mod soil;
 mod stride;
 mod xl;
-const ARCHIVE: &str = "Machine-Art-1.5.73.zip";
+const ARCHIVE: &str = "Machine-Art-1.5.74.zip";
 const HASH: &str = "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111";
+const V73: &str = "6e57756bf9813df51ef5b3cceef249f03e90eb300f627b675240602e4c0c029d";
 const V72: &str = "06399ad7a299c1c0c232b5f655faa096124c62bebcdc28313ec47144efa7f362";
 const V71: &str = "26617994699a4d60700948b85fd7054aeb75950aa35ce009ba41047a5c3c3c40";
 const V69: &str = "e40906f12fb765cc6362881ebd069d2eeb0f66d18e23bccfadc431cfe8e76234";
@@ -37,8 +38,8 @@ const V54: &str = "90c723a6facc61cb2f24212e92b8a28639225ffbc20063c485ce3c7b68f8f
 const PRE_FLIGHT: &str = "d14f27deec34e44f2d1d9556c03911218402426702ce921ba0e9ea79ced53ea7";
 const V53: &str = "f4f177c8113f21f9ce089077e04f12f181de71559aaa2031b4e246142cd6479c";
 const MP2: &str = "f3ac5928021e2919a127174486434b84292f8c1353a289fd7fd7f7b27de82ff7";
-const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.73.zip";
-const TOOLS_HASH: &str = "aac4615b3903e182d520fd687b6eb105db0192a70b2b98f5055a0584cb37bc5c";
+const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.74.zip";
+const TOOLS_HASH: &str = "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
@@ -189,7 +190,7 @@ pub fn pending(game: &Path) -> bool {
             || boneyard::pending(game)
             // The 1.5.60 and 1.5.59 DLLs have the same byte length.
             || checked(game, RECORD).ok().and_then(|p| fs::read_to_string(p).ok())
-                .is_some_and(|record| record.contains(V59) || record.contains(V60) || record.contains(V61) || record.contains(V62) || record.contains(V63) || record.contains(V64) || record.contains(V65) || record.contains(V66) || record.contains(V68) || record.contains(V69) || record.contains(V71) || record.contains(V72))
+                .is_some_and(|record| record.contains(V59) || record.contains(V60) || record.contains(V61) || record.contains(V62) || record.contains(V63) || record.contains(V64) || record.contains(V65) || record.contains(V66) || record.contains(V68) || record.contains(V69) || record.contains(V71) || record.contains(V72) || record.contains(V73))
             || timber_pending(game)
             || files().any(|(p, n, _)| !fs::metadata(game.join(p)).is_ok_and(|v| v.len() == n))
             || !fs::metadata(game.join("version.dll"))
@@ -197,9 +198,9 @@ pub fn pending(game: &Path) -> bool {
 }
 fn archive(game: &Path, pr: &Progress, cancel: &AtomicBool, tools: bool) -> Res<PathBuf> {
     let (name, tag, size, hash) = if tools {
-        (TOOLS_ARCHIVE, "v1.5.73", 63269714, TOOLS_HASH)
+        (TOOLS_ARCHIVE, "v1.5.74", 63268455, TOOLS_HASH)
     } else {
-        (ARCHIVE, "v1.5.73", 140719839, HASH)
+        (ARCHIVE, "v1.5.74", 140719839, HASH)
     };
     let asset = Asset {
         name: name.into(),
@@ -307,7 +308,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let old = sha_file(&checked(game, DLL_PATH)?)?;
     let (_, size, hash) = files().last().unwrap();
-    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V68, V69, V71, V72, hash].contains(&old.as_str()) {
+    if ![OLD, BETA, MP2, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V68, V69, V71, V72, V73, hash].contains(&old.as_str()) {
         return Err(
             "Unrecognized Tools plugin. Use Set Up Mods before installing Equipment Spawner."
                 .into(),
@@ -412,7 +413,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let root = game.join("Spawner backups");
     fs::create_dir_all(&root).map_err(err)?;
     let backup = tempfile::Builder::new()
-        .prefix("v1.5.73-")
+        .prefix("v1.5.74-")
         .tempdir_in(root)
         .map_err(err)?
         .keep();

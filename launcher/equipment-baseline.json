@@ -1,19 +1,19 @@
 {
-  "version": "1.5.73",
+  "version": "1.5.74",
   "tools": {
-    "name": "Equipment-Spawner-Tools-1.5.73.zip",
-    "sha256": "aac4615b3903e182d520fd687b6eb105db0192a70b2b98f5055a0584cb37bc5c",
-    "size": 63269714
+    "name": "Equipment-Spawner-Tools-1.5.74.zip",
+    "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
+    "size": 63268455
   },
   "art": {
-    "name": "Machine-Art-1.5.73.zip",
+    "name": "Machine-Art-1.5.74.zip",
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
   "loader": "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa",
-  "dll_size": 63588864,
+  "dll_size": 63588352,
   "members": {
-    "Tools.dll": "6e57756bf9813df51ef5b3cceef249f03e90eb300f627b675240602e4c0c029d",
+    "Tools.dll": "75a6bbfdd065ceec3387370313aac615390f16183575da0dbcce1b2fc6a7236d",
     "ap655f_finish/mod.toml": "dd2599c2be14a29cc22bbd8ed01ff6475ea0b6dea5887586ab23c50952d01aa2",
     "ap655f_finish/mod.dtenc": "0cca9437d3f8c1cc8d61d7decbe1eb6a8dda58b50d8786e17fad3ff48543f124",
     "dt_tools/CREDITS_chainsaw.txt": "938f8cb59242973a8c093c0a4c8873a81edc6e89d83af23805b8cd4aad95221a",
@@ -43,7 +43,8 @@
     "BETA": "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c",
     "V69": "e40906f12fb765cc6362881ebd069d2eeb0f66d18e23bccfadc431cfe8e76234",
     "V71": "26617994699a4d60700948b85fd7054aeb75950aa35ce009ba41047a5c3c3c40",
-    "V72": "06399ad7a299c1c0c232b5f655faa096124c62bebcdc28313ec47144efa7f362"
+    "V72": "06399ad7a299c1c0c232b5f655faa096124c62bebcdc28313ec47144efa7f362",
+    "V73": "6e57756bf9813df51ef5b3cceef249f03e90eb300f627b675240602e4c0c029d"
   },
   "catalogs": {
     "official_1545.tsv": "75ff3fc90d168fcba90c87452edeab3651b86e676bdb21e78c8c8b02fe2119b7",
@@ -60,7 +61,7 @@
     "workshop_disk.rs": "85bf4aebd1eb1c5febed735c694cd5446006ae79d88971fd700dd0ea43042336",
     "workshop_site.rs": "75202c118d0cf73b48bae84fd47728cfb639b57344b109363ecda1d3b083020e",
     "cards.rs": "ee4e6512ca503f804047a5ad65a825216c8f36357cbf6c08ec3803cf965fe69a",
-    "depot.rs": "9cafd72d221981bd6515d76c5f9c147f4aafc02892a6dd320f9d474050ef39c0",
+    "depot.rs": "b89a0a9df6f1f3ca5e8748ad8329b100547e23fe062c8cf3587449f8c9c44445",
     "factory.rs": "2e3a621b744714d33a59db4a67701990c93ce706e335df26fe9c9fb56b660d90",
     "finish.rs": "5de30859578a9e55d419f609367293eecfb3c23203a7284befa381cb31743c95",
     "garage.rs": "4afd53f9cd2617a16a3834e3ecd1d23ee8c23bce4fb49814fa3e4532bd35e596",
@@ -79,7 +80,7 @@
     "hold_consts.rs": "f412f89645af25175fe55a5055bdbdb7fa80028485a3f1bb880bb67fdf5c21ad",
     "saw_logic.rs": "89f6989fd2caee765fbc270889918e10692b99ffaca1f0ac97e36d7c93b2b6e7",
     "xl_wood.rs": "d426995aeeab6f25e2a9c17ee056456ac7b2f5cb4abf5136c38bd7c26328ffe8",
-    "xl_stability.rs": "032b3f2c42ba3ce5a70506083adf20042a0c41dc1c55abdce39efd8e0aebfb88",
+    "xl_stability.rs": "36199fa1398a0d2e777010c95772ba27a119628138b625c03d955895f15243d1",
     "radio_globe.rs": "6d5ee8d1970d43da8ccd0732e86365d4a828e53afaccc562961433d2bdfd7e12",
     "blade_fill.rs": "6a3ed12cd1941a80a4f89b78f0b0e4d0c6986b963509111330b0ca17302b5941",
     "needles.rs": "9906e9d6ae40c1f20ecafd764ed276e9acbf99b3f8570922384061f893fed044",
@@ -101,7 +102,9 @@
       "grade_hold::tests::separate_xl_history ... ok",
       "lock_tests::exact_scope ... ok",
       "lock_tests::wheel_roundtrip ... ok",
-      "lock_tests::firm_dirt_only ... ok"
+      "lock_tests::firm_dirt_only ... ok",
+      "deep_blade_does_not_create_a_nose_up_impulse ... ok",
+      "depot::shared_session_never_uses_solo_depot ... ok"
     ],
     "launcher-test.log": [
       "test result: ok."

@@ -5,6 +5,20 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.74
+### Multiplayer equipment
+- Fixed stock station deliveries appearing as different modded machines on other players' screens.
+- Multiplayer no longer uses your solo depot history. Pick a named model in the spawner to request that variant.
+- Update the host and all guests. If a machine already looks wrong, put it away and request it again.
+- Shop prices, ownership and station availability rules are unchanged.
+
+### XL dozers
+- Reduced nose lift on the standard XL and Boneyard XL when cutting below the surrounding ground.
+- Impact damping stays active. Keep the optional XL Hillside preview disabled when using the standard suspension.
+
+### Installation
+- On Windows Steam build 27366926, open the updated launcher and let equipment setup finish before starting Dirt Town.
+
 ## 1.5.73
 ### XL dozer
 - The standard XL gets suspension travel and firmer dirt support only when auto grade and tilt are both locked.

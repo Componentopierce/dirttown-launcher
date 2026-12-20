@@ -140,6 +140,9 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
             .filter(|_| installed.contains(id))
         {
             if let Some(h) = &home {
+                let (len, hash) = crate::cat_native::definition(id, current.then_some(27535554))
+                    .filter(|d| d.file == sub && d.original == hash)
+                    .map_or((len, hash), |d| (d.size, d.current));
                 jobs.push((
                     id,
                     format!("Local copy of {id}/{sub}"),

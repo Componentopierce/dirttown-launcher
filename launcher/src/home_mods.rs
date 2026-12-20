@@ -109,6 +109,14 @@ fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String
         && !crate::guard::native_source_ok(id,&want){
         return Err("The official source files changed. Use Fix My Install before copying them.".into());
     }
+    // Validate the untouched carrier against its package first. Only the
+    // installed data-home definition and its receipt use the 0.2.0 digest.
+    let cat = crate::cat_native::definition(id, crate::core::which_game(game).map(|g| g.build))
+        .filter(|d| want.get(d.file).is_some_and(|h| h == d.original));
+    let mut want = want;
+    if let Some(d) = cat {
+        want.insert(d.file.to_owned(), d.current.to_owned());
+    }
     let mods = home.join("mods");
     let target = mods.join(id);
     let mut note = String::new();
@@ -119,6 +127,17 @@ fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String
                 write_record(game, id, &want)?;
             }
             return Ok(None);
+        }
+        if let Some(d) = cat {
+            // When every file matches the old official package, replace just
+            // the single TOML with an atomic write. Never rewrite its meshes.
+            let mut before = want.clone();
+            before.insert(d.file.to_owned(), d.original.to_owned());
+            if have == before {
+                d.convert(&target)?;
+                write_record(game, id, &want)?;
+                return Ok(Some(format!("Updated {id} for Dirt Town 0.2.0.")));
+            }
         }
         if read_record(game, id).as_ref() == Some(&have) {
             fs::remove_dir_all(&target).map_err(e(&format!("replacing {id} in your game data folder")))?;
@@ -134,7 +153,12 @@ fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String
     if tmp.exists() {
         fs::remove_dir_all(&tmp).map_err(e("clearing .incoming_launcher"))?;
     }
-    let r = copy_dir(src, &tmp.join(id)).and_then(|_| fs::rename(tmp.join(id), &target).map_err(e(&format!("putting {id} in your game data folder"))));
+    let r = copy_dir(src, &tmp.join(id)).and_then(|_| {
+        if let Some(d) = cat {
+            d.convert(&tmp.join(id))?;
+        }
+        fs::rename(tmp.join(id), &target).map_err(e(&format!("putting {id} in your game data folder")))
+    });
     fs::remove_dir_all(&tmp).ok();
     r?;
     write_record(game, id, &want)?;

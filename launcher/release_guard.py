@@ -99,7 +99,7 @@ def main():
         src = (ROOT / "src/updater/studio" / (group + ".rs")).read_text(encoding="utf8")
         for pin in ("name", "size", "sha256"):
             require(str(entry[pin]) in src, f"Review the {group} {pin} pin")
-        tag = "1.5.75" if group == "high_pass" else version
+        tag = {"high_pass": "1.5.75", "steam_020": "1.5.76"}[group]
         require(f'"v{tag}"' in src, f"Review the {group} download tag")
         if args.build:
             check_package(args.build, entry["name"], entry["sha256"], entry["size"])

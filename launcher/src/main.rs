@@ -49,6 +49,7 @@ mod perf_settings;
 mod crew;
 mod gui;
 mod home_mods;
+mod cat_native;
 mod locked;
 mod news;
 mod notes;
@@ -308,7 +309,10 @@ fn cli(args: &[String]) -> Res<()> {
     let pr = Progress::default();
     match cmd {
         #[cfg(feature = "spawner-studio")]
-        "setup-spawner" => println!("{}",updater::studio::install(&game,&pr,&std::sync::atomic::AtomicBool::new(false))?),
+        "setup-spawner" => {
+            println!("{}",updater::studio::install(&game,&pr,&std::sync::atomic::AtomicBool::new(false))?);
+            if let Some(msg) = home_mods::sync(&game) { println!("{msg}"); }
+        }
         #[cfg(feature = "spawner-studio")]
         "setup-verify" => {
             need_closed(&game)?;

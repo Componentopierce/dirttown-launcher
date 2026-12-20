@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.77
+### CAT machine compatibility
+- Restores the CAT 6090 FS and AP655F paver on Windows Steam build 27535554.
+- Close Dirt Town and reopen the updated launcher. It updates the game copies of both enabled machines.
+- Original mod packages and saves stay in place. Use matching versions on the host and guests.
+
 ## 1.5.76
 ### Compact keyboard controls for snowcats
 - Use the number row above the letters on all eight snowcats. Num Lock is optional for these shortcuts.

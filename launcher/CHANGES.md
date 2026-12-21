@@ -9,8 +9,9 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 ### Shared Equipment Spawner queue
 - Fixes guest delivery requests on Steam build 27535554. The host can enable Guests in Equipment Spawner.
 - The host delivers machines in the order requests arrive. Guests see their queue position and the result of each request.
-- Deliveries start at least 48 simulation ticks apart, about 0.8 seconds at normal speed. Up to 32 orders can wait in the queue.
-- If a delivery fails, the queue moves on. Map restrictions and the game's material-container limit still apply. Put away unused equipment if the site is full.
+- Deliveries start at least 48 simulation ticks apart, about 0.8 seconds at normal speed.
+- Up to 32 orders can wait. If a delivery fails, the queue moves on.
+- Map restrictions and the game's material-container limit still apply. Put away unused equipment if the site is full.
 
 ### Updating for multiplayer
 - Close Dirt Town and update the launcher on every PC. Let Equipment Spawner finish updating before hosting or joining.

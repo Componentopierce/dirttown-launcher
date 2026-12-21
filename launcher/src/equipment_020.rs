@@ -283,6 +283,8 @@ fn plain(p: &Path) -> bool {
     }
     meta.is_file() && !meta.is_symlink()
 }
+pub(crate) const EMPTY_GRADER_CARD: &str = "f10e6c4bce6700708d8a10360ab842dc3e9b2ac23e3b62935dddfac7dde1c246";
+
 pub fn empty_grader(mods: &Path) -> bool {
     let d = mods.join("grader120m");
     let p = d.join("mod.toml");
@@ -290,7 +292,7 @@ pub fn empty_grader(mods: &Path) -> bool {
         && plain(&p)
         && fs::read_dir(d).is_ok_and(|ls| ls.count() == 1)
         && sha_file(&p).as_deref()
-            == Ok("f10e6c4bce6700708d8a10360ab842dc3e9b2ac23e3b62935dddfac7dde1c246")
+            == Ok(EMPTY_GRADER_CARD)
 }
 
 fn replace(game: &Path, p: &Path, before: &[u8], after: &[u8]) -> Res<()> {

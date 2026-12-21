@@ -1,5 +1,5 @@
 {
-  "version": "1.5.79",
+  "version": "1.5.80",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -129,6 +129,8 @@
     ],
     "launcher-test.log": [
       "test result: ok.",
+      "setup_counts_only_the_installed_hidden_card ... ok",
+      "setup_still_requires_changed_or_populated_grader_packs ... ok",
       "high_pass_fresh_install ... ok",
       "high_pass_preserves_existing_mods_and_disabled_cats ... ok"
     ],

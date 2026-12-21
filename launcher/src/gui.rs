@@ -114,6 +114,7 @@ struct Loaded {
     home_mods: Option<(PathBuf, Vec<GameMod>)>,
     /// a release base pack's mods are installed (1.5.25: Packs > IMPORT A PACK counts, not only a file beside the launcher)
     base_installed: bool,
+    hidden_grader: bool,
 }
 struct Job {
     title: String,
@@ -625,6 +626,25 @@ pub fn report_for(game: &std::path::Path) -> String {
 fn beeper_home(game: &std::path::Path) -> Option<std::path::PathBuf> {
     crate::spawns::homes_all(game).into_iter()
         .max_by_key(|h| std::fs::metadata(h.join("settings.machine.toml")).and_then(|m| m.modified()).ok())
+}
+
+// The base pack still ships the empty grader card. The library hides it, but
+// setup must account for it only when the matching card is actually on disk.
+fn missing_pack_entry(
+    set: &[(PathBuf, PackManifest)],
+    installed: &BTreeSet<String>,
+    hidden_grader: bool,
+) -> bool {
+    set.iter().flat_map(|(_, pack)| &pack.mods).any(|entry| {
+        if installed.contains(&entry.id) {
+            return false;
+        }
+        let placeholder = hidden_grader
+            && entry.id == "grader120m"
+            && matches!(entry.files.as_slice(), [card] if card.path == "mod.toml"
+                && card.size == 267 && card.sha256 == crate::equipment_020::EMPTY_GRADER_CARD);
+        !placeholder
+    })
 }
 
 /// Whether the start page sets mods up by itself: a fresh install, a public Tools-only install (1.5.4), or (1.5.7) an
@@ -1463,9 +1483,9 @@ impl App {
         if !set.iter().all(|(_, m)| is_release(m) || public_tools_update(m) || crate::core::staging_tools_needs_base(m)) {
             return;
         }
-        let missing = d.tools_missing || (base_needed_in(&set) && !d.base_installed) || set.iter().any(|(_, m)| {
-            m.mods.iter().any(|wanted| !d.mods.iter().any(|installed| installed.id == wanted.id))
-        });
+        let installed = d.mods.iter().map(|m| m.id.clone()).collect();
+        let missing = d.tools_missing || (base_needed_in(&set) && !d.base_installed)
+            || missing_pack_entry(&set, &installed, d.hidden_grader);
         let release = self.update.clone().filter(|r| r.pack.is_some());
         if !missing && release.is_none() {
             return;
@@ -1517,8 +1537,9 @@ impl App {
             let deps = crate::deps::needs(&game, &mods);
             let native_here = if native_to_for(&game, state_build(&state)) == NativeTo::Install { Vec::new() } else { native_in_install(&game) };
             let home_mods = data_home(&game).map(|h| { let m = game_mods_in(&h); (h, m) });
+            let hidden_grader = crate::equipment_020::empty_grader(&game.join("mods"));
             let base_installed = crate::core::base_installed(&game.join("mods"));
-            let _ = tx.send(Loaded { #[cfg(feature = "spawner-studio")] studio_pending: crate::updater::studio::pending(&game), health: crate::guard::audit(&game,false,&Progress::default()), tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed });
+            let _ = tx.send(Loaded { #[cfg(feature = "spawner-studio")] studio_pending: crate::updater::studio::pending(&game), health: crate::guard::audit(&game,false,&Progress::default()), tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed, hidden_grader });
         });
         self.loading = Some(rx);
     }
@@ -1529,6 +1550,7 @@ impl App {
         self.stamp_result=None;
         if let (Some(g), Some(d)) = (&self.game, self.data.as_mut()) {
             d.mods = list_mods(g);
+            d.hidden_grader = crate::equipment_020::empty_grader(&g.join("mods"));
         }
     }
     fn run_job(&mut self, title: &str, f: impl FnOnce(&Progress) -> Res<String> + Send + 'static) {
@@ -1703,7 +1725,7 @@ impl App {
             let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
             let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
             let set = release_set_from(&self.bundled_ok(), &d.state);
-            let missing = (d.tools_missing && installed.contains("dt_tools")) || (base_needed_in(&set) && !d.base_installed) || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            let missing = (d.tools_missing && installed.contains("dt_tools")) || (base_needed_in(&set) && !d.base_installed) || missing_pack_entry(&set, &installed, d.hidden_grader);
             d.state.stock() && sl_ok && !missing && d.mods.iter().any(|m| m.on)
         });
         // 2026-12-06, a player's v1.3.0 screenshot: no pack beside the exe (the .exe downloaded alone) and no mods in
@@ -1785,7 +1807,7 @@ impl App {
             let fitting = set.last().cloned();
             let base_missing = base_needed_in(&set) && !d.base_installed;
             let tools_gap = d.tools_missing && installed.contains("dt_tools");
-            let pack_missing = tools_gap || base_missing || set.iter().any(|(_, m)| m.mods.iter().any(|x| !installed.contains(&x.id)));
+            let pack_missing = tools_gap || base_missing || missing_pack_entry(&set, &installed, d.hidden_grader);
             // ---------------- 2. set up, then play: the yellow job ticket
             paper(ui, TICKET, |ui| {
                 ui.set_width(ui.available_width());
@@ -4257,6 +4279,50 @@ impl eframe::App for App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod setup_tests {
+    use super::*;
+
+    fn grader() -> PackMod {
+        PackMod {
+            id: "grader120m".into(),
+            files: vec![PackFile {
+                path: "mod.toml".into(),
+                size: 267,
+                sha256: crate::equipment_020::EMPTY_GRADER_CARD.into(),
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn missing(mods: Vec<PackMod>, hidden: bool, ids: &[&str]) -> bool {
+        let installed = ids.iter().map(|s| s.to_string()).collect();
+        let mut pack = PackManifest::default();
+        pack.mods = mods;
+        missing_pack_entry(&[(PathBuf::new(), pack)], &installed, hidden)
+    }
+
+    #[test]
+    fn setup_counts_only_the_installed_hidden_card() {
+        assert!(!missing(vec![grader()], true, &[]));
+        assert!(missing(vec![grader()], false, &[]));
+        let tools = PackMod { id: "dt_tools".into(), ..Default::default() };
+        assert!(missing(vec![grader(), tools.clone()], true, &[]));
+        assert!(!missing(vec![grader(), tools], true, &["dt_tools"]));
+    }
+
+    #[test]
+    fn setup_still_requires_changed_or_populated_grader_packs() {
+        let mut updated = grader();
+        updated.files[0].sha256 = "0".repeat(64);
+        assert!(missing(vec![updated], true, &[]));
+        let mut full = grader();
+        full.files.push(PackFile { path: "model.mesh".into(), size: 1, sha256: "0".repeat(64) });
+        assert!(missing(vec![full.clone()], true, &[]));
+        assert!(!missing(vec![full], false, &["grader120m"]));
     }
 }
 

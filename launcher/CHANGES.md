@@ -5,6 +5,17 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.79
+### Shared Equipment Spawner queue
+- Fixes guest delivery requests on Steam build 27535554. The host can enable Guests in Equipment Spawner.
+- The host delivers machines in the order requests arrive. Guests see their queue position and the result of each request.
+- Deliveries start at least 48 simulation ticks apart, about 0.8 seconds at normal speed. Up to 32 orders can wait in the queue.
+- If a delivery fails, the queue moves on. Map restrictions and the game's material-container limit still apply. Put away unused equipment if the site is full.
+
+### Updating for multiplayer
+- Close Dirt Town and update the launcher on every PC. Let Equipment Spawner finish updating before hosting or joining.
+- Use matching versions and enabled equipment. The host keeps control of guest permissions.
+
 ## 1.5.78
 ### Equipment and Emberfall Valley
 - Repairs the original loose ZX350, ZX670 and ZX870 files on Steam build 27535554. Open the launcher with Dirt Town closed.

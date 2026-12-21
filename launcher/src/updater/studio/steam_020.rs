@@ -2,8 +2,8 @@ pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
 pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
     (
         "dt_tools/dt_breaker_27535554.dll",
-        63676416,
-        "5845450e41dee3c404d59a83a9e3756131099a2bea16c0111ec603b317703bb5",
+        63619072,
+        "9145aaf9982628dd2e1aa665e9800f3ab9e7da8eb60cbd433eb4ad0f9585c01f",
     ),
     (
         "dt_tools/mod.toml",
@@ -121,23 +121,27 @@ pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
         "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a",
     ),
 ];
-const SIZE: u64 = 59967546;
-const SHA: &str = "80b97639e6bc803915d9c73805a0c6a0051b371006ee5bccb60924817f61c509";
+const SIZE: u64 = 59947101;
+const SHA: &str = "7f49fe767c4f345f4a57ebd45bea41fe4ef5caac0b0afc48b6f78e38c6d70a8a";
 use super::*;
 pub(crate) const BASE_CARD: &str =
     "7556ab1c0ea76b78a8748f8b2fe3dc7500013abff5a9a60b501bfa938f310bb3";
+const QUEUE_PREVIEW: &str = "b65e10bddf96b610af131d11632a667e6f64de39ae0417505cc7d5b9feccd8c8";
+const V78: &str = "5845450e41dee3c404d59a83a9e3756131099a2bea16c0111ec603b317703bb5";
 const V76: &str = "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13";
 const V75: &str = "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1";
 
+const PREVIOUS: [&str; 4] = [V75, V76, V78, QUEUE_PREVIEW];
+
 fn official_previous(name: &str, digest: &str) -> bool {
     (name == "mod.toml" && digest == BASE_CARD)
-        || (name == "dt_breaker_27535554.dll" && (digest == V75 || digest == V76))
+        || (name == "dt_breaker_27535554.dll" && PREVIOUS.contains(&digest))
 }
 
 pub(super) fn pending(game: &Path) -> bool {
     // A linker may produce the same length for different revisions.
     if checked(game, RECORD).ok().and_then(|p| fs::read_to_string(p).ok())
-        .is_some_and(|receipt| receipt.contains(V75) || receipt.contains(V76))
+        .is_some_and(|receipt| PREVIOUS.iter().any(|hash| receipt.contains(*hash)))
     {
         return true;
     }
@@ -207,8 +211,8 @@ pub(super) fn stage(
             game,
             pr,
             cancel,
-            "Steam-27535554-Tools-1.5.78.zip",
-            "v1.5.78",
+            "Steam-27535554-Tools-1.5.79.zip",
+            "v1.5.79",
             SIZE,
             SHA,
         )?;

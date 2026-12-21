@@ -662,7 +662,7 @@ fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String
     let r = crate::core::easy_setup(game, &paths, st, pr)?;
     if set.iter().any(|(_, m)| crate::core::official(m) && m.mods.iter().any(|md| md.id == "dt_tools"))
         && crate::core::public_tools_missing(game, st) {
-        return Err("Tools setup did not install and register the plug-in for this Steam build. Close the game and run SET UP MODS again.".into());
+        return Err("Tools setup did not install and register the plug-in for this Steam build. Close the game and run Set up mods again.".into());
     }
     if let Ok(dir) = exe_dir() {
         for old in bundled {
@@ -809,7 +809,7 @@ pub fn after_update(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<Stri
     let st = crate::core::game_state(game);
     match setup(game, &st, pr, cancel) {
         Ok(s) => Ok(format!("Launcher updated: the new base mods pack is downloaded and set up. {s}")),
-        Err(x) => Err(format!("Launcher updated, but the new base mods pack could not be fetched or set up: {x} Your mods are as they were; press SET UP MODS to try again.")),
+        Err(x) => Err(format!("Launcher updated, but the new base mods pack could not be fetched or set up: {x} Your mods are as they were; press Set up mods to try again.")),
     }
 }
 

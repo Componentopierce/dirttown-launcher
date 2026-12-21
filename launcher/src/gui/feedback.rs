@@ -107,7 +107,7 @@ impl Draft {
         });
         changed |= ui
             .add(
-                egui::TextEdit::singleline(&mut self.subject)
+                theme::line_edit(&mut self.subject)
                     .desired_width(w)
                     .char_limit(96)
                     .hint_text(match self.kind {
@@ -126,7 +126,7 @@ impl Draft {
         });
         changed |= ui
             .add(
-                egui::TextEdit::multiline(&mut self.details)
+                theme::text_box(&mut self.details)
                     .desired_width(w)
                     .desired_rows(3)
                     .char_limit(1200)
@@ -141,7 +141,7 @@ impl Draft {
             ui.collapsing("Steps, expected result and game mode (optional)", |ui| {
                 changed |= ui
                     .add(
-                        egui::TextEdit::multiline(&mut self.steps)
+                        theme::text_box(&mut self.steps)
                             .desired_width(w)
                             .desired_rows(2)
                             .char_limit(500)
@@ -150,7 +150,7 @@ impl Draft {
                     .changed();
                 changed |= ui
                     .add(
-                        egui::TextEdit::singleline(&mut self.expected)
+                        theme::line_edit(&mut self.expected)
                             .desired_width(w)
                             .char_limit(220)
                             .hint_text("What should happen instead?"),

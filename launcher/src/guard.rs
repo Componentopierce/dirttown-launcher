@@ -300,7 +300,7 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
     }
     if !state.changed.is_empty() {
         return Err(format!(
-            "Official files changed or missing ({}). Open Problems and choose Fix My Install.",
+            "Official files changed or missing ({}). Open Problems and choose Fix my install.",
             state
                 .changed
                 .iter()
@@ -325,7 +325,7 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
     let inv = workshop::scan(game);
     if let Some(issue) = conflicts(&inv).first() {
         return Err(format!(
-            "Workshop conflict. {issue} Open Workshop to isolate the mod or enable Safe Mode."
+            "Workshop conflict. {issue} Open Workshop to isolate the mod or enable safe mode."
         ));
     }
     if inv.unreadable {
@@ -335,7 +335,7 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
     }
     if crate::switches::missed(&inv) {
         return Err(
-            "Workshop switches changed. Open Workshop and reapply Safe Mode or restore switches."
+            "Workshop switches changed. Open Workshop and reapply safe mode or restore switches."
                 .into(),
         );
     }

@@ -157,7 +157,7 @@ fn active<'a>(
     let mut on = BTreeMap::new();
     let mut ids = BTreeSet::new();
     if extra.missing_tools {
-        lines.push(format!("{who} • Missing Tools for build 27345207. Close Dirt Town and use SET UP MATCHING TOOLS on Problems."));
+        lines.push(format!("{who} • Missing Tools for build 27345207. Close Dirt Town and use Set up matching tools on Problems."));
     }
     if extra.incomplete {
         lines.push(format!(
@@ -221,7 +221,7 @@ pub fn compare(host: &str, guest: &str) -> Res<Vec<String>> {
     let mut lines = Vec::new();
     if h.safe_mode != g.safe_mode {
         lines.push(
-            "Workshop Safe Mode differs. Check which native mods each player enabled.".into(),
+            "Workshop safe mode differs. Check which native mods each player enabled.".into(),
         );
     }
     if h.launcher != g.launcher {

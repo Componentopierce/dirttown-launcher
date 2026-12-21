@@ -86,8 +86,8 @@ pub fn explain(game: &Path, last: &mut LastStart) {
         return;
     }
     let text=match check_build(game,dll,build){
-        Err(reason)=>format!("Tools did not run. {reason} Close Dirt Town, restore the matching Tools and launcher, then use FIX MY INSTALL. Leave older DLLs in place."),
-        Ok(())=>format!("Tools did not run at the last start. {dll} is now installed and verified. Start Dirt Town once, then refresh Problems to confirm it loaded. If it still fails, use COPY REPORT."),
+        Err(reason)=>format!("Tools did not run. {reason} Close Dirt Town, restore the matching Tools and launcher, then use Fix my install. Leave older DLLs in place."),
+        Ok(())=>format!("Tools did not run at the last start. {dll} is now installed and verified. Start Dirt Town once, then refresh Problems to confirm it loaded. If it still fails, use Copy report."),
     };
     last.issue.push(StartIssue {
         mod_id: "dt_tools".into(),
@@ -116,7 +116,7 @@ mod tests {
         explain(dir.path(), &mut old);
         assert_eq!(old.issue.len(), 2);
         assert_eq!(old.issue[0].text, "another failure");
-        assert!(old.issue[1].text.contains("FIX MY INSTALL"));
+        assert!(old.issue[1].text.contains("Fix my install"));
         let tools = dir.path().join("mods/dt_tools");
         fs::create_dir_all(&tools).unwrap();
         fs::write(tools.join("mod.toml"), format!("plugins = ['{DLL}']")).unwrap();

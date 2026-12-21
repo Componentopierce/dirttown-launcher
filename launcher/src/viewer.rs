@@ -412,6 +412,8 @@ struct Gpu {
     key: u64,
     n_opaque: i32,
     n_all: i32,
+    /// the floor shadow's quad
+    floor: glow::VertexArray,
 }
 
 /// GL objects shared by every view; made on the first draw.
@@ -423,34 +425,47 @@ in vec3 a_pos;
 in vec3 a_nrm;
 in vec4 a_col;
 uniform mat4 u_mvp;
-uniform float u_push;
+out vec3 v_pos;
 out vec3 v_nrm;
 out vec4 v_col;
 void main() {
-    gl_Position = u_mvp * vec4(a_pos + a_nrm * u_push, 1.0);
+    gl_Position = u_mvp * vec4(a_pos, 1.0);
+    v_pos = a_pos;
     v_nrm = a_nrm;
     v_col = a_col;
 }
 "#;
+// A studio light (visual overhaul, 2026-12-21): sky and floor bounce, one key, a cool rim, a tight highlight, worked in
+// linear light. No outline and no stepped shading: the picture should look like the machine does in the game.
 const FS: &str = r#"
+in vec3 v_pos;
 in vec3 v_nrm;
 in vec4 v_col;
 uniform vec3 u_light;
-uniform vec4 u_ink;
+uniform vec3 u_eye;
+uniform float u_floor;
 out vec4 o_col;
 void main() {
-    if (u_ink.a > 0.0) { o_col = u_ink; return; }
+    if (u_floor > 0.5) {
+        // the contact shadow: v_nrm carries the quad's own -1..1 place
+        float d = length(v_nrm.xy);
+        o_col = vec4(0.0, 0.0, 0.0, 0.62 * (1.0 - smoothstep(0.25, 1.0, d)));
+        return;
+    }
+    vec3 v = normalize(u_eye - v_pos);
     vec3 n = normalize(v_nrm);
-    // a key light from the camera's upper left, a softer fill from below: a paper-print look, no hard black
-    float k = max(dot(n, u_light), 0.0);
-    float f = max(dot(n, vec3(-u_light.x, 0.6, -u_light.z)), 0.0);
-    float l = 0.38 + 0.62 * k + 0.12 * f;
-    // a gentle step in the light, as a printed picture
-    l = mix(l, floor(l * 4.0 + 0.5) / 4.0, 0.35);
-    vec3 c = v_col.rgb * l;
-    // a touch of the paper's warmth in the shade
-    c = mix(c, c * vec3(1.02, 0.98, 0.9), 0.5);
-    o_col = vec4(c, v_col.a);
+    if (dot(n, v) < 0.0) n = -n;
+    vec3 base = pow(clamp(v_col.rgb, 0.0, 1.0), vec3(2.2));
+    vec3 amb = mix(vec3(0.17, 0.155, 0.14), vec3(0.42, 0.45, 0.50), n.y * 0.5 + 0.5);
+    float key = max(dot(n, u_light), 0.0);
+    float rim = max(dot(n, normalize(vec3(-u_light.x, 0.35, -u_light.z))), 0.0);
+    vec3 c = base * (amb + vec3(1.45, 1.38, 1.26) * key + vec3(0.26, 0.31, 0.38) * rim);
+    vec3 h = normalize(u_light + v);
+    float fres = 0.04 + 0.30 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    c += vec3(1.0, 0.97, 0.92) * pow(max(dot(n, h), 0.0), 48.0) * key * 0.38;
+    c += vec3(0.42, 0.45, 0.50) * fres * (n.y * 0.5 + 0.5);
+    c = c / (1.0 + 0.28 * c);
+    o_col = vec4(pow(c, vec3(1.0 / 2.2)), v_col.a);
 }
 "#;
 
@@ -492,15 +507,30 @@ unsafe fn make_gpu(gl: &glow::Context) -> Res<Gpu> {
     gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, stride, 12);
     gl.enable_vertex_attrib_array(2);
     gl.vertex_attrib_pointer_f32(2, 4, glow::FLOAT, false, stride, 24);
+    let floor = gl.create_vertex_array()?;
+    let fvbo = gl.create_buffer()?;
+    gl.bind_vertex_array(Some(floor));
+    gl.bind_buffer(glow::ARRAY_BUFFER, Some(fvbo));
+    let mut quad: Vec<f32> = Vec::new();
+    for (x, z) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        quad.extend([x, 0.0, z, x, z, 0.0, 0.0, 0.0, 0.0, 1.0]);
+    }
+    gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, as_bytes(&quad), glow::STATIC_DRAW);
+    gl.enable_vertex_attrib_array(0);
+    gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, stride, 0);
+    gl.enable_vertex_attrib_array(1);
+    gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, stride, 12);
+    gl.enable_vertex_attrib_array(2);
+    gl.vertex_attrib_pointer_f32(2, 4, glow::FLOAT, false, stride, 24);
     gl.bind_vertex_array(None);
-    Ok(Gpu { prog, vao, vbo, ebo, key: 0, n_opaque: 0, n_all: 0 })
+    Ok(Gpu { prog, vao, vbo, ebo, key: 0, n_opaque: 0, n_all: 0, floor })
 }
 
 fn as_bytes<T>(v: &[T]) -> &[u8] {
     unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v)) }
 }
 
-unsafe fn draw(gl: &glow::Context, slot: &Mutex<Option<Gpu>>, model: &Model, mvp: &M4, light: [f32; 3], push: f32) {
+unsafe fn draw(gl: &glow::Context, slot: &Mutex<Option<Gpu>>, model: &Model, mvp: &M4, light: [f32; 3], eye: [f32; 3]) {
     let Ok(mut g) = slot.lock() else { return };
     if g.is_none() {
         match make_gpu(gl) {
@@ -522,8 +552,8 @@ unsafe fn draw(gl: &glow::Context, slot: &Mutex<Option<Gpu>>, model: &Model, mvp
     gl.use_program(Some(gpu.prog));
     gl.uniform_matrix_4_f32_slice(gl.get_uniform_location(gpu.prog, "u_mvp").as_ref(), false, mvp);
     gl.uniform_3_f32(gl.get_uniform_location(gpu.prog, "u_light").as_ref(), light[0], light[1], light[2]);
-    let u_push = gl.get_uniform_location(gpu.prog, "u_push");
-    let u_ink = gl.get_uniform_location(gpu.prog, "u_ink");
+    gl.uniform_3_f32(gl.get_uniform_location(gpu.prog, "u_eye").as_ref(), eye[0], eye[1], eye[2]);
+    let u_floor = gl.get_uniform_location(gpu.prog, "u_floor");
     // the depth buffer is cleared inside the view only (egui has set the scissor to it)
     gl.depth_mask(true);
     gl.clear_depth_f32(1.0);
@@ -531,17 +561,24 @@ unsafe fn draw(gl: &glow::Context, slot: &Mutex<Option<Gpu>>, model: &Model, mvp
     gl.enable(glow::DEPTH_TEST);
     gl.depth_func(glow::LEQUAL);
     gl.disable(glow::BLEND);
-    // 1: the ink outline, back faces pushed out
-    gl.enable(glow::CULL_FACE);
-    gl.cull_face(glow::FRONT);
-    gl.front_face(glow::CCW);
-    gl.uniform_1_f32(u_push.as_ref(), push);
-    gl.uniform_4_f32(u_ink.as_ref(), 0.165, 0.137, 0.094, 1.0);
-    gl.draw_elements(glow::TRIANGLES, gpu.n_opaque, glow::UNSIGNED_INT, 0);
-    // 2: the model, both sides (some imported parts are single planes)
     gl.disable(glow::CULL_FACE);
-    gl.uniform_1_f32(u_push.as_ref(), 0.0);
-    gl.uniform_4_f32(u_ink.as_ref(), 0.0, 0.0, 0.0, 0.0);
+    // 1: the shadow on the floor, under everything
+    let (c, h) = (model.center, model.size);
+    let floor = [h[0] * 0.72, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, h[2] * 0.72, 0.0, c[0], c[1] - h[1] * 0.5, c[2], 1.0];
+    let u_mvp = gl.get_uniform_location(gpu.prog, "u_mvp");
+    gl.uniform_1_f32(u_floor.as_ref(), 1.0);
+    gl.uniform_matrix_4_f32_slice(u_mvp.as_ref(), false, &mul(mvp, &floor));
+    gl.enable(glow::BLEND);
+    gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+    gl.depth_mask(false);
+    gl.bind_vertex_array(Some(gpu.floor));
+    gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+    gl.depth_mask(true);
+    gl.disable(glow::BLEND);
+    gl.bind_vertex_array(Some(gpu.vao));
+    gl.uniform_matrix_4_f32_slice(u_mvp.as_ref(), false, mvp);
+    gl.uniform_1_f32(u_floor.as_ref(), 0.0);
+    // 2: the model, both sides (some imported parts are single planes)
     gl.draw_elements(glow::TRIANGLES, gpu.n_opaque, glow::UNSIGNED_INT, 0);
     // 3: glass, blended, not writing depth
     if gpu.n_all > gpu.n_opaque {
@@ -561,17 +598,18 @@ pub fn show(ui: &mut egui::Ui, r: &Renderer, model: &Arc<Model>, orbit: &mut Orb
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 1.0, paper);
-    // the ground: a ruled grid, as the paper's
-    let mut x = rect.left() + 12.0;
-    while x < rect.right() {
-        p.line_segment([egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, grid));
-        x += 12.0;
+    // a studio backdrop: a little lighter behind the machine than at the floor
+    let mut back = egui::Mesh::default();
+    let mid = rect.top() + rect.height() * 0.62;
+    for (y, col) in [(rect.top(), paper), (mid, grid), (rect.bottom(), paper)] {
+        back.colored_vertex(egui::pos2(rect.left(), y), col);
+        back.colored_vertex(egui::pos2(rect.right(), y), col);
     }
-    let mut y = rect.top() + 12.0;
-    while y < rect.bottom() {
-        p.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], egui::Stroke::new(1.0_f32, grid));
-        y += 12.0;
+    for k in [0u32, 2] {
+        back.add_triangle(k, k + 1, k + 2);
+        back.add_triangle(k + 1, k + 2, k + 3);
     }
+    p.add(egui::Shape::mesh(back));
     if resp.dragged() {
         let d = resp.drag_delta();
         orbit.yaw -= d.x * 0.011;
@@ -605,15 +643,12 @@ pub fn show(ui: &mut egui::Ui, r: &Renderer, model: &Arc<Model>, orbit: &mut Orb
     let l = [sy * 0.75, 0.62, cy * 0.75];
     let ln = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
     let light = [l[0] / ln, l[1] / ln, l[2] / ln];
-    // outline about 1.6 px wide at this distance
-    let px_world = 2.0 * dist * (0.31f32).tan() / rect.height().max(1.0);
-    let push = px_world * 1.6;
     let slot = r.0.clone();
     let cb = egui_glow::CallbackFn::new(move |_info, painter| unsafe {
-        draw(painter.gl(), &slot, &m, &mvp, light, push);
+        draw(painter.gl(), &slot, &m, &mvp, light, eye);
     });
     ui.painter().add(egui::PaintCallback { rect, callback: Arc::new(cb) });
-    // a ground shadow under it would need the model's footprint; a thin ink frame instead, as a photo's edge
+    // a ground shadow under it would need the model's footprint; a thin frame marks the view's edge
     ui.painter().rect_stroke(rect, 1.0, egui::Stroke::new(1.5_f32, ink));
     orbit.spin
 }

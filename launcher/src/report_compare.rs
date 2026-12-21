@@ -81,7 +81,7 @@ struct Stamp<'a> {
 
 fn stamp(text: &str) -> Res<Stamp<'_>> {
     let line = text.lines().map(|l| l.trim_start_matches('\u{feff}').trim()).find(|l| l.starts_with("DT-STAMP "))
-        .ok_or("That is not a stamp. Ask your friend for COPY MY STAMP (a line starting with DT-STAMP).")?;
+        .ok_or("That is not a stamp. Ask your friend for Copy my stamp (a line starting with DT-STAMP).")?;
     let mut w = line.split_whitespace();
     let (Some("DT-STAMP"), Some(stamp), Some("build"), Some(build), Some("mods")) = (w.next(), w.next(), w.next(), w.next(), w.next()) else {
         return Err("The stamp is cut short. Copy it again.".into());
@@ -146,7 +146,7 @@ pub fn compare_stamps(host: &str, mine: &str) -> Res<String> {
         lines.push(format!("On only for you: {}.", mine_only.join(", ")));
     }
     if !other.is_empty() {
-        lines.push(format!("Different files: {}. One of you has another version; FIX MY INSTALL on both puts the release's back.", other.join(", ")));
+        lines.push(format!("Different files: {}. One of you has another version; Fix my install on both puts the release's back.", other.join(", ")));
     }
     if !both {
     let g_host: Vec<&str> = h.game.iter().map(|x| x.0).filter(|id| find(&m.game, id).is_none()).collect();

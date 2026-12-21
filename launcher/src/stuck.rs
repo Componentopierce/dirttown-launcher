@@ -38,7 +38,7 @@ pub struct Stuck {
 
 impl Stuck {
     pub fn headline(&self) -> &'static str {
-        "DIRT TOWN IS STUCK IN THE BACKGROUND"
+        "Dirt Town is stuck in the background"
     }
     pub fn words(&self) -> String {
         let mins = self.age.as_secs() / 60;

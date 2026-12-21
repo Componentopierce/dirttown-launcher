@@ -108,7 +108,7 @@ pub fn scaling_card(ui: &mut egui::Ui, game: Option<&Path>) {
         .data(|d| d.get_temp::<Setup>(id))
         .unwrap_or_else(Setup::detect);
     ui.horizontal_wrapped(|ui| {
-        ui.strong("GRAPHICS  /  THIS PC");
+        ui.strong("Graphics on this PC");
         if ui.button("Check my PC").clicked() {
             state = Setup::detect();
         }
@@ -223,7 +223,7 @@ pub fn scaling_card(ui: &mut egui::Ui, game: Option<&Path>) {
         ui.label(&state.message);
     }
     ui.separator();
-    ui.strong("FRAME GENERATION  /  OPTIONAL");
+    ui.strong("Frame generation (optional)");
     ui.small("Each player needs their own Lossless Scaling installation. Checking this PC never starts frame generation.");
     ui.horizontal_wrapped(|ui| {
         ui.label("Base FPS");
@@ -359,7 +359,7 @@ fn set_mode(game: &Path, mode: &str) -> Result<(), String> {
 
 pub fn performance_settings(ui: &mut egui::Ui, game: Option<&Path>, busy: bool) {
     ui.add_enabled_ui(!busy, |ui| {
-        ui.strong("MULTIPLAYER PERFORMANCE");
+        ui.strong("Multiplayer performance");
         ui.label("Adaptive reuses equipment and terrain data and reduces distant detail under load. This setting only affects this PC.");
         if let Some(game) = game {
             let id = ui.id().with(("performance-mode", game));

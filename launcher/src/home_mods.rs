@@ -109,7 +109,7 @@ fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String
     let want = hashes(src)?;
     if crate::guard::managed(game) && crate::core::which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926|27535554))
         && !crate::guard::native_source_ok(id,&want){
-        return Err("The official source files changed. Use Fix My Install before copying them.".into());
+        return Err("The official source files changed. Use Fix my install before copying them.".into());
     }
     // Validate the untouched carrier against its package first. Only the
     // installed data-home definition and its receipt use the 0.2.0 digest.

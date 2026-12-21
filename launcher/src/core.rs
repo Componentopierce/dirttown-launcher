@@ -1930,7 +1930,7 @@ pub fn leftover_mods(game: &Path, st: &GameState) -> Res<Vec<String>> {
         return Err("No release pack of these mods is beside the launcher, so there is nothing to compare the mods folder with.".into());
     }
     if base_needed_in(&set) {
-        return Err("The release's base pack is not beside the launcher yet (SET UP MODS fetches it), so the check waits for it.".into());
+        return Err("The release's base pack is not beside the launcher yet (Set up mods fetches it), so the check waits for it.".into());
     }
     Ok(leftovers_in(&game.join("mods"), &ms, &shipped_ids()))
 }
@@ -2428,7 +2428,7 @@ pub fn play(game: &Path) -> Res<String> {
         // crash 1882 (2026-12-12): a copy left with no window looks closed to the player
         let stuck = crate::stuck::look(game).iter().any(|l| crate::stuck::judge(l, std::time::Duration::ZERO).is_some());
         return Err(if stuck {
-            "Dirt Town is already running, stuck in the background with no window. Use END THE STUCK DIRT TOWN on the Start page, then press PLAY again.".into()
+            "Dirt Town is already running, stuck in the background with no window. Use End the stuck Dirt Town on the Start page, then press PLAY again.".into()
         } else {
             "Dirt Town is already running.".into()
         });
@@ -3257,7 +3257,7 @@ fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], s
         return Err("No compatible official repair packs are available for this build. Check for a launcher update.".into());
     }
     if base_needed_in(set) {
-        return Err("The matching base pack is unavailable. Check your connection and retry Fix My Install.".into());
+        return Err("The matching base pack is unavailable. Check your connection and retry Fix my install.".into());
     }
     let mods = game.join("mods");
     let release = set_order(set);
@@ -3327,7 +3327,7 @@ pub fn fix_install(game: &Path, st: &GameState, plan: &FixPlan, keep_own_on: boo
     let current = game_state(game);
     if game != plan.game_path || current.stock_game().is_none() || state_build(&current) != plan.build
         || state_build(st) != plan.build || !set.iter().map(|(_,m)| &m.manifest_sha256).eq(plan.manifests.iter()) {
-        return Err("The installation or packs changed. Run Fix My Install again.".into());
+        return Err("The installation or packs changed. Run Fix my install again.".into());
     }
     check_tools_version(game, &current, &set)?;
     crate::updater::repair::recheck(&current, &set, pr)?;
@@ -4283,7 +4283,7 @@ id = \"liebherr_r9400\"
         let own = game(&root, "own", &["u1", "c", "my_spawns", "u2", "a", "u3"]);
         easy_setup(&own, &[base.clone(), tools.clone()], &st(), &pr).unwrap();
         let after = order(&own);
-        println!("own mods after SET UP MODS: {after:?}");
+        println!("own mods after Set up mods: {after:?}");
         assert_eq!(release_only(&after), want);
         assert_eq!(after.last().map(String::as_str), Some("my_spawns"));
         assert_eq!(&after[..5], &["u1", "a", "u2", "b", "u3"].map(String::from), "own mods in the same slots as before");
@@ -4295,7 +4295,7 @@ id = \"liebherr_r9400\"
         save_order(&own, &moved.iter().map(|s| (s.to_string(), true)).collect::<Vec<_>>()).unwrap();
         reset_order_to(&own, &set).unwrap();
         let reset = order(&own);
-        println!("own mods after RESET ORDER: {reset:?}");
+        println!("own mods after Reset load order: {reset:?}");
         assert_eq!(release_only(&reset), want);
         assert_eq!(reset.last().map(String::as_str), Some("my_spawns"));
         assert_eq!(reset, ["a", "u3", "b", "c", "u1", "d", "t1", "t2", "u2", "my_spawns"].map(String::from));

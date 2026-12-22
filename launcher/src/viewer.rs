@@ -74,7 +74,8 @@ pub fn parse(b: &[u8], paint: Paint, key: u64) -> Res<Model> {
     }
     let version = rd_u32(b, 4)?;
     let (nn, np, nv, ni) = (rd_u32(b, 8)? as usize, rd_u32(b, 12)? as usize, rd_u32(b, 16)? as usize, rd_u32(b, 20)? as usize);
-    if !(1..=3).contains(&version) || nn > 1 << 16 || np > 1 << 16 || nv > 1 << 26 || ni > 1 << 28 {
+    // version 4 (the full game's own meshes) is version 2 with named paint areas after the indices
+    if !(1..=4).contains(&version) || nn > 1 << 16 || np > 1 << 16 || nv > 1 << 26 || ni > 1 << 28 {
         return Err(format!("a mesh this viewer does not read (version {version})"));
     }
     let vsize = if version == 1 { 24 } else { 28 };

@@ -2828,39 +2828,14 @@ no game folder picked
                 });
                 ui.checkbox(&mut self.with_game_files, RichText::new("Also allow mods built from another game's own files (RoadCraft). Those are that game's assets: do not send them to anyone.").size(12.5));
                 ui.horizontal(|ui| {
-                    if ui.small_button("All that are on").clicked() {
+                    if ui.button("All that are on").clicked() {
                         pick = mods.iter().filter(|m| m.on && (!m.game_files || self.with_game_files)).map(|m| m.id.clone()).collect();
                     }
-                    if ui.small_button("None").clicked() {
+                    if ui.button("None").clicked() {
                         pick.clear();
                     }
-                    if ui.small_button("Only my own work").clicked() {
+                    if ui.button("Only my own work").clicked() {
                         pick = mods.iter().filter(|m| m.on && !m.game_files && !m.third_party()).map(|m| m.id.clone()).collect();
-                    }
-                });
-                egui::ScrollArea::vertical().id_source("exportmods").max_height(250.0).show(ui, |ui| {
-                    for m in &mods {
-                        let locked = m.game_files && !self.with_game_files;
-                        if locked {
-                            pick.remove(&m.id);
-                        }
-                        ui.horizontal(|ui| {
-                            let mut on = pick.contains(&m.id);
-                            if ui.add_enabled(!locked, egui::Checkbox::new(&mut on, "")).changed() {
-                                if on { pick.insert(m.id.clone()); } else { pick.remove(&m.id); }
-                            }
-                            ui.label(RichText::new(&m.card.name).color(if locked { MUTED } else { CREAM }));
-                            ui.label(RichText::new(mb(m.bytes)).size(13.0).color(MUTED));
-                            if m.game_files {
-                                chip(ui, "Game files, left out", RED);
-                            } else if m.third_party() {
-                                chip(ui, "Third party", AMBER);
-                                ui.add(egui::Label::new(RichText::new(m.source_note()).size(13.0).color(MUTED)).truncate());
-                            }
-                            if !m.card.plugins.is_empty() {
-                                chip(ui, "Plug-in DLL", RED);
-                            }
-                        });
                     }
                 });
                 let chosen: Vec<&ModEntry> = mods.iter().filter(|m| pick.contains(&m.id)).collect();
@@ -2890,6 +2865,33 @@ no game folder picked
                         });
                     }
                 }
+                ui.add_space(6.0);
+                ui.separator();
+                egui::ScrollArea::vertical().id_source("exportmods").max_height(ui.available_height().max(260.0)).auto_shrink([false, true]).show(ui, |ui| {
+                    for m in &mods {
+                        let locked = m.game_files && !self.with_game_files;
+                        if locked {
+                            pick.remove(&m.id);
+                        }
+                        ui.horizontal(|ui| {
+                            let mut on = pick.contains(&m.id);
+                            if ui.add_enabled(!locked, egui::Checkbox::new(&mut on, "")).changed() {
+                                if on { pick.insert(m.id.clone()); } else { pick.remove(&m.id); }
+                            }
+                            ui.label(RichText::new(&m.card.name).color(if locked { MUTED } else { CREAM }));
+                            ui.label(RichText::new(mb(m.bytes)).size(13.0).color(MUTED));
+                            if m.game_files {
+                                chip(ui, "Game files, left out", RED);
+                            } else if m.third_party() {
+                                chip(ui, "Third party", AMBER);
+                                ui.add(egui::Label::new(RichText::new(m.source_note()).size(13.0).color(MUTED)).truncate());
+                            }
+                            if !m.card.plugins.is_empty() {
+                                chip(ui, "Plug-in DLL", RED);
+                            }
+                        });
+                    }
+                });
                 self.export_pick = Some(pick);
             });
         });
@@ -2898,7 +2900,7 @@ no game folder picked
     fn workshop_page(&mut self,ui:&mut egui::Ui){
         let Some(game)=self.game.clone() else {ui.label("Choose your game folder on Start.");return;};
         banner_title(ui,"Workshop");
-        ui.horizontal_wrapped(|ui|{
+        ui.horizontal(|ui|{
             if ui.add_enabled(self.loading.is_none() && self.job.is_none() && self.workshop_rx.is_none(),egui::Button::new("Rescan")).clicked(){
                 self.ready=None;
                 self.stamp_result=None;
@@ -2926,7 +2928,7 @@ no game folder picked
                         if !inv.paused.is_empty(){chip(ui,&format!("{} paused",inv.paused.len()),MUTED);}
                     });
                     if h.applicable {
-                        ui.horizontal_wrapped(|ui|{
+                        ui.horizontal(|ui|{
                             chip(ui,if h.loader{"Loader verified"}else{"Check loader"},if h.loader{INK}else{RED});
                             chip(ui,if h.plugin{"Overlays verified"}else{"Check tools"},if h.plugin{INK}else{RED});
                             ui.label(type_(format!("{} / {} mods passed the quick check",h.checked,h.total),13.0).color(INK));

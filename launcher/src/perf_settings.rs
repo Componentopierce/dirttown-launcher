@@ -107,7 +107,7 @@ pub fn scaling_card(ui: &mut egui::Ui, game: Option<&Path>) {
     let mut state = ui
         .data(|d| d.get_temp::<Setup>(id))
         .unwrap_or_else(Setup::detect);
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         ui.strong("Graphics on this PC");
         if ui.button("Check my PC").clicked() {
             state = Setup::detect();

@@ -3,6 +3,9 @@
 //! order, so a mod that is off takes its part of the update with it. The mods' own files are never touched: removing
 //! the container is the way back. A mod whose files are not the ones the update was made for keeps its own files.
 //!
+//! A small `mods/.visual/patch/mod.dtenc` may lie on top (2026-12-22): the same format, with only what has changed since
+//! the big one, so an update of a few machines is not another 600 MB. Its rows win over the big one's.
+//!
 //! `map.tsv` in the container: "build <n>" and "version <text>", then one row a file:
 //!   mod  kind  own path  own size  own hash or "-"  game path  content entry
 //! kind "p" is a picture, checked by itself; "c" is everything else, all or nothing for the mod (meshes and the files
@@ -31,15 +34,21 @@ pub struct Map {
 pub fn file(mods: &Path) -> PathBuf {
     mods.join(FOLDER).join(FILE_NAME)
 }
+/// The containers in the order they are used: the big one, then the patch.
+pub fn files(mods: &Path) -> [PathBuf; 2] {
+    [file(mods), mods.join(FOLDER).join("patch").join(FILE_NAME)]
+}
 pub fn short_hash(b: &[u8]) -> String {
     Sha256::digest(b)[..8].iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// None: no visual update installed.
 pub fn open(mods: &Path) -> Option<Result<(Container, Map), String>> {
-    let p = file(mods);
+    open_file(&file(mods))
+}
+pub fn open_file(p: &Path) -> Option<Result<(Container, Map), String>> {
     p.is_file().then(|| {
-        let c = Container::open(&p).map_err(|e| e.to_string())?;
+        let c = Container::open(p).map_err(|e| e.to_string())?;
         let m = Map::read(&c)?;
         Ok((c, m))
     })

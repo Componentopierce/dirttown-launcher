@@ -1,5 +1,5 @@
 {
-  "version": "1.5.82",
+  "version": "1.5.83",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -10,7 +10,7 @@
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
-  "loader": "b7d09ae6fd07504096e89cb7f6eca0060ea796bddb9fbf6d94e68dc64c2a5555",
+  "loader": "588e8cb6db2b3ebb01bc23af0f64ca98bea45fcc4429c25fe078a7e15dc5600b",
   "dll_size": 63588352,
   "members": {
     "Tools.dll": "75a6bbfdd065ceec3387370313aac615390f16183575da0dbcce1b2fc6a7236d",
@@ -64,20 +64,20 @@
     "cards.rs": "1cedfa4d0e3140cbdf27fad6144ca891fe36a42adac9e2af7931b756213fd800",
     "depot.rs": "fd680a5df746edbf03a78e3bda67eae52ee5b10a34dccb934bf876fde4f00976",
     "factory.rs": "2d0170a0e982281b6b18f81a5e3898b4f00b08ac1dd4c223edb2d04b210b1965",
-    "finish.rs": "33a3466a8a7cf85e2f6d453a10e5dc1334c2336020687db81b0fa9c2ad31e2b3",
+    "finish.rs": "ea6924bdbf69c4e77d31c2a2e1db1854bd3ee18307bb68efd611a653f9b5531e",
     "garage.rs": "7c23c26a319401a21ea417f5715ef7d4d849791c800e9dfa560ec89c471acc9a",
     "heli_fx.rs": "31473f85a48589e5ef842e924114144a2ef22acdf2521896c3fb090119e86ad7",
     "item_skin.rs": "08ebf921db3f75268ced8b09cd5f992b4c14d9dffbcee5e06f9e2403d5a47ea3",
     "lighting.rs": "5a3948a16753d7ef3413a36d3360fba790ff85e520dfdef8aec4aa631813822f",
     "machine_view.rs": "38c4a7020045c128bd01fec7f14e973ef46c20fc872f4516ba3792d361141783",
-    "spawner.rs": "8ea89ecbbf15dfacd1a63752d5970a71ccaea8e2b725fe0ff7e92ba9eab4c7da",
+    "spawner.rs": "9f6e1178e0fc87fe0ca9b91658d112c2aefa1ab00ebb9fc82c55b489debe593f",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4c874b36ff1404ddc7a389f369679d3aad10c80834440d8893aad77612f3bb6a",
-    "heli.rs": "08a2ca6bf7595e7499352c9c469c514133e416baeede138faeed2c01434c0f8e",
+    "heli.rs": "7ae9fd9cc76bc11b982cf3e18f7f66a33cc8213a1eef886410ed84a8c12b5b5e",
     "pavement.rs": "9592da503f21e56fd1ddc62a03f37a1968d37d9c06dc70b5fdb3739d1f3e40d9",
     "xl_contact.rs": "c2dd38e486767d13c9013f4031109b89d4174e3b2da0caa67fedc2f142e4e201",
     "xl_rocks.rs": "089cf3d49b69e1383611f3ce7777015f5cd9b462d08f7532f8ad1785349b6161",
-    "hold.rs": "64f458a5a4de375b28f9bb8eb5f1105918a5cd38edbd0fc5493a1f21ce9bcaa8",
+    "hold.rs": "dc448722acb5fce7e5353bbcdfdc7e67962f94e0aa6eec42d61614405da75fde",
     "hold_consts.rs": "f412f89645af25175fe55a5055bdbdb7fa80028485a3f1bb880bb67fdf5c21ad",
     "saw_logic.rs": "89f6989fd2caee765fbc270889918e10692b99ffaca1f0ac97e36d7c93b2b6e7",
     "xl_wood.rs": "024595126b8a21df71b58414d399bb65557392a95055419240ab179d71495e67",
@@ -85,7 +85,7 @@
     "radio_globe.rs": "36ead19fc861b318003902b404c29e991de960ac09a56c87838a2d5f2ab7f900",
     "blade_fill.rs": "6a3ed12cd1941a80a4f89b78f0b0e4d0c6986b963509111330b0ca17302b5941",
     "needles.rs": "a19722983d10890389305d128cabe779ea6fad3d50746fdd39dd4cc596c4a4ab",
-    "skid.rs": "ad0cd77e7352d40ae4eb7b3757f2a995c40ed76eedc06508cfffb6d858f46524",
+    "skid.rs": "b86762e0108196f7cb70437412f03dd2e17cb9a240585af0b194d2030a1720d4",
     "station_scroll.rs": "9547d26f10b712a14176b5a7b47760e6e6c8a00524138c4e40202c91699dd951",
     "grade_hold.rs": "c7f23672b7d4130eb075354aa41d35bae269de4d5786ff79aad43e04d9d99ce3",
     "native_catalog.rs": "9ea98a5d2ca7680c3e5ec3453d828ff641cdf467749f4a48b37d0540063e0fab",
@@ -182,9 +182,9 @@
   },
   "base_version": "1.5.74",
   "steam_020": {
-    "name": "Steam-27535554-Tools-1.5.82.zip",
-    "size": 60019125,
-    "sha256": "dc27d351d61a56fbeb5559bf48696a4a977db2d5aa62c7ff4b46874f896b170e"
+    "name": "Steam-27535554-Tools-1.5.83.zip",
+    "size": 60021984,
+    "sha256": "99c6e5812f77a119d00019cc0710aeabe9f5bc1b98a3e182b4a1d60f748fb5a9"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -192,7 +192,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "03ad682240ed37f11bba30e15c0253f508955de08f8644cb52c56812283d7973",
+    "dt_breaker_27535554.dll": "afcb0b8e813edd9384f72a957100782eaadb3a4ddd015a4dec884fddd1d1dc45",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",
@@ -221,5 +221,10 @@
     "name": "Visual-1.5.82.dtenc",
     "size": 603086656,
     "sha256": "5b5022e90bcd02f0900a0d83895692f37e29c0c8bd3c4e18eed7a9099bbee467"
+  },
+  "visual_patch": {
+    "name": "Visual-patch-1.5.83.dtenc",
+    "size": 4878537,
+    "sha256": "beb8eb4298a3403bf8ad5d07bcf25f7a69b6dc1c122f8fb5c1d257f8da37da25"
   }
 }

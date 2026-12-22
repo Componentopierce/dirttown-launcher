@@ -2,8 +2,8 @@ pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
 pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
     (
         "dt_tools/dt_breaker_27535554.dll",
-        63787520,
-        "03ad682240ed37f11bba30e15c0253f508955de08f8644cb52c56812283d7973",
+        63807488,
+        "afcb0b8e813edd9384f72a957100782eaadb3a4ddd015a4dec884fddd1d1dc45",
     ),
     (
         "dt_tools/mod.toml",
@@ -121,11 +121,12 @@ pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
         "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a",
     ),
 ];
-const SIZE: u64 = 60019125;
-const SHA: &str = "dc27d351d61a56fbeb5559bf48696a4a977db2d5aa62c7ff4b46874f896b170e";
+const SIZE: u64 = 60021984;
+const SHA: &str = "99c6e5812f77a119d00019cc0710aeabe9f5bc1b98a3e182b4a1d60f748fb5a9";
 use super::*;
 pub(crate) const BASE_CARD: &str =
     "7556ab1c0ea76b78a8748f8b2fe3dc7500013abff5a9a60b501bfa938f310bb3";
+const V82: &str = "03ad682240ed37f11bba30e15c0253f508955de08f8644cb52c56812283d7973";
 const V81: &str = "45abf0929a2d55644273b624d63f7fa831245cad9064181a799300b25ee2b351";
 const V79: &str = "9145aaf9982628dd2e1aa665e9800f3ab9e7da8eb60cbd433eb4ad0f9585c01f";
 const QUEUE_PREVIEW: &str = "b65e10bddf96b610af131d11632a667e6f64de39ae0417505cc7d5b9feccd8c8";
@@ -133,7 +134,7 @@ const V78: &str = "5845450e41dee3c404d59a83a9e3756131099a2bea16c0111ec603b317703
 const V76: &str = "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13";
 const V75: &str = "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1";
 
-const PREVIOUS: [&str; 6] = [V75, V76, V78, V79, V81, QUEUE_PREVIEW];
+const PREVIOUS: [&str; 7] = [V75, V76, V78, V79, V81, V82, QUEUE_PREVIEW];
 
 fn official_previous(name: &str, digest: &str) -> bool {
     (name == "mod.toml" && digest == BASE_CARD)
@@ -213,8 +214,8 @@ pub(super) fn stage(
             game,
             pr,
             cancel,
-            "Steam-27535554-Tools-1.5.82.zip",
-            "v1.5.82",
+            "Steam-27535554-Tools-1.5.83.zip",
+            "v1.5.83",
             SIZE,
             SHA,
         )?;
@@ -338,6 +339,7 @@ mod tests {
         let (_, _, fixed) = PAYLOAD.iter().copied().find(|(rel, _, _)| *rel == BINARY).unwrap();
         assert!(official_previous("dt_breaker_27535554.dll", V79));
         assert!(official_previous("dt_breaker_27535554.dll", V81));
+        assert!(official_previous("dt_breaker_27535554.dll", V82));
         assert!(!official_previous("dt_breaker_27535554.dll", fixed));
         assert!(!official_previous("mod.toml", V79));
         let game = std::env::temp_dir().join(format!("dt-seat-fix-{}", std::process::id()));
@@ -348,7 +350,7 @@ mod tests {
             fs::File::create(&file).unwrap().set_len(len).unwrap();
         }
         fs::create_dir_all(receipt.parent().unwrap()).unwrap();
-        fs::write(&receipt, format!("sha256 = \"{V81}\"")).unwrap();
+        fs::write(&receipt, format!("sha256 = \"{V82}\"")).unwrap();
         assert!(pending(&game));
         fs::write(&receipt, format!("sha256 = \"{fixed}\"")).unwrap();
         assert!(!pending(&game));

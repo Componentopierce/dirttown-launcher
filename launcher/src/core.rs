@@ -1398,6 +1398,9 @@ pub fn list_mods_in(mods: &Path) -> Vec<ModEntry> {
     let mods = mods.to_path_buf();
     let mut folders = mod_folders(&mods);
     folders.retain(|id| id != "grader120m" || !crate::equipment_020::empty_grader(&mods));
+    // C.A.E.G. Smooth Grading is built into the Tools and has been on since 1.5.42; this folder only holds the player's
+    // road stick anchors. Listed as a mod it looked switched off, and its switch did nothing.
+    folders.retain(|id| id != "caeg_smooth_grading" || mods.join(id).join("mod.toml").is_file());
     let lo_path = mods.join("loadorder.toml");
     let lo: LoadOrder = fs::read_to_string(&lo_path).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
     let no_file = !lo_path.is_file();
@@ -3464,8 +3467,10 @@ pub fn mod_stamp_with(game: &Path, st: &GameState, home: Option<&Path>, pr: &Pro
         parts.push(format!("{id}={}", files_hash8(&dir, files)));
     }
     // the visual update changes what the mods above load, so both players need the same one
-    if dtcrypt::visual::file(&mods).is_file() {
-        parts.push(format!("visual_update={}", files_hash8(&mods.join(dtcrypt::visual::FOLDER), vec![dtcrypt::FILE_NAME.into()])));
+    let visual: Vec<String> = dtcrypt::visual::files(&mods).iter().filter(|f| f.is_file()).filter_map(|f| f.strip_prefix(&mods).ok())
+        .map(|f| f.to_string_lossy().replace('\\', "/")).collect();
+    if !visual.is_empty() {
+        parts.push(format!("visual_update={}", files_hash8(&mods, visual)));
     }
     let build = st.steam_build.or_else(|| st.stock_game().map(|g| g.build)).map_or("?".to_string(), |b| b.to_string());
     let mut body = format!("build {build} mods {}", parts.join(","));

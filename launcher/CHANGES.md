@@ -5,6 +5,24 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.83
+### Bobcat 863 and S590
+- They steer like skid steers again: they turn on the spot, and each side's wheels roll against the other.
+- The 863 has its real size: tyres, width, cab height, lift height, weight, power and speed from the data sheet.
+- Orange rims, stripes and lettering on both.
+- The 863's drive levers and foot pedals move, and so do the S590's joysticks and two gauges.
+- Both have exhaust smoke, and grade hold keeps the arm at its height.
+- The warning light no longer turns the inside of the cab orange.
+- Wheel loaders and Bobcats now arrive with their bucket on. Many came with it lying in front of them.
+
+### Smooth grading
+- C.A.E.G. Smooth Grading is built in and on. The library no longer lists it as a mod that is switched off.
+- Press `F7` on foot to switch it on or off.
+
+### Updating
+- A small download, about 5 MB on top of 1.5.82.
+- Everyone in an online game needs this version.
+
 ## 1.5.82
 ### New look
 - The launcher has a new library, navigation and page layouts.

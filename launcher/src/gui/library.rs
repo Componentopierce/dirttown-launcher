@@ -336,7 +336,7 @@ impl App {
         let full = ui.available_rect_before_wrap();
         let gap = 12.0;
         let shelf_w = if wide { 176.0 } else { 0.0 };
-        let detail_w = (full.width() * 0.34).clamp(264.0, 420.0);
+        let detail_w = (full.width() * 0.34).clamp(264.0, 420.0).max((full.width() * 0.24).min(620.0));
         let list_x = full.left() + if wide { shelf_w + gap } else { 0.0 };
         let detail = egui::Rect::from_min_max(egui::pos2(full.right() - detail_w, full.top()), full.max);
         let middle = egui::Rect::from_min_max(egui::pos2(list_x, full.top()), egui::pos2(detail.left() - gap, full.bottom()));
@@ -538,7 +538,7 @@ impl App {
             // a mesh the viewer cannot read (a newer format) falls back to the photo when there is one
             let unreadable = tex.is_some() && self.model_key.starts_with(&format!("mod:{}:", m.id)) && matches!(self.model, Some(Err(_)));
             let show_3d = !meshes.is_empty() && !(self.photo && tex.is_some()) && !unreadable;
-            let h = (w * 0.68).clamp(170.0, 280.0);
+            let h = (w * 0.68).clamp(170.0, 360.0);
             if show_3d {
                 let i = self.mesh_pick.1.min(meshes.len() - 1);
                 let (name, path, look) = meshes[i].clone();

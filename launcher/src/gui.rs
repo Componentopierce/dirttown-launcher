@@ -3763,7 +3763,8 @@ impl eframe::App for App {
         });
         egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(18.0))).show(ctx, |ui| match self.page {
             Page::Start => self.start(ui),
-            Page::Home => self.home(ui),
+            // a line of text stays readable on a wide screen
+            Page::Home => { let r = ui.max_rect(); ui.allocate_ui_at_rect(r.with_max_x(r.right().min(r.left() + 1200.0)), |ui| self.home(ui)); }
             Page::Crew => self.dispatch(ui),
             Page::Library => self.library(ui),
             Page::Workshop => self.workshop_page(ui),

@@ -5,6 +5,15 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.81
+### Excavator crash fix
+- Fixes a crash on Steam build 27535554 when sitting in an excavator, or on the start menu.
+- Everyone on 1.5.79 or 1.5.80 should update. Your mods, load order and saves are kept.
+- After updating the launcher, let Equipment Spawner finish updating before you play.
+
+### Updating for multiplayer
+- Close Dirt Town and update the launcher on every PC before hosting or joining.
+
 ## 1.5.80
 ### Play after setup
 - Fixes the Start page getting stuck on Set Up Mods after a successful installation.

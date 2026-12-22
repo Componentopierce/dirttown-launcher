@@ -1,5 +1,5 @@
 {
-  "version": "1.5.80",
+  "version": "1.5.81",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -73,8 +73,8 @@
     "spawner.rs": "c7d1aee6afb10ac57b20d483b418e6df4694b707b0150b7f45da5208b46a9aeb",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4a567a936d8f0f42eaf1b62d2b18a15870e11dcf7d314d425b32f23040cccd70",
-    "heli.rs": "1ed3eedb64cd6d924932b38462082572d941941ce39c5920a005480251adf355",
-    "pavement.rs": "507fad654bcbd78c97785e2edd1cd861caa75849188a8c40802d31f099c6a907",
+    "heli.rs": "f04b40d5d5894270a2aeeb0bffe0e7d2ebd3b24e1e9da8cc909e60c6e402e7d7",
+    "pavement.rs": "7cd11e8ca9f8c6d002daef4cf990eb73afe4f4c8a1e49911291847d9f803ac1c",
     "xl_contact.rs": "c2dd38e486767d13c9013f4031109b89d4174e3b2da0caa67fedc2f142e4e201",
     "xl_rocks.rs": "089cf3d49b69e1383611f3ce7777015f5cd9b462d08f7532f8ad1785349b6161",
     "hold.rs": "64f458a5a4de375b28f9bb8eb5f1105918a5cd38edbd0fc5493a1f21ce9bcaa8",
@@ -94,9 +94,9 @@
     "smooth_grading.rs": "14a38c4299ac18505c99d71e1df7ca68678ef03209197feeb8e4ca3c9e0c8f53",
     "toolmesh.rs": "7defaefa10915867e2ba6f5fb7ff3b9c6975f78c1122760e93e56aa77578206b",
     "paver_grid.rs": "72815ac9f5748889060214d01b7796479f2d0821d4bc5ba53ada0b4d0007e7c3",
-    "lib.rs": "8583b4576514574ded33c78058221f984a795fb27b1af63d31b74f2864befe84",
+    "lib.rs": "92ac48a5c0e78dc789d7d96d403ba8f2429ac542c8226c3608d4096e1a4db192",
     "pad.rs": "92ac2fdfb43242d8f2ab7f8508d39c8303eb54cbbc86c6ad3cdf2d015291a4b6",
-    "coupler.rs": "0cc8fd7414ccd5f58cefcfe5d0bfb955fb66265cada8a8c033f0401adc2fee74",
+    "coupler.rs": "5d6510018397b307a3d8d685ace54e82713d5b0994868268ca2bbe8485400532",
     "placement.rs": "420d2885107fe65d6f684f92951f25cf832789d087f5158c287b7f0e9dcdabb2",
     "delivery_queue.rs": "214393f6f4159a6df134097f4cf59f9370a742b9b88f98536f0bc0558bf9b083",
     "netx.rs": "1adef195b80ac3dd3964d7e1f014d946f04c830004a4082c404f84f0e4447189"
@@ -125,14 +125,17 @@
       "player_list_and_message_lengths_follow_the_game_build ... ok",
       "guest_waits_for_host_and_throttle ... ok",
       "full_queue_rejects_without_evicting ... ok",
-      "reset_on_leave_reload_and_role_change ... ok"
+      "reset_on_leave_reload_and_role_change ... ok",
+      "unreadable_tool_or_config_is_no_hammer ... ok",
+      "a_mod_hammer_with_its_own_bucket_coupled_still_taps ... ok"
     ],
     "launcher-test.log": [
       "test result: ok.",
       "setup_counts_only_the_installed_hidden_card ... ok",
       "setup_still_requires_changed_or_populated_grader_packs ... ok",
       "high_pass_fresh_install ... ok",
-      "high_pass_preserves_existing_mods_and_disabled_cats ... ok"
+      "high_pass_preserves_existing_mods_and_disabled_cats ... ok",
+      "seat_crash_plugin_is_replaced_and_the_fix_is_kept ... ok"
     ],
     "audit.log": [
       "Fleet audit passed"
@@ -179,9 +182,9 @@
   },
   "base_version": "1.5.74",
   "steam_020": {
-    "name": "Steam-27535554-Tools-1.5.79.zip",
-    "size": 59947101,
-    "sha256": "7f49fe767c4f345f4a57ebd45bea41fe4ef5caac0b0afc48b6f78e38c6d70a8a"
+    "name": "Steam-27535554-Tools-1.5.81.zip",
+    "size": 59928018,
+    "sha256": "e610b1956119b3539336963eabc99ab0c43483ca3c78b1144682a151f7244805"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -189,7 +192,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "9145aaf9982628dd2e1aa665e9800f3ab9e7da8eb60cbd433eb4ad0f9585c01f",
+    "dt_breaker_27535554.dll": "45abf0929a2d55644273b624d63f7fa831245cad9064181a799300b25ee2b351",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",

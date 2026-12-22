@@ -106,6 +106,29 @@ pub(super) fn picture(path: &std::path::Path, max: (u32, u32)) -> Option<egui::C
     Some(egui::ColorImage::from_rgba_unmultiplied([rgb.width() as usize, rgb.height() as usize], rgb.as_raw()))
 }
 
+/// The mods that hold nothing for this game build: every file but the card, the picture and notes sits under builds/<another build>.
+pub(super) fn made_for_another_build(game: &std::path::Path, mods: &[ModEntry], build: u64) -> std::collections::BTreeMap<String, u64> {
+    mods.iter().filter_map(|m| {
+        let files = crate::locked::walk_all(&game.join("mods").join(&m.id));
+        newest_other_build(files.iter().map(|(r, _)| r.as_str()), build).map(|b| (m.id.clone(), b))
+    }).collect()
+}
+fn newest_other_build<'a>(files: impl Iterator<Item = &'a str>, build: u64) -> Option<u64> {
+    let mut newest = None;
+    for r in files {
+        let low = r.replace('\\', "/").to_ascii_lowercase();
+        if low == "mod.toml" || low == "preview.png" || low.ends_with(".md") || (!low.contains('/') && low.ends_with(".txt")) {
+            continue;
+        }
+        let b = low.strip_prefix("builds/")?.split('/').next()?.parse::<u64>().ok()?;
+        if b == build {
+            return None;
+        }
+        newest = newest.max(Some(b));
+    }
+    newest
+}
+
 /// The part of a texture that fills `size` without stretching.
 pub(super) fn cover(tex: Vec2, size: Vec2) -> egui::Rect {
     let (ta, sa) = (tex.x / tex.y.max(1.0), size.x / size.y.max(1.0));
@@ -119,6 +142,7 @@ struct Row {
     cat: Cat,
     title: String,
     trouble: bool,
+    old_build: bool,
     pending: bool,
     fav: bool,
 }
@@ -182,6 +206,7 @@ impl App {
         };
         let mods = d.mods.clone();
         let native_here = d.native_here.clone();
+        let old_build = d.old_build.clone();
         let home_mods = d.home_mods.clone();
         let workshop: Vec<_> = d.workshop.mods.iter().filter(|m| m.workshop_id.is_some()).cloned().collect();
         let loaded: Option<Vec<String>> = d.last.as_ref().map(|l| l.loaded.clone());
@@ -193,6 +218,7 @@ impl App {
             cat: category::of(&m.id, &m.card.name),
             title: category::title(&m.id, &m.card.name),
             trouble: probs.iter().any(|p| p.0 == m.id) || native_here.contains(&m.id) || matches!(m.locked, Some(Some(_))),
+            old_build: old_build.contains_key(&m.id),
             pending: loaded.as_ref().is_some_and(|l| l.contains(&m.id) != m.on),
             fav: self.desk.favourite(&m.id),
         }).collect();
@@ -293,7 +319,7 @@ impl App {
             Show::All => true,
             Show::On => mods[r.i].on,
             Show::Off => !mods[r.i].on,
-            Show::Problems => r.trouble,
+            Show::Problems => r.trouble || r.old_build,
             Show::Favourites => r.fav,
             Show::Pending => r.pending,
         };
@@ -386,7 +412,7 @@ impl App {
         let mut inner = ui.child_ui(detail.shrink2(Vec2::new(16.0, 14.0)), egui::Layout::top_down(egui::Align::LEFT), None);
         inner.set_clip_rect(detail.shrink(1.0).intersect(ui.clip_rect()));
         if let Some(i) = shown {
-            if let Some(a) = self.library_detail(&mut inner, &game, &mods, &rows[i], &probs, &native_here) {
+            if let Some(a) = self.library_detail(&mut inner, &game, &mods, &rows[i], &probs, &native_here, old_build.get(&mods[i].id).copied()) {
                 act = Some(a);
             }
         } else {
@@ -462,6 +488,9 @@ impl App {
         if r.trouble {
             note("Problem", RED);
         }
+        if r.old_build {
+            note("Old build", AMBER);
+        }
         if r.pending {
             note(if m.on { "On after restart" } else { "Off after restart" }, AMBER);
         }
@@ -492,7 +521,7 @@ impl App {
         act
     }
 
-    fn library_detail(&mut self, ui: &mut egui::Ui, game: &PathBuf, mods: &[ModEntry], r: &Row, probs: &[(String, String)], native_here: &[String]) -> Option<Act> {
+    fn library_detail(&mut self, ui: &mut egui::Ui, game: &PathBuf, mods: &[ModEntry], r: &Row, probs: &[(String, String)], native_here: &[String], old_build: Option<u64>) -> Option<Act> {
         let m = &mods[r.i];
         let mut act = None;
         let ctx = ui.ctx().clone();
@@ -574,6 +603,9 @@ impl App {
             }
             for p in probs.iter().filter(|p| p.0 == m.id) {
                 notice(ui, RED, &p.1);
+            }
+            if let Some(b) = old_build {
+                notice(ui, AMBER, &format!("Made for game build {b}. It changes nothing on the build you have now, on or off."));
             }
             if native_here.contains(&m.id) {
                 notice(ui, AMBER, "A game mod (format 2). This build loads those only from your game data folder. Fix my install moves it there after asking.");
@@ -794,6 +826,14 @@ mod tests {
         assert!((r.height() - 1.0).abs() < 1e-5 && r.width() < 1.0);
         let r = cover(Vec2::new(300.0, 900.0), Vec2::new(64.0, 48.0));
         assert!((r.width() - 1.0).abs() < 1e-5 && r.height() < 1.0);
+    }
+    #[test]
+    fn a_mod_for_another_build_is_told_apart() {
+        let f = |v: &[&str]| newest_other_build(v.iter().copied(), 27535554);
+        assert_eq!(f(&["mod.toml", "preview.png", "LICENSE.txt", "builds/27366926/avatar/hair.png", "builds/27212622/a.toml"]), Some(27366926));
+        assert_eq!(f(&["mod.toml", "builds/27366926/a.toml", "builds/27535554/a.toml"]), None);
+        assert_eq!(f(&["mod.toml", "builds/27366926/a.toml", "machines/a.mesh"]), None);
+        assert_eq!(f(&["mod.toml", "clips.txt"]), None);
     }
     #[test]
     fn a_missing_or_broken_picture_is_no_picture() {

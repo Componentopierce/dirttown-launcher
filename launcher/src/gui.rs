@@ -100,6 +100,8 @@ struct Loaded {
     tidied: Option<String>,
     /// build 27290801 and later (1.5.18): game mods (format 2) still in <game>\mods, which the game no longer loads
     native_here: Vec<String>,
+    /// mods whose every working file is for another game build, and the newest build they were made for (2026-12-21)
+    old_build: std::collections::BTreeMap<String, u64>,
     /// the data home and the game mods in its mods folder
     home_mods: Option<(PathBuf, Vec<GameMod>)>,
     /// a release base pack's mods are installed (1.5.25: Packs > IMPORT A PACK counts, not only a file beside the launcher)
@@ -1443,10 +1445,11 @@ impl App {
             let mods = list_mods(&game);
             let deps = crate::deps::needs(&game, &mods);
             let native_here = if native_to_for(&game, state_build(&state)) == NativeTo::Install { Vec::new() } else { native_in_install(&game) };
+            let old_build = state_build(&state).map(|b| library::made_for_another_build(&game, &mods, b)).unwrap_or_default();
             let home_mods = data_home(&game).map(|h| { let m = game_mods_in(&h); (h, m) });
             let hidden_grader = crate::equipment_020::empty_grader(&game.join("mods"));
             let base_installed = crate::core::base_installed(&game.join("mods"));
-            let _ = tx.send(Loaded { #[cfg(feature = "spawner-studio")] studio_pending: crate::updater::studio::pending(&game), health: crate::guard::audit(&game,false,&Progress::default()), tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, home_mods, base_installed, hidden_grader });
+            let _ = tx.send(Loaded { #[cfg(feature = "spawner-studio")] studio_pending: crate::updater::studio::pending(&game), health: crate::guard::audit(&game,false,&Progress::default()), tools_missing: public_tools_missing(&game,&state), workshop: crate::workshop::scan(&game), state, mods, last: last_start(&game), deps, tidied, native_here, old_build, home_mods, base_installed, hidden_grader });
         });
         self.loading = Some(rx);
     }

@@ -70,11 +70,11 @@ Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 22
 | Simple controls on / off | F2 | Hold Y, left stick click |
 | Range / warning light / horn / attachment lock | 1-9 / L / M / U | Wheel |
 
-You start with the game's own controls (since 1.3.5). F2 (pad: hold Y, left stick click) switches to the simple ones, the rows marked Simple: the bucket moves in a straight line and the triggers drive. F2 again goes back.
+Game 0.2.0: you have the game's own controls. The simple ones (F2, the rows marked Simple) are off until they are updated for this version.
 
-Logging heads: F6 grip, F10 saw (hold), F11 let go. Pad: hold Y, then RB grip, RT saw (hold), LB let go.
+Logging heads and chippers are off on game 0.2.0 until they are updated for it. Before that version: F6 grip, F10 saw (hold), F11 let go.
 
-Kubota rotor bucket: [ / ] turn, ; / ' tilt, \ straight. Pad: hold Y, then d-pad left / right turn, up / down tilt, A straight.
+Kubota rotor bucket: on game 0.2.0 it is a real tiltrotator and uses the tiltrotator keys above.
 
 ## Dozers and graders
 
@@ -166,11 +166,11 @@ Hauler, Cat 637K scraper, TA230, Kenworth T800, Peterbilt 379s.
 | Steer | A / D | Left stick left / right |
 | Bed up (dump) / down | Down / Up | RT / LT |
 | Brake | Space | D-pad left |
-| Cat 637K: cut (bowl down, drive on) / tip to empty | Hold Up / Down | LB + right stick |
+| Cat 637K: bowl up (tip) / down | Down / Up | RT / LT |
 | Tarp open / close (T800-body trucks) | F4 | Hold Y, press B |
 | Range / warning light / horn | 1-9 / L / M | Wheel |
 
-Cat 637K: hold Up with the bowl down and drive on to cut; Down empties it out of the back. The box above the hauler's window says what it does (cutting, carrying, FULL: tip to empty, tipping) and how many m3 it holds.
+Cat 637K: on game 0.2.0 it hauls and tips like the other trucks. Cutting with the bowl is off until it is updated for this version.
 
 ## Helicopters
 

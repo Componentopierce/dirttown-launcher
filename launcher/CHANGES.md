@@ -5,6 +5,23 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.82
+### New look
+- The launcher has a new library, navigation and page layouts.
+- In-game panels share one style: Equipment Spawner, skin designer, tuner, radio, weather, smoke, placement and drone.
+
+### Working again on Steam build 27535554
+- Crew locker outfits, dozer rippers, bobbleheads, cab needles, rally gear pops, the D8T screen and skid steer wheels.
+- The radio list, emotes and grading open on foot again.
+- Opening Equipment Spawner right after a map loads no longer crashes the game.
+- Snowcats can be painted and have their own spawner category.
+
+### Still off on this game build
+- Cat 637K cutting, simple controls (`F2`) and the logging heads and chippers.
+
+### Updating for multiplayer
+- Close Dirt Town and update the launcher on every PC, then let Equipment Spawner finish updating before you play.
+
 ## 1.5.81
 ### Excavator crash fix
 - Fixes a crash on Steam build 27535554 when sitting in an excavator, or on the start menu.

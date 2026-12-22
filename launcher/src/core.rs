@@ -3463,6 +3463,10 @@ pub fn mod_stamp_with(game: &Path, st: &GameState, home: Option<&Path>, pr: &Pro
         };
         parts.push(format!("{id}={}", files_hash8(&dir, files)));
     }
+    // the visual update changes what the mods above load, so both players need the same one
+    if dtcrypt::visual::file(&mods).is_file() {
+        parts.push(format!("visual_update={}", files_hash8(&mods.join(dtcrypt::visual::FOLDER), vec![dtcrypt::FILE_NAME.into()])));
+    }
     let build = st.steam_build.or_else(|| st.stock_game().map(|g| g.build)).map_or("?".to_string(), |b| b.to_string());
     let mut body = format!("build {build} mods {}", parts.join(","));
     // the game's own mods in the data home (1.5.18), by folder; left out when there are none, so stamps without any

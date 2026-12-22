@@ -10,6 +10,15 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 - The launcher has a new library, navigation and page layouts.
 - In-game panels share one style: Equipment Spawner, skin designer, tuner, radio, weather, smoke, placement and drone.
 
+### Visual update for your mods
+- New paint, steel, rubber, glass and chrome on machines, and new spawner pictures.
+- Modded machines without lights now have headlights, tail lamps and exhaust smoke.
+- Many cab gauges glow at night.
+- The K10, F-350 and E-350 have a hitch for the game's trailers.
+- The Komatsu D375A driver holds the sticks.
+- It downloads once, about 600 MB. Your mods, load order and saves are not changed.
+- A mod you switch off stays off.
+
 ### Working again on Steam build 27535554
 - Crew locker outfits, dozer rippers, bobbleheads, cab needles, rally gear pops, the D8T screen and skid steer wheels.
 - The radio list, emotes and grading open on foot again.
@@ -20,6 +29,7 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 - Cat 637K cutting, simple controls (`F2`) and the logging heads and chippers.
 
 ### Updating for multiplayer
+- Everyone needs this version: a player on an older one cannot join.
 - Close Dirt Town and update the launcher on every PC, then let Equipment Spawner finish updating before you play.
 
 ## 1.5.81

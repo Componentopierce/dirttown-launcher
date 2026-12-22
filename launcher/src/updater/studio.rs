@@ -11,6 +11,7 @@ use std::{
 mod boneyard;
 mod high_pass;
 pub(crate) mod steam_020;
+pub(crate) mod visual;
 mod paving;
 mod soil;
 mod stride;
@@ -44,6 +45,7 @@ const TOOLS_ARCHIVE: &str = "Equipment-Spawner-Tools-1.5.74.zip";
 const TOOLS_HASH: &str = "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03";
 const OLD: &str = "0d4d482c5d79a67f8fecbafef68e09468654bd272e40b8919e8bae728d0405ed";
 const BETA: &str = "ab381a393f10e46ea074dd3841dbb18f059dee821273a525ef2a421d6a4fac9c";
+const V81_LOADER: &str = "c07b4d2b07d46f0f38c224c6908d2131326c020f9552c0a58cc3bf90645915e5";
 const LOADER: &str = "510359e9d954c5bab084f62acf2570da1ddff52889185f23ae2d05808e41d4c1";
 const DLL_PATH: &str = "mods/dt_tools/dt_breaker_27366926.dll";
 const RECORD: &str = "mods/.installed/dt_tools.toml";
@@ -186,7 +188,7 @@ pub fn supported(game: &Path) -> bool {
 }
 pub fn pending(game: &Path) -> bool {
     supported(game)
-        && ((which_game(game).is_some_and(|g|g.build==27535554) && steam_020::pending(game)) || paving::pending(game)
+        && ((which_game(game).is_some_and(|g|g.build==27535554) && (steam_020::pending(game) || visual::pending(game))) || paving::pending(game)
             || stride::pending(game)
             || xl::pending(game)
             || boneyard::pending(game)
@@ -321,7 +323,7 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let loader = checked(game, "version.dll")?;
     let current = sha_bytes(SIDELOADER);
-    if loader.exists() && ![LOADER, PRE_FLIGHT, FLIGHT, DRAFT56, "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa", &current].contains(&sha_file(&loader)?.as_str()) {
+    if loader.exists() && ![LOADER, PRE_FLIGHT, FLIGHT, DRAFT56, "cfa1c4891ca657612d91f05c3b7ca1847722c81afe6d0587f2ec3e48283393fa", V81_LOADER, &current].contains(&sha_file(&loader)?.as_str()) {
         return Err("Unknown version.dll left in place. Use Set Up Mods first.".into());
     }
     let mut changes = Vec::new();
@@ -390,7 +392,8 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     }
     let winter_status=if which_game(game).is_some_and(|g|g.build==27535554) {
         updated=steam_020::stage(game,stage.path(),&updated,&mut paths,pr,cancel)?;
-        high_pass::stage(game,stage.path(),&mut enabled,&mut paths,pr,cancel)?
+        let winter=high_pass::stage(game,stage.path(),&mut enabled,&mut paths,pr,cancel)?;
+        format!("{winter} {}",visual::stage(game,stage.path(),&mut paths,pr,cancel)?)
     }else{String::new()};
     let xl_status = xl::stage(game, stage.path(), &mut enabled, &mut paths)?;
     super::repair::cancelled(cancel)?;

@@ -10,7 +10,7 @@
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
-  "loader": "c07b4d2b07d46f0f38c224c6908d2131326c020f9552c0a58cc3bf90645915e5",
+  "loader": "b7d09ae6fd07504096e89cb7f6eca0060ea796bddb9fbf6d94e68dc64c2a5555",
   "dll_size": 63588352,
   "members": {
     "Tools.dll": "75a6bbfdd065ceec3387370313aac615390f16183575da0dbcce1b2fc6a7236d",
@@ -64,7 +64,7 @@
     "cards.rs": "1cedfa4d0e3140cbdf27fad6144ca891fe36a42adac9e2af7931b756213fd800",
     "depot.rs": "fd680a5df746edbf03a78e3bda67eae52ee5b10a34dccb934bf876fde4f00976",
     "factory.rs": "2d0170a0e982281b6b18f81a5e3898b4f00b08ac1dd4c223edb2d04b210b1965",
-    "finish.rs": "39473532df5fbefa00db05d644e5492002ee664464981b5f3009fc8aa99ea9f3",
+    "finish.rs": "33a3466a8a7cf85e2f6d453a10e5dc1334c2336020687db81b0fa9c2ad31e2b3",
     "garage.rs": "7c23c26a319401a21ea417f5715ef7d4d849791c800e9dfa560ec89c471acc9a",
     "heli_fx.rs": "31473f85a48589e5ef842e924114144a2ef22acdf2521896c3fb090119e86ad7",
     "item_skin.rs": "08ebf921db3f75268ced8b09cd5f992b4c14d9dffbcee5e06f9e2403d5a47ea3",
@@ -183,8 +183,8 @@
   "base_version": "1.5.74",
   "steam_020": {
     "name": "Steam-27535554-Tools-1.5.82.zip",
-    "size": 60003788,
-    "sha256": "c31b36cc768d27d937b64e154748713d07baf3b159056aa84596e1bf01299eb1"
+    "size": 60019125,
+    "sha256": "dc27d351d61a56fbeb5559bf48696a4a977db2d5aa62c7ff4b46874f896b170e"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -192,7 +192,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "502c73cf9bb4c666422d85aeda4a3afdde127fd457335fa6c126c8409fd4725d",
+    "dt_breaker_27535554.dll": "03ad682240ed37f11bba30e15c0253f508955de08f8644cb52c56812283d7973",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",
@@ -216,5 +216,10 @@
     "builds/27535554/machines/excavator_sk480_crusher.toml": "5d8b8c5e231fd27f8138b3c5d25799bbf9d32f7979b8cbea533d378019ae53fd",
     "builds/27535554/machines/excavator_sk480_drill.toml": "3b7f00aadfb9329284be383547f7e4622c25e9a357ec9d1a988853eb3e0a299e",
     "builds/27535554/machines/excavator_sk480_hammer.toml": "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a"
+  },
+  "visual": {
+    "name": "Visual-1.5.82.dtenc",
+    "size": 603086656,
+    "sha256": "5b5022e90bcd02f0900a0d83895692f37e29c0c8bd3c4e18eed7a9099bbee467"
   }
 }

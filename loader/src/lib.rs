@@ -912,6 +912,19 @@ unsafe fn init() {
     let mut loaded_ids: Vec<String> = Vec::new();
     let mut plugins: Vec<(String, PathBuf, bool)> = Vec::new();
     let mut cards: Vec<(String, ModToml)> = Vec::new();
+    // the visual update (2026-12-22, dtcrypt visual.rs): newer versions of the mods' own files, each used at its own
+    // mod's place in the order. Its container is the first one.
+    let mut visual: Option<dtcrypt::visual::Map> = None;
+    match dtcrypt::visual::open(&mods_dir) {
+        Some(Ok((c, m))) if m.build == kb.id => {
+            log(&format!("mods: visual update {} for {} mods", m.version, m.mods().count()));
+            containers.push(("the visual update".into(), c));
+            visual = Some(m);
+        }
+        Some(Ok((_, m))) => log(&format!("mods: the visual update is for build {}; the mods' own files are used", m.build)),
+        Some(Err(e)) => issue("", format!("the visual update was not loaded: {e}. Use Fix My Install in the launcher")),
+        None => {}
+    }
     for id in &ids {
         let dir = mods_dir.join(id);
         if !dir.is_dir() {
@@ -1017,6 +1030,18 @@ unsafe fn init() {
             if stale_snow && matches!(source,Src::Enc{..}) && legacy_ground_shader(&rel){continue;}
             owners.entry(rel.clone()).or_default().push(id.clone());
             files.insert(rel, source);
+        }
+        if let Some(v) = &visual {
+            let (rows, differs) = v.for_mod(&mods_dir, id);
+            if let Some(f) = differs {
+                log(&format!("mods: {id} keeps its own files, without the visual update ({f} is not the official one)"));
+            }
+            for r in rows {
+                if !files.contains_key(&r.rel) {
+                    owners.entry(r.rel.clone()).or_default().push(id.clone());
+                }
+                files.insert(r.rel.clone(), Src::Enc { c: 0, i: r.entry });
+            }
         }
         if let Some(c) = locked {
             containers.push((id.clone(), c));

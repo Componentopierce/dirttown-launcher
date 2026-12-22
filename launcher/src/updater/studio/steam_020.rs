@@ -2,8 +2,8 @@ pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
 pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
     (
         "dt_tools/dt_breaker_27535554.dll",
-        63761920,
-        "502c73cf9bb4c666422d85aeda4a3afdde127fd457335fa6c126c8409fd4725d",
+        63787520,
+        "03ad682240ed37f11bba30e15c0253f508955de08f8644cb52c56812283d7973",
     ),
     (
         "dt_tools/mod.toml",
@@ -121,8 +121,8 @@ pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
         "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a",
     ),
 ];
-const SIZE: u64 = 60003788;
-const SHA: &str = "c31b36cc768d27d937b64e154748713d07baf3b159056aa84596e1bf01299eb1";
+const SIZE: u64 = 60019125;
+const SHA: &str = "dc27d351d61a56fbeb5559bf48696a4a977db2d5aa62c7ff4b46874f896b170e";
 use super::*;
 pub(crate) const BASE_CARD: &str =
     "7556ab1c0ea76b78a8748f8b2fe3dc7500013abff5a9a60b501bfa938f310bb3";

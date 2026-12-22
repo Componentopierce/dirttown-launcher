@@ -155,6 +155,11 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
             }
         }
     }
+    #[cfg(feature = "spawner-studio")]
+    if current && crate::updater::studio::supported(game) {
+        use crate::updater::studio::visual;
+        jobs.push(("visual_update", visual::FILE.to_owned(), game.join(visual::FILE), visual::SIZE, visual::SHA, full, false));
+    }
     use std::sync::atomic::{AtomicUsize, Ordering};
     let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));

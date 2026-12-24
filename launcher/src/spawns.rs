@@ -861,7 +861,7 @@ pub fn refresh_versions(game: &Path) -> Option<String> {
     }
     match drop_missing(game) {
         Ok(_) => Some("Your machines on maps were written again: they now show when you continue a save too.".into()),
-        Err(x) => Some(format!("Your machines on maps could not be written again ({x}). Open the Maps page and add or remove one to try again.")),
+        Err(x) => Some(format!("Your machines on maps could not be written again ({x}). Open More, Maps, and add or remove one to try again.")),
     }
 }
 

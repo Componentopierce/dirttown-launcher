@@ -111,8 +111,8 @@ impl Draft {
                     .desired_width(w)
                     .char_limit(96)
                     .hint_text(match self.kind {
-                        Kind::Bug => "Example — D8T camera zooms in too far",
-                        Kind::NewMod => "Example — Lowboy equipment trailer",
+                        Kind::Bug => "Example: D8T camera zooms in too far",
+                        Kind::NewMod => "Example: Lowboy equipment trailer",
                         Kind::Upgrade => "Which mod or map should change?",
                         Kind::Other => "Give your idea a short title",
                     }),

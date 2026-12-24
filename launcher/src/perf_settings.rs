@@ -259,8 +259,7 @@ pub fn scaling_card(ui: &mut egui::Ui, game: Option<&Path>) {
             request(Action::Store);
         }
     });
-    if ui
-        .checkbox(&mut state.opt_in, "Set up frame generation for Dirt Town")
+    if crate::gui::theme::toggle(ui, &mut state.opt_in, "Set up frame generation for Dirt Town")
         .changed()
     {
         state.mode = hardware::FrameMode::Auto;
@@ -305,7 +304,7 @@ pub fn scaling_card(ui: &mut egui::Ui, game: Option<&Path>) {
             if frames.recommended.is_none() {
                 ui.small("Manual override. Start with automatic activation disabled.");
             }
-            ui.checkbox(
+            crate::gui::theme::toggle(ui, 
                 &mut state.automatic,
                 "Start automatically when Dirt Town is focused",
             );

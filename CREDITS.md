@@ -40,6 +40,18 @@ If one of these is yours and you want the credit changed or the mod taken down, 
 The sites in the pack (Feature Yard, Flower Quarries and others) place copies of these machines and
 share their credits.
 
+## New machines in 1.5.84
+
+These models were made for this project after pictures by others. The artists did not take part and do not endorse them.
+
+| Machine | Made after |
+|---|---|
+| 80s Off-Road Wagon | "Off-Road legend" renders by Alexander Kolyasa |
+| Monster Truck | Promotional art of the game Monster Truck Championship |
+| Walking Mech, 8x8 Rocket Launcher, laser blaster | Concept pictures, artists unknown |
+
+Is one of these pictures yours? Tell us in the Dirt Town Discord or open an issue here.
+
 ## Other
 
 | What | Source |
@@ -47,13 +59,18 @@ share their credits.
 | Houses on Amber Creek, Ski Town and Ironwood Valley | City Kit (Suburban) by Kenney (kenney.nl), CC0 |
 | Demo machine meshes | Dirt Town Demo by Skyturns |
 | Dirt Town Trainer (the optional `trainer` mod, unticked by default) | [Dirt Town Trainer](https://github.com/veilednet/DirtTownTrainer) 1.4.1 by veilednet, MIT licence, shipped as released less `override/machines/tractor_terror.toml`, which our roller mod owns (its `LICENSE.txt` and `LICENSES.txt` are in `mods\trainer`); it bundles Dear ImGui (MIT) and the game's Roboto and Courier Prime fonts |
+| Smooth grading, Cut & Fill, stall test and grade line switch | [C.A.E.G. Smooth Grading Advanced](https://www.nexusmods.com/dirttown/mods/243) 1.4.3 by Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy, rebuilt in the plug-in with permission |
 | Outfit fabrics | ReSkate cosmetics |
 | Real engine sounds | A recording of a Cat 140M cold start |
 | Fonts and logo in the launcher | Read from the player's own copy of Dirt Town at start (Roboto, Apache 2.0; Courier Prime, OFL). Not included here. |
 | Ko-fi, Discord and Steam icons | [Simple Icons](https://simpleicons.org/) |
 
-Everything else except the trainer (the launcher, the sideloader, the plug-in, the bobbleheads, the screening bucket, the water, snow
+Everything else except the trainer and smooth grading (the launcher, the sideloader, the plug-in, the bobbleheads, the screening bucket, the water, snow
 and paint shaders, the sites) was made for this project.
+
+## Chainsaw sound in 1.5.84
+
+Pieces of "Chainsaw #2" by Joseph SARDIN, BigSoundBank.com, CC0.
 
 ## Chainsaw in 1.5.62
 

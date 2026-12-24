@@ -5,6 +5,50 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.84
+### New machines
+- **Walking Mech**: a cockpit, a cannon that follows your aim, and a beam that cuts through ground, rock and trees.
+- **8x8 Rocket Launcher**: a ring on the ground shows where the next rocket lands.
+- **Monster Truck**: rear steering, boost, wheelies, hops and spins.
+- **80s Off-Road Wagon**: drives like the pickups, with a detailed cab, lit dials and working lamps.
+- **Laser blaster**: press `0` on foot, or `LB` + `RB` on a controller. It cuts trenches, rock and trees.
+- Online, only the host can use the weapons and special moves of these. Find them all in the spawner.
+
+### Better machines
+- **Chainsaw**: cuts faster, reaches further, and the tree falls the way you face. It has a real recorded sound.
+- 36 weak machines are stronger and faster: Cat D11, Komatsu D375A, Volvo L90, Liebherr and JCB machines, Kubota and more.
+- 16 machines have light bars, lamps, fleet numbers, warning stripes and worn steel.
+- Both changes are mods of their own: **Machine buffs** and **Machine buffs: looks**. Switch them off in Mods.
+
+### A simpler launcher
+- Three places: **Play**, **Mods** and **More**. Everything else is one click further, sorted in four groups.
+- New look: dark glass over a picture from the game, larger text, and one yellow button per page.
+- First time here? One button gets the mods and sets them up.
+- **Mods** is one list with pictures and switches. Search it, or show one kind.
+- **Fix a problem** starts with one repair button. The technical parts are folded away.
+- Settings, Guide, Controls, Machines and Workshop are shorter and use plain words.
+
+### C.A.E.G. Smooth Grading 1.4.3
+- **Cut & Fill** plans a ramp down a cliff. Place three road sticks, then press `Shift+G` at the cliff edge.
+- It sets that stick itself, marks the others in orange, and counts the pushes for your dozer.
+- **Stall test**: `Shift+K` in a dozer measures how much dirt it can push. Your result is saved.
+- `Shift+F8` hides or shows the game's own grade lines.
+- Both actions are also in Pause > Grading.
+- Made by Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy, and rebuilt here with permission.
+- As a guest, `G` now finishes and shares the anchor. It used to set the stick and then say it had stopped.
+
+### Fixed
+- **Bring to me** puts a machine right in front of you, where you look. It works on hills too.
+  - Something in the way? It goes beside you, and the panel says how far, which side and why.
+- **Cameras**: the outside view of big machines stands further back. The cab view no longer looks down on your own chest.
+- Haulers and the mech could be refused on a site full of buckets and truck beds. The order now waits for room.
+  - If the game cannot make room, the panel names what to put away.
+- The chainsaw, radio, curbs and barriers can be spawned with only some of the mods on. Dirt Town refused them.
+
+### Updating
+- About 345 MB to download. The new machines need about 590 MB on your drive.
+- Everyone in an online game needs this version.
+
 ## 1.5.83
 ### Bobcat 863 and S590
 - They steer like skid steers again: they turn on the spot, and each side's wheels roll against the other.

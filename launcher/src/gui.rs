@@ -11,7 +11,7 @@ mod dispatch;
 mod feedback;
 mod library;
 mod nav;
-mod theme;
+pub(crate) mod theme;
 use crate::core::*;
 use eframe::egui::{self, Color32, RichText, Rounding, Stroke, Vec2};
 use std::collections::BTreeSet;
@@ -33,7 +33,7 @@ pub struct Opts {
 }
 
 // Colours, icons and shared controls: gui/theme.rs.
-use theme::{AMBER, BAR, BG, CARD, CARD_HI, CREAM, FIELD, GREEN, INK, LINE, MUTED, RED, SIDE, SIDE_MUTED, SIDE_TEXT, TICKET, YELLOW};
+use theme::{AMBER, BAR, CARD, CARD_HI, CREAM, FIELD, GREEN, INK, LINE, MUTED, ON_YELLOW, RED, SIDE_MUTED, SIDE_TEXT, TICKET, YELLOW};
 const BOLD: &str = "bold"; // Roboto Bold: headings, buttons, the site-register look
 
 struct SidebarLink {
@@ -41,30 +41,26 @@ struct SidebarLink {
     tooltip: &'static str,
     url: &'static str,
     icon: &'static [u8],
-    width: f32,
 }
 
 const SIDEBAR_LINKS: [SidebarLink; 3] = [
     SidebarLink {
-        label: "Crew",
+        label: "Mods Discord",
         tooltip: "MrNiceGuy Mods Discord",
         url: "https://discord.gg/5VGJ7zu8WS",
         icon: include_bytes!("icons/discord.png"),
-        width: 55.0,
     },
     SidebarLink {
-        label: "Game",
+        label: "Game Discord",
         tooltip: "Join the Dirt Town Discord",
         url: "https://discord.gg/dirttown",
         icon: include_bytes!("icons/discord.png"),
-        width: 55.0,
     },
     SidebarLink {
         label: "Steam",
         tooltip: "Buy Dirt Town on Steam",
         url: "https://store.steampowered.com/app/5275590/Dirt_Town/",
         icon: include_bytes!("icons/steam.png"),
-        width: 56.0,
     },
 ];
 
@@ -270,7 +266,7 @@ pub fn run(o: Opts) -> Res<()> {
         Some("notes") => Page::Notes,
         Some("servers") => Page::Servers,
         Some("home") => Page::Home,
-        Some("crew") => Page::Crew,
+        Some(p) if dispatch::tab_named(p).is_some() => Page::Crew,
         _ if o.pack.is_some() => Page::Packs,
         _ => Page::Start,
     };
@@ -279,7 +275,7 @@ pub fn run(o: Opts) -> Res<()> {
     let map_machine = if page == Page::Maps { o.pick.clone() } else { None };
     let mut app = App {
         game_text: game.as_ref().map(|g| g.display().to_string()).unwrap_or_default(),
-        desk: dispatch::Desk::new(), game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), stuck: Default::default(), running_toast_look: None, picked: o.pick, search: String::new(), shelf: Default::default(),
+        desk: { let mut d = dispatch::Desk::new(); d.tab = o.page.as_deref().and_then(dispatch::tab_named).unwrap_or(d.tab); d.setup_details = o.page.as_deref() == Some("own"); d }, game, persist, cfg, page, data: None, loading: None, job: None, toast: (String::new(), false), stuck: Default::default(), running_toast_look: None, picked: o.pick, search: String::new(), shelf: Default::default(),
         pack_path: None, pack: None, pack_pick: BTreeSet::new(), allow_plugins: false, export_pick: None, export_name: "My Dirt Town mods".to_string(),
         with_game_files: false, confirm: Confirm::None, purge: false, shot: o.shot, frames: 0, shot_asked: false,
         srv_addr: String::new(), srv_list: Vec::new(), srv_note: String::new(), found: find_games(),
@@ -447,47 +443,48 @@ fn style(ctx: &egui::Context, game: Option<&std::path::Path>) -> Option<egui::Te
     fonts.families.insert(egui::FontFamily::Name(BOLD.into()), bold_chain);
     ctx.set_fonts(fonts);
 
-    let mut v = egui::Visuals::light();
-    v.panel_fill = BG;
+    theme::load_scene(ctx);
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = Color32::TRANSPARENT; // the picture and the glass lie behind every page
     v.window_fill = CARD;
     v.faint_bg_color = CARD_HI;
-    v.extreme_bg_color = FIELD; // a text box: whiter paper
+    v.extreme_bg_color = FIELD;
     v.code_bg_color = CARD_HI;
     // no override: hints and links keep their own colours; the widgets below carry the ink
-    v.selection.bg_fill = TICKET;
+    v.selection.bg_fill = Color32::from_rgb(0x50, 0x56, 0x5a);
     v.selection.stroke = Stroke::new(1.5_f32, INK);
-    v.hyperlink_color = Color32::from_rgb(0x1d, 0x55, 0x8a);
+    v.hyperlink_color = Color32::from_rgb(0xb4, 0xd0, 0xe6);
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.noninteractive, &mut v.widgets.open] {
         w.rounding = Rounding::same(theme::R_CTL);
         w.fg_stroke = Stroke::new(1.5_f32, INK);
+        w.expansion = 0.0;
     }
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, LINE);
+    let line = Stroke::new(1.0_f32, LINE);
+    v.widgets.noninteractive.bg_stroke = line;
     v.widgets.noninteractive.bg_fill = CARD;
-    // buttons: paper with an ink outline, as the game's CLOSE / SETTINGS / QUIT
-    v.widgets.inactive.bg_fill = CARD_HI;
-    v.widgets.inactive.weak_bg_fill = FIELD;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(0x8c, 0x82, 0x6e));
-    v.widgets.hovered.bg_fill = TICKET;
+    // buttons: a lighter pane of the same glass
+    v.widgets.inactive.bg_fill = Color32::from_rgb(0x4a, 0x50, 0x54);
+    v.widgets.inactive.weak_bg_fill = CARD_HI;
+    v.widgets.inactive.bg_stroke = line;
+    v.widgets.hovered.bg_fill = Color32::from_rgb(0x41, 0x46, 0x49);
     v.widgets.hovered.weak_bg_fill = TICKET;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, INK);
-    v.widgets.hovered.expansion = 0.0;
-    v.widgets.active.bg_fill = Color32::from_rgb(0xe8, 0xd2, 0x7c);
-    v.widgets.active.weak_bg_fill = Color32::from_rgb(0xe8, 0xd2, 0x7c);
-    v.widgets.active.bg_stroke = Stroke::new(1.5_f32, INK);
-    v.widgets.active.expansion = 0.0;
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, Color32::from_white_alpha(56));
+    v.widgets.active.bg_fill = Color32::from_rgb(0x50, 0x55, 0x59);
+    v.widgets.active.weak_bg_fill = Color32::from_white_alpha(56);
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, Color32::from_white_alpha(80));
     v.widgets.open.weak_bg_fill = TICKET;
-    v.widgets.open.bg_fill = TICKET;
-    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, INK);
-    v.menu_rounding = Rounding::same(theme::R_CTL);
-    v.popup_shadow = egui::epaint::Shadow { offset: Vec2::new(0.0, 4.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(50) };
+    v.widgets.open.bg_fill = theme::BAR;
+    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, Color32::from_white_alpha(56));
+    v.menu_rounding = Rounding::same(10.0);
+    v.popup_shadow = egui::epaint::Shadow { offset: Vec2::new(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(110) };
     v.window_rounding = Rounding::same(theme::R_CARD);
-    v.window_stroke = Stroke::new(1.0_f32, INK);
-    v.window_shadow = egui::epaint::Shadow { offset: Vec2::new(0.0, 8.0), blur: 28.0, spread: 0.0, color: Color32::from_black_alpha(90) };
+    v.window_stroke = Stroke::new(1.0_f32, Color32::from_white_alpha(36));
+    v.window_shadow = egui::epaint::Shadow { offset: Vec2::new(0.0, 10.0), blur: 36.0, spread: 0.0, color: Color32::from_black_alpha(140) };
     ctx.set_visuals(v);
     let mut s = (*ctx.style()).clone();
     s.spacing.item_spacing = Vec2::new(8.0, 8.0);
-    s.spacing.button_padding = Vec2::new(12.0, 6.0);
-    s.spacing.interact_size = Vec2::new(40.0, 30.0);
+    s.spacing.button_padding = Vec2::new(14.0, 7.0);
+    s.spacing.interact_size = Vec2::new(40.0, 32.0);
     s.spacing.icon_width = 18.0;
     s.spacing.menu_margin = egui::Margin::same(8.0);
     s.animation_time = 0.09;
@@ -541,25 +538,15 @@ fn png_image(bytes: &[u8]) -> Option<egui::ColorImage> {
 }
 
 fn sidebar_links(ui: &mut egui::Ui, icons: &[Option<egui::TextureHandle>; SIDEBAR_LINKS.len()]) {
-    let spacing = ui.spacing_mut();
-    spacing.item_spacing.x = 3.0;
-    spacing.icon_spacing = 4.0;
-    spacing.button_padding = Vec2::new(3.0, 0.0);
+    ui.spacing_mut().item_spacing.x = 8.0;
+    ui.spacing_mut().icon_spacing = 8.0;
     for (link, icon) in SIDEBAR_LINKS.iter().zip(icons) {
-        let label = bold(link.label, 11.0).color(SIDE_TEXT);
+        let label = bold(link.label, 14.0).color(INK);
         let button = match icon {
-            Some(icon) => egui::Button::image_and_text((icon.id(), Vec2::splat(12.0)), label),
+            Some(icon) => egui::Button::image_and_text((icon.id(), Vec2::splat(16.0)), label),
             None => egui::Button::new(label),
         };
-        let response = ui.add_sized(
-            Vec2::new(link.width, 26.0),
-            button.small().fill(BAR)
-                .stroke(Stroke::new(1.0_f32, theme::SIDE_LINE))
-                .rounding(Rounding::same(theme::R_CTL)),
-        ).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(link.tooltip);
-        if response.hovered() || response.has_focus() {
-            ui.painter().rect_stroke(response.rect, Rounding::same(theme::R_CTL), Stroke::new(1.0_f32, YELLOW));
-        }
+        let response = ui.add(button).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(link.tooltip);
         if response.clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(link.url));
         }
@@ -753,7 +740,7 @@ pub fn play_map_with(game: &std::path::Path, site: &str, spawns: &[crate::spawns
     let st = game_state(game);
     // any sideloader since 2026-12-04 reads the start switch, an older release's too
     if matches!(st.sideloader, Sideloader::Missing) || !st.stock() {
-        return Err("Play this map needs the mods set up (Start page). Until then, start the game and pick the map in its site list.".into());
+        return Err("Set up the mods on Play first. Until then, start the game and pick the map in its site list.".into());
     }
     let custom = site.starts_with(crate::spawns::CUSTOM);
     let has_rows = spawns.iter().any(|s| s.site == site);
@@ -784,6 +771,12 @@ fn paint_of(look: Option<([f32; 3], [f32; 3])>) -> crate::viewer::Paint {
 
 /// Bold text, the game's headings and buttons.
 /// The messages that say the game is running: they hold only while it does (App::expire_running_toast).
+/// A failed connection in words anyone understands; the full text stays on hover for a bug report.
+fn plain_error(text: &str) -> Option<&'static str> {
+    let l = text.to_ascii_lowercase();
+    let net = ["connection failed", "connect error", "dns failed", "network error", "timed out reading", "failed to lookup address"];
+    net.iter().any(|w| l.contains(w)).then_some("Can't reach the internet. Check your connection and try again.")
+}
 fn is_running_message(text: &str) -> bool {
     text.starts_with("Dirt Town is already running") || text.starts_with("Dirt Town is running.")
 }
@@ -826,7 +819,7 @@ fn sentence(s: &str) -> String {
 fn chip(ui: &mut egui::Ui, text: &str, fg: Color32) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), theme::font(12.5), fg);
     let (r, resp) = ui.allocate_exact_size(gal.size() + Vec2::new(14.0, 6.0), egui::Sense::hover());
-    ui.painter().rect(r, Rounding::same(3.0), FIELD, Stroke::new(1.0_f32, fg));
+    ui.painter().rect_filled(r, Rounding::same(6.0), FIELD);
     ui.painter().galley(r.center() - gal.size() / 2.0, gal, fg);
     resp
 }
@@ -905,16 +898,12 @@ fn notes_head(ui: &mut egui::Ui, v: &crate::notes::Version, mine: bool, open: Op
         right = d.right() + 12.0;
     }
     if mine {
-        let g = p.layout_no_wrap("This launcher".into(), egui::FontId::new(12.0, egui::FontFamily::Monospace), RED);
-        let r = egui::Rect::from_min_size(egui::pos2(right, cy - g.size().y / 2.0 - 1.0), g.size() + Vec2::new(12.0, 2.0));
-        p.rect_stroke(r, Rounding::same(1.0), Stroke::new(1.3_f32, RED));
-        p.galley(r.min + Vec2::new(6.0, 1.0), g, RED);
+        p.text(egui::pos2(right, cy + 1.0), egui::Align2::LEFT_CENTER, "You have this version", theme::font(13.5), GREEN);
     }
     match open {
         None => {
             let n = v.bullet_count();
-            p.text(egui::pos2(rect.right(), cy), egui::Align2::RIGHT_CENTER, format!("{n} change{}", if n == 1 { "" } else { "s" }), egui::FontId::new(12.5, egui::FontFamily::Monospace), MUTED);
-            p.line_segment([egui::pos2(rect.left(), rect.bottom() - 4.0), egui::pos2(rect.right(), rect.bottom() - 4.0)], Stroke::new(2.0_f32, INK));
+            p.text(egui::pos2(rect.right(), cy), egui::Align2::RIGHT_CENTER, format!("{n} change{}", if n == 1 { "" } else { "s" }), theme::font(13.5), MUTED);
         }
         Some(o) => {
             // a + or - box at the left, in ink
@@ -938,7 +927,7 @@ fn notes_head(ui: &mut egui::Ui, v: &crate::notes::Version, mine: bool, open: Op
                 p.galley(egui::pos2(x, cy + 11.0), g, MUTED);
             }
             let n = v.bullet_count();
-            p.text(egui::pos2(rect.right(), cy), egui::Align2::RIGHT_CENTER, format!("{n} change{}", if n == 1 { "" } else { "s" }), egui::FontId::new(12.0, egui::FontFamily::Monospace), MUTED);
+            p.text(egui::pos2(rect.right(), cy), egui::Align2::RIGHT_CENTER, format!("{n} change{}", if n == 1 { "" } else { "s" }), theme::font(13.5), MUTED);
         }
     }
     resp
@@ -1033,50 +1022,47 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 fn paper<R>(ui: &mut egui::Ui, fill: Color32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     sheet(ui, fill, fill == TICKET, add)
 }
-/// The sheet itself: paper, a hairline and a small shadow, drawn under the content. A ticket (`mark`) carries the yellow
-/// edge of a job that waits for you.
-fn sheet<R>(ui: &mut egui::Ui, fill: Color32, mark: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+/// The sheet itself: a pane of glass, drawn under the content.
+fn sheet<R>(ui: &mut egui::Ui, _fill: Color32, _mark: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let under = ui.painter().add(egui::Shape::Noop);
-    let r = egui::Frame::none().inner_margin(egui::Margin { left: 20.0, right: 20.0, top: 16.0, bottom: 18.0 }).show(ui, add);
-    let rect = r.response.rect;
-    let round = Rounding::same(theme::R_CARD);
-    let mut shapes = vec![
-        egui::epaint::Shadow { offset: Vec2::new(0.0, 1.0), blur: 4.0, spread: 0.0, color: Color32::from_black_alpha(28) }.as_shape(rect, round).into(),
-        egui::Shape::rect_filled(rect, round, fill),
-        egui::Shape::rect_stroke(rect, round, Stroke::new(1.0_f32, if mark { Color32::from_rgb(0xc9, 0xa9, 0x3c) } else { LINE })),
-    ];
-    if mark {
-        shapes.push(egui::Shape::rect_filled(egui::Rect::from_min_size(rect.min, Vec2::new(5.0, rect.height())), Rounding { nw: theme::R_CARD, sw: theme::R_CARD, ne: 0.0, se: 0.0 }, YELLOW));
-    }
-    ui.painter().set(under, egui::Shape::Vec(shapes));
+    let r = egui::Frame::none().inner_margin(egui::Margin { left: 20.0, right: 20.0, top: 18.0, bottom: 20.0 }).show(ui, add);
+    ui.painter().set(under, egui::Shape::Vec(theme::glass(ui.ctx(), r.response.rect, Rounding::same(theme::R_CARD))));
     r.inner
+}
+
+/// A sheet that starts closed: what most players never need, one click away.
+fn fold(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+    card(ui, |ui| {
+        ui.set_width(ui.available_width());
+        egui::CollapsingHeader::new(bold(title, 15.0)).id_source(title).show(ui, |ui| {
+            ui.add_space(6.0);
+            add(ui)
+        });
+    });
 }
 
 /// A page title.
 fn banner_title(ui: &mut egui::Ui, text: &str) {
-    ui.add(egui::Label::new(bold(text, 25.0).color(INK)).selectable(false));
+    ui.add(egui::Label::new(bold(text, 28.0).color(INK)).selectable(false));
 }
 
-/// A step heading on a sheet: the title over a ruled line, its number (or a tick once it is done) at the left.
+/// A heading on a sheet: its number, or a tick once it is done, then the title.
 fn step_head(ui: &mut egui::Ui, n: &str, title: &str, done: bool) {
-    let w = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 34.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), egui::Sense::hover());
     let p = ui.painter();
-    let cy = rect.top() + 12.0;
+    let cy = rect.top() + 13.0;
     let mut x = rect.left();
     if !n.is_empty() || done {
-        let b = egui::Rect::from_min_size(egui::pos2(x, cy - 12.0), Vec2::splat(24.0));
-        p.rect_filled(b, Rounding::same(theme::R_CTL), if done { GREEN } else { INK });
+        let c = egui::pos2(x + 13.0, cy);
+        p.circle_filled(c, 13.0, if done { theme::ON } else { TICKET });
         if done {
-            p.add(egui::Shape::line(vec![b.min + Vec2::new(6.0, 12.5), b.min + Vec2::new(10.5, 17.0), b.min + Vec2::new(18.0, 8.0)], Stroke::new(2.4_f32, CARD)));
+            p.add(egui::Shape::line(vec![c + Vec2::new(-5.5, 0.5), c + Vec2::new(-1.5, 4.5), c + Vec2::new(6.0, -4.0)], Stroke::new(2.4_f32, INK)));
         } else {
-            p.text(b.center(), egui::Align2::CENTER_CENTER, n, theme::font_b(14.0), CARD);
+            p.text(c, egui::Align2::CENTER_CENTER, n, theme::font_b(14.0), INK);
         }
-        x += 34.0;
+        x += 38.0;
     }
     p.text(egui::pos2(x, cy), egui::Align2::LEFT_CENTER, title, theme::font_b(19.0), INK);
-    p.line_segment([egui::pos2(rect.left(), rect.bottom() - 2.0), egui::pos2(rect.right(), rect.bottom() - 2.0)], Stroke::new(1.0_f32, LINE));
-    ui.add_space(4.0);
 }
 /// One game to pick: its name, and whether it is the one in use.
 fn game_tile(ui: &mut egui::Ui, name: &str, sub: &str, selected: bool, enabled: bool) -> egui::Response {
@@ -1084,7 +1070,7 @@ fn game_tile(ui: &mut egui::Ui, name: &str, sub: &str, selected: bool, enabled: 
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, enabled, selected, name));
     let hot = enabled && resp.hovered();
     let p = ui.painter();
-    p.rect(rect, Rounding::same(theme::R_CTL), if selected || hot { TICKET } else { FIELD }, Stroke::new(if selected { 2.0_f32 } else { 1.0_f32 }, if selected { INK } else { LINE }));
+    p.rect(rect, Rounding::same(theme::R_CTL), if selected || hot { TICKET } else { CARD_HI }, Stroke::new(1.0_f32, if selected { MUTED } else { LINE }));
     let dot = egui::pos2(rect.left() + 22.0, rect.center().y);
     p.circle_stroke(dot, 7.0, Stroke::new(1.5_f32, INK));
     if selected {
@@ -1115,7 +1101,7 @@ fn big_button(ui: &mut egui::Ui, text: &str, _fill: Color32, _fg: Color32, enabl
     let id = ui.next_auto_id();
     let hot = enabled && ui.ctx().read_response(id).is_some_and(|r| r.hovered());
     let fill = if hot { theme::YELLOW_HOT } else { YELLOW };
-    let r = ui.add_enabled(enabled, egui::Button::new(bold(text, 20.0).color(INK)).fill(fill).stroke(Stroke::new(1.0_f32, INK)).min_size(Vec2::new(200.0, 52.0)).rounding(Rounding::same(theme::R_CTL)));
+let r = ui.add_enabled(enabled, egui::Button::new(bold(text, 20.0).color(ON_YELLOW)).fill(fill).stroke(Stroke::NONE).min_size(Vec2::new(200.0, 54.0)).rounding(Rounding::same(10.0)));
     if r.has_focus() {
         theme::focus_ring(ui, r.rect);
     }
@@ -1172,6 +1158,32 @@ impl App {
             self.ready = Some((game, summary, stamp));
         }
     }
+    fn start_fix(&mut self, game: &PathBuf) {
+        let (g, slot) = (game.clone(), self.fix_slot.clone());
+        let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(game));
+        self.keep_own_on = false;
+        self.cancel.store(false, Ordering::Relaxed);
+        let cancel = self.cancel.clone();
+        self.run_job("Checking your install", move |pr| {
+            *slot.lock().unwrap() = Some(fix_plan(&g, &st, pr, &cancel));
+            Ok("Checked. Nothing changes until you press Fix my install in the list.".into())
+        });
+    }
+    /// Files that differ from the official ones, or something in the Workshop mods to look at.
+    fn needs_review(&self) -> bool {
+        self.data.as_ref().is_some_and(|d| !d.health.changed.is_empty() || !crate::guard::conflicts(&d.workshop).is_empty() ||
+            d.workshop.unreadable || crate::switches::missed(&d.workshop) || !d.workshop.missing.is_empty())
+    }
+    /// Everything is in place: the Play page shows its one button.
+    fn ready_to_play(&self) -> bool {
+        !self.needs_review() && self.data.as_ref().map_or(false, |d| {
+            let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
+            let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
+            let set = release_set_from(&self.bundled_ok(), &d.state);
+            let missing = (d.tools_missing && installed.contains("dt_tools")) || (base_needed_in(&set) && !d.base_installed) || missing_pack_entry(&set, &installed, d.hidden_grader);
+            d.state.stock() && sl_ok && !missing && d.mods.iter().any(|m| m.on)
+        })
+    }
     /// FIX MY INSTALL and the stamp, on the Start page and the Problems page (1.5.13).
     fn fix_card(&mut self, ui: &mut egui::Ui, game: &PathBuf) {
         let busy = self.job.is_some();
@@ -1184,19 +1196,12 @@ impl App {
             ui.add(egui::Label::new(type_(format!("The game turned a friend away because your game data differs: their stamp {theirs}, yours {ours}. Both of you press Fix my install, then compare stamps below."), 13.0).color(INK)).wrap());
             ui.add_space(4.0);
         }
-        ui.label(type_("Fix my install finds and verifies repair packs. Missing or damaged packs download automatically (up to 2.1 GB). Review the changes before fixing mods or load order. Your saves stay in place.", 13.0).color(MUTED));
+        step_head(ui, "", "Repair my mods", false);
+        ui.label(type_("Checks every file, downloads what is missing, and shows you what it would change first. Your saves stay as they are.", 14.0).color(MUTED));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if big_button(ui, "Fix my install", AMBER, INK, !busy) {
-                let (g, slot) = (game.clone(), self.fix_slot.clone());
-                let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(game));
-                self.keep_own_on = false;
-                self.cancel.store(false, Ordering::Relaxed);
-                let cancel = self.cancel.clone();
-                self.run_job("Checking your install", move |pr| {
-                    *slot.lock().unwrap() = Some(fix_plan(&g, &st, pr, &cancel));
-                    Ok("Checked. Nothing changes until you press Fix my install in the list.".into())
-                });
+                self.start_fix(game);
             }
         });
         ui.add_space(6.0);
@@ -1223,7 +1228,8 @@ impl App {
                 if let Some(h) = &logged.hosted {
                     ui.label(RichText::new(format!("Game stamp from your last hosted session: {h}")).monospace().size(13.0).color(MUTED));
                 }
-                ui.label(type_("Compare with a friend: both press Make my stamp (or Fix my install), the host copies theirs, the other pastes it below.", 12.5).color(MUTED));
+                step_head(ui, "", "Compare with a friend", false);
+                ui.label(type_("Can't join each other? Both press Make my stamp. The host copies theirs, the other pastes it here.", 14.0).color(MUTED));
             }
         }
         ui.horizontal_wrapped(|ui| {
@@ -1558,7 +1564,7 @@ impl App {
         // an enabled mod whose machines draw from a mod that is off: they would be invisible (1.3.7)
         let rows: Vec<(String, bool)> = d.mods.iter().map(|m| (m.id.clone(), m.on)).collect();
         for (id, prov, files) in crate::deps::unmet(&rows, &d.deps) {
-            v.push((id, format!("its machines need {} from {}, which is off: they would be invisible. Switch {} on (Library).",
+            v.push((id, format!("its machines need {} from {}, which is off: they would be invisible. Switch {} on in Mods.",
                 files.join(", "), prov.join(" or "), prov.first().cloned().unwrap_or_default())));
         }
         v
@@ -1608,30 +1614,40 @@ impl App {
         let busy = self.job.is_some();
         // what steps 1 and 2 show as done
         let picked = self.game.is_some() && self.data.is_some();
-        let review=self.data.as_ref().is_some_and(|d|!d.health.changed.is_empty() || !crate::guard::conflicts(&d.workshop).is_empty() ||
-            d.workshop.unreadable || crate::switches::missed(&d.workshop) || !d.workshop.missing.is_empty());
-        let ready = !review && self.data.as_ref().map_or(false, |d| {
-            let installed: BTreeSet<String> = d.mods.iter().map(|m| m.id.clone()).collect();
-            let sl_ok = d.state.sideloader == Sideloader::Current && d.state.stock_game().map_or(false, sideloader_knows);
-            let set = release_set_from(&self.bundled_ok(), &d.state);
-            let missing = (d.tools_missing && installed.contains("dt_tools")) || (base_needed_in(&set) && !d.base_installed) || missing_pack_entry(&set, &installed, d.hidden_grader);
-            d.state.stock() && sl_ok && !missing && d.mods.iter().any(|m| m.on)
-        });
+        let review = self.needs_review();
+        let ready = self.ready_to_play();
         // 2026-12-06, a player's v1.3.0 screenshot: no pack beside the exe (the .exe downloaded alone) and no mods in
         // the game said "YOU'RE ALL SET ... 0 MODS READY". Now it asks for the mods first.
         let no_mods = self.data.as_ref().is_some_and(|d| d.state.stock() && !d.mods.iter().any(|m| m.on)
             && release_set_from(&self.bundled_ok(), &d.state).is_empty());
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.add_space(4.0);
-            if ready && !self.desk.setup_details {
-                if let Some(game)=self.game.clone(){
-                    self.quick_play(ui,game);
-                    return;
-                }
+        if ready && !self.desk.setup_details {
+            if let Some(game) = self.game.clone() {
+                self.quick_play(ui, game);
+                return;
             }
-            if self.desk.setup_details && ui.button(if ready {"Back to Play"}else{"Back to Start"}).clicked(){self.desk.setup_details=false}
-            banner_title(ui, if review {"Check your mods"} else if ready { "You're all set" } else if no_mods { "Get the mods first" } else { "Let's get you digging" });
-            ui.label(type_(if review {"Review Workshop protection before playing. Use Problems to repair official files."} else if ready { "Press Play to verify official files and check Workshop mods before starting Dirt Town." } else { "Choose your game and follow the setup prompt." }, 14.5).color(INK));
+        }
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            // one readable column: a newcomer sees one step at a time
+            ui.set_max_width(ui.available_width().min(720.0));
+            let title = if self.desk.setup_details { "Game folder and own mods" } else if review { "One thing before you play" } else if no_mods { "Welcome to Dirt Town mods" } else { "Almost ready" };
+            let sub = if self.desk.setup_details { "Pick your game and add mods you downloaded." }
+                else if review { "Some mods don't match the official files, or a Workshop mod needs a look." }
+                else if !picked { "Two steps and you're digging: pick your game, then press the yellow button." }
+                else if self.data.as_ref().is_some_and(|d| !d.state.stock()) { "One thing to do in Steam first." }
+                else { "Press the yellow button. It does the rest." };
+            if self.desk.setup_details {
+                banner_title(ui, title);
+                ui.add_space(2.0);
+                ui.label(type_(sub, 15.0).color(MUTED));
+            } else {
+                // the picture is behind this page: words stand on glass
+                card(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    banner_title(ui, title);
+                    ui.add_space(2.0);
+                    ui.label(type_(sub, 15.0).color(MUTED));
+                });
+            }
             ui.add_space(16.0);
             self.crash_warning(ui);
             self.update_warning(ui);
@@ -1646,20 +1662,22 @@ impl App {
             // ---------------- 1. the game
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                step_head(ui, "1", "Pick your game", picked);
+                step_head(ui, if self.desk.setup_details { "" } else { "1" }, if picked { "Your game" } else { "Pick your game" }, picked && !self.desk.setup_details);
                 ui.add_space(6.0);
-                if self.found.is_empty() {
-                    ui.label(RichText::new("Steam's folders hold neither Dirt Town nor Dirt Town Demo. Install it from Steam, or show us where it is:").color(RED));
+                if let Some(g) = self.game.as_ref().filter(|g| !self.found.iter().any(|f| &f.path == *g)) {
+                    ui.add(egui::Label::new(type_(format!("In use: {}", g.display()), 14.5).color(INK)).wrap());
+                } else if self.found.is_empty() {
+                    ui.label(RichText::new("Dirt Town was not found. Install it from Steam, or show the launcher where it is.").color(RED));
                 }
                 ui.horizontal_wrapped(|ui| {
                     for f in self.found.clone() {
                         let on = self.game.as_ref().map_or(false, |g| g == &f.path);
-                        let sub = if on { "In use".to_string() } else { "Click to use".to_string() };
+                        let sub = if on { "In use".to_string() } else { "Click to use this one".to_string() };
                         if game_tile(ui, f.game.name, &sub, on, !busy).on_hover_text(f.path.display().to_string()).clicked() && !on {
                             self.use_game(f.path.clone());
                         }
                     }
-                    if ui.add_enabled(!busy, egui::Button::new("Somewhere else...")).clicked() {
+                    if ui.add_enabled(!busy, egui::Button::new("Choose a folder...")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().set_title("The folder that holds dirttown.exe").pick_folder() {
                             if is_game_folder(&p) {
                                 self.use_game(p);
@@ -1697,23 +1715,42 @@ impl App {
             let base_missing = base_needed_in(&set) && !d.base_installed;
             let tools_gap = d.tools_missing && installed.contains("dt_tools");
             let pack_missing = tools_gap || base_missing || missing_pack_entry(&set, &installed, d.hidden_grader);
-            // ---------------- 2. set up, then play: the yellow job ticket
+            // ---------------- 2. set up, then play
+            if !(ready && self.desk.setup_details) {
             paper(ui, TICKET, |ui| {
                 ui.set_width(ui.available_width());
-                step_head(ui, "2", if ready { "Play" } else { "Get the mods ready" }, ready);
+                step_head(ui, if review || ready || picked { "" } else { "2" }, if ready { "Play" } else if review { "Fix your mods" } else if !st.stock() { "The mods don't fit this version of the game" } else { "Get the mods" }, false);
+                if review && st.stock() && sl_ok && !pack_missing {
+                    ui.label(type_("The launcher checks every file, shows you what it would change, and repairs it. Your saves stay as they are.", 14.5).color(INK));
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if big_button(ui, "Fix it", AMBER, INK, !busy) {
+                            self.start_fix(&game);
+                        }
+                        ui.add_space(8.0);
+                        if ui.add_enabled(!busy, egui::Button::new(bold("Play anyway", 15.0)).min_size(Vec2::new(130.0, 54.0)).rounding(Rounding::same(10.0))).clicked() {
+                            let g = game.clone();
+                            self.run_job("Starting Dirt Town", move |pr| {
+                                pr.say("checking your mods");
+                                play(&g)
+                            });
+                        }
+                    });
+                    return;
+                }
                 ui.add_space(6.0);
                 if !st.stock() {
-                    // plain words, with the branch and the build Steam reports (2026-12-06: staging-branch players)
-                    ui.add(egui::Label::new(RichText::new(st.wrong_build_help()).size(15.0).color(RED)).wrap());
+                    // the short way out first; the branch and build numbers for a bug report on hover
+                    ui.add(egui::Label::new(type_(st.wrong_build_short(), 15.0).color(INK)).wrap()).on_hover_text(st.wrong_build_help());
                     ui.add_space(6.0);
                     if big_button(ui, "Play without mods", AMBER, INK, !busy) {
                         let g=game.clone();
-                        self.run_job("Verifying official mods",move |pr| {pr.say("checking loader, overlays and mods");play(&g)});
+                        self.run_job("Starting Dirt Town",move |pr| {pr.say("checking your mods");play(&g)});
                     }
                     return;
                 }
                 if no_mods {
-                    ui.add(egui::Label::new(RichText::new("Set up downloads and installs the mod packs for your Steam build.").size(15.0).color(INK)).wrap());
+                    ui.add(egui::Label::new(RichText::new("Downloads the mods and puts them in the game. Your saves stay as they are.").size(15.0).color(INK)).wrap());
                     ui.add_space(6.0);
                     let pack = self.update.as_ref().filter(|u| u.pack.is_some() || u.base.is_some())
                         .map(|u| (u.clone(), u.pack.as_ref().map_or(0, |p| p.size) + u.base.as_ref().map_or(0, |p| p.size)));
@@ -1722,30 +1759,30 @@ impl App {
                             if big_button(ui, &format!("Set up mods ({})", mb(size)), AMBER, INK, !busy) {
                                 self.start_setup(Some(rel));
                             }
-                            ui.label(type_("Close the game first. It downloads beside the launcher, is checked, then set up.", 12.5).color(MUTED));
+                            ui.label(type_("Close Dirt Town first.", 12.5).color(MUTED));
                         }
                         None => {
                             if self.update_rx.is_none() && crate::core::is_public3(&st) && !installed.contains("dt_tools") {
-                                if big_button(ui,"Recover mods",AMBER,INK,!busy){
+                                if big_button(ui,"Get the mods",AMBER,INK,!busy){
                                     self.start_setup(Some(crate::updater::recovery_release(&game)));
                                 }
-                                ui.label("Install verified base packs and Equipment Spawner. Up to 2.4 GB.");
+                                ui.label(type_("Up to 2.4 GB to download. Close Dirt Town first.", 13.5).color(MUTED));
                             }else{
-                                ui.label(type_(if self.update_rx.is_some() { "Looking for compatible packs..." } else { "No matching packs found. Check More > Settings." }, 13.0).color(MUTED));
+                                ui.label(type_(if self.update_rx.is_some() { "Looking for the mods..." } else { "No mods found for this game version yet. Try again later." }, 13.0).color(MUTED));
                             }
                         }
                     }
                     return;
                 }
                 if tools_gap {
-                    ui.label(bold("Tools update required",16.0).color(RED));
-                    ui.label(type_("Tools must include the DLL for your Steam build. Set up the matching Tools pack, then start the game once and refresh Problems.",14.0).color(INK));
-                } else if fitting.is_none() {
+                    ui.label(bold("The tools need an update",16.0).color(RED));
+                    ui.label(type_("Your game got an update from Steam. Press Set up mods to get the tools that fit it.",14.0).color(INK));
+                } else if fitting.is_none() && (!sl_ok || pack_missing) {
                     let name = st.game.map_or("this game", |g| g.name);
                     ui.label(RichText::new(if self.bundled.is_empty() {
-                        format!("No mod pack came with this launcher. Put the .dtpack file next to DirtTownLauncher.exe (or in a folder named packs beside it) and open the launcher again. Your own mods (step 3) work without one.")
+                        "No mods found to set up. Check your connection and open the launcher again. Your own mods work without them.".to_string()
                     } else {
-                        format!("The mod pack that came with this launcher is not for {name}. Pick the other game in step 1, or add your own mods in step 3.")
+                        format!("The mods that came with this launcher are not for {name}. Pick your other game, or add your own mods.")
                     }).color(MUTED));
                     ui.add_space(6.0);
                 }
@@ -1758,15 +1795,14 @@ impl App {
                         ui.add_space(10.0);
                         ui.vertical(|ui| {
                             ui.add_space(4.0);
-                            ui.label(bold("Close Dirt Town first.", 16.0).color(INK));
-                            ui.label(type_(if base_missing { "Downloads the models and maps and installs the matching packs." } else { "Installs the matching packs and sideloader." }, 13.5).color(MUTED));
-                            ui.label(type_("Your game files aren't changed. Windows may ask about it:", 13.5).color(MUTED));
-                            ui.label(type_("it isn't signed.", 13.5).color(MUTED));
+                            ui.label(bold("Close Dirt Town first", 16.0).color(INK));
+                            ui.label(type_(if base_missing { "Downloads the machines and maps, then sets them up." } else { "Puts the mods in the game. Your saves stay as they are." }, 13.5).color(MUTED))
+                                .on_hover_text("Windows may ask about the launcher: it isn't signed.");
                         });
                     } else {
                         if big_button(ui, "Play", AMBER, INK, !busy) {
                             let g=game.clone();
-                            self.run_job("Verifying official mods",move |pr| {pr.say("checking loader, overlays and mods");play(&g)});
+                            self.run_job("Starting Dirt Town",move |pr| {pr.say("checking your mods");play(&g)});
                         }
                         ui.add_space(10.0);
                         ui.vertical(|ui| {
@@ -1779,8 +1815,9 @@ impl App {
                 });
             });
             ui.add_space(16.0);
+            }
             if !self.desk.setup_details {
-                if ui.button("Game folder, custom mods and news").clicked(){self.desk.setup_details=true;}
+                if ui.add(egui::Button::new("Other game folder, or a mod you downloaded").fill(BAR)).clicked(){self.desk.setup_details=true;}
                 return;
             }
             // the News box sits under the PLAY ticket, so it never pushes the main buttons down
@@ -1788,52 +1825,37 @@ impl App {
             // ---------------- 3. your own mods
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                step_head(ui, "3", "Your own mods", false);
-                ui.label(type_("Optional. Downloaded a mod? Add its folder or .zip, or drag it onto this window. It's switched on right away.", 13.5).color(MUTED));
+                step_head(ui, "", "Add a mod you downloaded", false);
+                ui.label(type_("Pick its folder or .zip, or drag it onto this window. It is switched on right away.", 13.5).color(MUTED));
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     let ok = !busy && sl_ok;
-                    if ui.add_enabled(ok, egui::Button::new("Add a mod folder...")).clicked() {
+                    if ui.add_enabled(ok, egui::Button::new("Mod folder...")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().set_title("The mod's folder (the one with mod.toml)").pick_folder() {
                             self.add_own(p);
                         }
                     }
-                    if ui.add_enabled(ok, egui::Button::new("Add a mod .zip...")).clicked() {
+                    if ui.add_enabled(ok, egui::Button::new("Mod .zip...")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().add_filter("zip", &["zip"]).pick_file() {
                             self.add_own(p);
                         }
                     }
-                    if ui.add_enabled(ok, egui::Button::new("Add a pack...")).clicked() {
+                    if ui.add_enabled(ok, egui::Button::new("Mod pack...")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().add_filter("Dirt Town pack", &PACK_EXTENSIONS).pick_file() {
                             self.open_pack(p);
                         }
                     }
                 });
-                // the quieter actions: plain text buttons under the three adds
-                ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new(type_("Switch mods on or off", 14.0).color(RED).underline()).frame(false)).clicked() {
-                        self.page = Page::Library;
-                    }
-                    ui.label(type_("|", 14.0).color(LINE));
-                    if ui.add(egui::Button::new(type_("Open the mods folder", 14.0).color(RED).underline()).frame(false)).clicked() {
-                        open_in_explorer(&game.join("mods"));
-                    }
-                });
+                if ui.button("Open the mods folder").clicked() {
+                    open_in_explorer(&game.join("mods"));
+                }
                 if !sl_ok {
-                    ui.label(bold("Finish step 2 first", 13.5).color(RED));
+                    ui.label(bold("Set up the mods on Play first", 13.5).color(RED));
                 }
                 ui.add_space(2.0);
                 ui.label(type_("Only add mods from people you trust: a mod can run code inside your game. Want to make one? See MODDING.md.", 12.5).color(MUTED));
             });
             ui.add_space(16.0);
-            // ---------------- playing with friends: FIX MY INSTALL and the stamp (1.5.13)
-            if picked && sl_ok {
-                card(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    step_head(ui, "4", "Playing with friends", false);
-                    self.fix_card(ui, &game);
-                });
-            }
             ui.add_space(12.0);
             ui.label(type_(crate::core::MADE_BY, 11.0).color(MUTED));
         });
@@ -1885,7 +1907,7 @@ impl App {
             ui.horizontal(|ui| {
                 if big_button(ui, if ready { "Play" } else { "Play without mods" }, AMBER, INK, !busy) {
                     let g=game.clone();
-                    self.run_job("Verifying official mods",move |pr| {pr.say("checking loader, overlays and mods");play(&g)});
+                    self.run_job("Starting Dirt Town",move |pr| {pr.say("checking your mods");play(&g)});
                 }
                 ui.add_space(10.0);
                 ui.vertical(|ui| {
@@ -1901,9 +1923,9 @@ impl App {
                         ui.label(RichText::new("Updating the launcher does not help until a release for this build is out. You can still play without mods.").size(13.0).color(MUTED));
                     } else if !stock {
                         ui.label(RichText::new("Mods will not load: the game's files are not a stock build this launcher knows.").color(RED));
-                        ui.label(RichText::new("See Problems for what to do.").size(13.0).color(MUTED));
+                        ui.label(RichText::new("Open More, Fix a problem.").size(13.0).color(MUTED));
                     } else {
-                        ui.label(RichText::new("Mods load as the game starts. Switch them under Library; a change needs a restart of the game.").size(13.0).color(MUTED));
+                        ui.label(RichText::new("Mods load as the game starts. Restart the game after you switch one.").size(13.0).color(MUTED));
                     }
                 });
             });
@@ -1923,7 +1945,7 @@ impl App {
                                      if l.patches_skipped > 0 { format!(", {} skipped", l.patches_skipped) } else { String::new() }));
                     ui.label(RichText::new(format!("code running: {}", if l.features.is_empty() { "none".to_string() } else { l.features.join(", ") })).color(MUTED));
                     if !l.issue.is_empty() {
-                        ui.label(RichText::new(format!("{} problem(s), see Problems", l.issue.len())).color(RED));
+                        ui.label(RichText::new(format!("{} to fix: open More, Fix a problem", l.issue.len())).color(RED));
                     }
                 }
             }
@@ -2058,7 +2080,7 @@ impl App {
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(bold("New here?", 18.0).color(INK));
-                ui.add(egui::Label::new(RichText::new("Set up the mods below, then press Play. To put a mod machine on a map, use the Maps page. Everything else: the Help page.").size(14.0).color(INK)).wrap());
+                ui.add(egui::Label::new(RichText::new("Set up the mods below, then press Play. To put a machine on a map, open More, Maps.").size(14.0).color(INK)).wrap());
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if ui.button("Open help").clicked() {
@@ -2085,7 +2107,7 @@ impl App {
     /// bullets; this launcher's version open on its own card, every earlier one a line of the register below it that
     /// opens in place).
     fn notes_page(&mut self, ui: &mut egui::Ui) {
-        banner_title(ui, "Release notes");
+        banner_title(ui, "What's new");
         ui.add_space(6.0);
         let me = env!("CARGO_PKG_VERSION");
         let all = crate::notes::bundled_upto(crate::updater::own_version());
@@ -2138,7 +2160,7 @@ impl App {
     }
 
     fn help_page(&mut self, ui: &mut egui::Ui) {
-        banner_title(ui, "Help");
+        banner_title(ui, "Guide");
         ui.add_space(6.0);
         let section = |ui: &mut egui::Ui, title: &str, lines: &[&str]| {
             card(ui, |ui| {
@@ -2152,38 +2174,28 @@ impl App {
             ui.add_space(12.0);
         };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            section(ui, "Getting machines into the game", &[
-                "On a mod map they are already there: Feature Yard, Flower Hill Quarries and the others have the mod machines parked near the start.",
-                "On any other map: the Maps page. Pick a machine, pick the map, press Add to map, then Play this map (or start the game and pick that map).",
-                "A saved game keeps the machines it had. If an added machine doesn't show, start that map fresh (a new game on it).",
-                "In the game you can also buy machines at the Forward Station shop on a site.",
-                "Machines added on the Maps page can be put away and brought back at the Forward Station like the map's own. To take one off the map for good, press Remove on the Maps page.",
+            section(ui, "Get a machine", &[
+                "In the game, press ` (the key left of 1). On a controller, click both sticks at once.",
+                "Pick a machine and press Bring to me. It costs nothing.",
+                "To put one away, stand next to it, open the same panel and press Delete (controller: X).",
+                "Online, the host spawns machines. The host can let the others do it too: Guests in that panel.",
             ]);
-            section(ui, "Spawning machines in game", &[
-                "Press ` (the key left of 1), or on the pad left stick click and right stick click together, to open the spawner. Pick a machine and press Bring to me, or At the station on a map with a Forward Station. It costs nothing.",
-                "To put a machine away, stand by it and open the spawner: the Near you row names it (Page Up / Page Down, or LB / RB, steps to another) and Delete (pad: X) puts it away after a confirm. A machine put away can be fetched back from the Forward Station board.",
-                "In the panel: arrow keys move and change tab (Machines, attachments, trailers), Enter picks, Tab switches Bring to me and AT The Station, Backspace or Esc closes. On the pad: d-pad, A picks, Y switches Bring to me and AT The Station, B closes. The mouse works too.",
-                "To change the key, open dt_spawner_user.toml in the game's data home (%APPDATA%\\Dirt Town\\<number>, where dt_beeper_user.toml is; the game writes it on its first start) and set key = \"f6\", say: `, insert, home, end, pageup, pagedown, pause, scrolllock, backslash, f1 to f12 or a letter. pad = false turns off the two-stick-click shortcut.",
-                "Online, only the host can spawn machines for now.",
+            section(ui, "Machines that are always on a map", &[
+                "Open More, Maps. Pick a machine and a map, then press Add to map.",
+                "Doesn't it show? A saved game keeps the machines it had. Start that map as a new game.",
             ]);
-            section(ui, "Playing with friends", &[
-                "Everyone needs exactly the same mods: the same launcher and pack version, All on, nothing extra added, and the same Steam branch.",
-                "The game turns away a friend whose mod files differ in any way, even a changed Tools setting.",
-                "Machines added on the Maps page count too: everyone needs the same ones on the same maps, or none.",
-                "Join from the game's start screen (Join a game) rather than a Steam invite link: a slow start can time out.",
-                "Someone turned away? Both of you open Problems, press Copy report and compare the mods lines.",
+            section(ui, "Play with friends", &[
+                "One of you presses Host on the start screen, the others Join a game.",
+                "Everyone needs the same mods and the same machines added to maps.",
+                "Can't join? Open More, Fix a problem, and use Compare with a friend.",
             ]);
-            section(ui, "Protected mods", &[
-                "The mods in the pack are encrypted so they can't be re-uploaded elsewhere. They work normally: a ticked mod loads. There is nothing to unlock.",
-                "They only open with the official launcher from the releases page.",
+            section(ui, "When Steam updates the game", &[
+                "The mods wait until they fit the new version. The launcher tells you when they do.",
+                "On a beta version? In Steam: right-click Dirt Town, Properties, Betas, choose None.",
             ]);
-            section(ui, "Steam branches and game updates", &[
-                "The mods support Steam build 27535554 and earlier compatible builds. Mods stay off if Steam installs an unknown build. Press Update to check for a compatible release.",
-                "To go back to the normal branch: in Steam, right-click Dirt Town, Properties, Betas, choose None, let it update.",
-            ]);
-            section(ui, "Help and bugs", &[
-                "Ask in the Dirt Town Discord, where you found the launcher.",
-                "Something broken? Open the Problems page and press Copy report, then paste it in Discord. It has no user name or Steam id in it.",
+            section(ui, "Something broken?", &[
+                "Open More, Fix a problem, and press Fix my install. It fixes most things.",
+                "Still broken? Open More, Report a bug. The report has no name or Steam id in it.",
             ]);
         });
     }
@@ -2203,7 +2215,8 @@ no game folder picked
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             theme::label_small(ui, "Restore a save");
-            ui.add(egui::Label::new(RichText::new("When the game refuses a save because its map changed, and now and then when it saves over an older one, it keeps the old save in its backup folder. (A new game on a map does not: it starts a second save slot and keeps the first.) Pick one to put it back. Close the game first. Play it on the same Steam branch and with the same mods it was made with, or the game sets it aside again. If Steam asks about a Cloud conflict, pick the local files.").size(13.0).color(INK)).wrap());
+            ui.label(type_("The game keeps an older copy when a save no longer fits its map. Close the game, then pick one to put it back.", 14.0).color(MUTED))
+                .on_hover_text("When the game refuses a save because its map changed, and now and then when it saves over an older one, it keeps the old save in its backup folder. (A new game on a map does not: it starts a second save slot and keeps the first.) Pick one to put it back. Close the game first. Play it on the same Steam branch and with the same mods it was made with, or the game sets it aside again. If Steam asks about a Cloud conflict, pick the local files.");
             ui.add_space(4.0);
             let list = crate::spawns::backups(&game);
             if list.is_empty() {
@@ -2238,12 +2251,11 @@ no game folder picked
         let Some(game) = self.game.clone() else { return };
         match crate::wardrobe::enabled(&game) {
             Ok(mut on) => {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(self.job.is_none(), egui::Checkbox::new(&mut on,
-                        "Player customization (Crew Locker)")).changed() {
+                ui.vertical(|ui| {
+                    if theme::toggle_if(ui, self.job.is_none(), &mut on, "Crew Locker: your own outfit").changed() {
                         self.say(crate::wardrobe::set(&game, on));
                     }
-                    ui.label(type_("Ctrl+U in game. Off shows stock outfits on this PC and keeps your saved look.", 12.5).color(MUTED));
+                    ui.label(type_("Ctrl+U in the game. Off shows the original outfits on this PC and keeps your look.", 12.5).color(MUTED));
                 });
             }
             Err(e) => { ui.label(type_(format!("Unable to read dt_wardrobe.txt ({e})"), 12.5).color(RED)); }
@@ -2258,13 +2270,13 @@ no game folder picked
         let mut result = None;
         card(ui, |ui| {
             ui.set_width(ui.available_width());
-            theme::label_small(ui, "Portable radio");
-            if ui.add_enabled(self.job.is_none(), egui::Checkbox::new(&mut on, "Enable portable radio")).changed() {
+            theme::label_small(ui, "Radio");
+            if theme::toggle_if(ui, self.job.is_none(), &mut on, "Radio in the game").changed() {
                 result = Some(crate::radio_keep::set_enabled(&dir, on)
                     .map(|_| "Radio setting saved. Restart Dirt Town to apply it.".to_string())
                     .map_err(|e| format!("Could not save the radio setting. {e}")));
             }
-            ui.label(type_("Turn this off to disable radio sound, menus and shortcuts on this PC. Restart the game after changing it.", 12.5).color(MUTED));
+            ui.label(type_("Off turns off its sound, menus and keys on this PC. Restart the game after changing it.", 12.5).color(MUTED));
         });
         ui.add_space(8.0);
         if let Some(r) = result { self.say(r); }
@@ -2283,7 +2295,7 @@ no game folder picked
             ui.set_width(ui.available_width());
             theme::label_small(ui, "Backup beepers");
             let mut on = !muted;
-            let a = ui.checkbox(&mut on, "Play the reverse beepers").changed();
+            let a = theme::toggle(ui, &mut on, "Play the reverse beepers").changed();
             let b = ui.add_enabled(on, egui::Slider::new(&mut vol, 0.0..=1.0).text("volume")).changed();
             ui.label(type_("In the game: F5, or hold Y and press Back. Only on this PC: friends can have theirs different.", 12.5).color(MUTED));
             if a || b {
@@ -2309,7 +2321,7 @@ no game folder picked
             ui.set_width(ui.available_width());
             theme::label_small(ui, "Old excavator keys");
             let mut on = was;
-            if ui.checkbox(&mut on, "Old excavator keys (before the Dec 10 update)").changed() {
+            if theme::toggle(ui, &mut on, "Use the excavator keys from before December 10").changed() {
                 let mut r = Ok(String::new());
                 for h in &homes {
                     r = crate::classic_keys::set(h, on);
@@ -2319,7 +2331,8 @@ no game folder picked
                 }
                 said = Some(r);
             }
-            ui.label(type_("On: the game's Controls page shows these as the excavator's default keys. Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper; W A S D still slew and work the stick. You can still change any key there. Works from the next start of the game, with the launcher's mods set up; in the game, F2 flips old / new at once. Only on this PC: friends can have theirs different.", 12.5).color(MUTED));
+            ui.label(type_("Works from the next start. F2 in the game flips between old and new.", 13.5).color(MUTED))
+                .on_hover_text("Shift + W A S D drives, the arrows lift and curl, Shift + arrows work the thumb or rotator, Alt + arrows the gripper; W A S D still slew and work the stick. You can still change any key on the game's Controls page. Only on this PC: friends can have theirs different.");
             if own > 0 {
                 ui.add_space(4.0);
                 ui.label(type_(format!("You changed {own} excavator key(s) yourself in the game. Your own keys always win over the defaults."), 12.5).color(INK));
@@ -2380,21 +2393,20 @@ no game folder picked
     fn view_box(&mut self, ui: &mut egui::Ui, size: Vec2) {
         self.poll_model();
         let (inner, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-        let paper = Color32::from_rgb(0x3a, 0x38, 0x34);
-        let grid = Color32::from_rgb(0x57, 0x54, 0x4e);
+        let paper = Color32::from_rgb(0x2b, 0x2f, 0x32);
+        let grid = Color32::from_rgb(0x44, 0x49, 0x4d);
         let small = theme::font(12.0);
         match &self.model {
             Some(Ok(m)) => {
                 let m = m.clone();
                 let mut orbit = self.orbit;
-                let spin = ui.allocate_ui_at_rect(inner, |ui| crate::viewer::show(ui, &self.renderer, &m, &mut orbit, inner.size(), theme::SIDE_LINE, paper, grid)).inner;
+                let spin = ui.allocate_ui_at_rect(inner, |ui| crate::viewer::show(ui, &self.renderer, &m, &mut orbit, inner.size(), Color32::from_rgb(0x55, 0x5b, 0x5f), paper, grid)).inner;
                 self.orbit = orbit;
                 if spin {
                     ui.ctx().request_repaint();
                 }
-                let tris = if m.tris >= 1000 { format!("{}k", m.tris / 1000) } else { m.tris.to_string() };
                 ui.painter().text(inner.left_bottom() + Vec2::new(8.0, -6.0), egui::Align2::LEFT_BOTTOM,
-                    format!("{:.1} x {:.1} x {:.1} m   {tris} triangles", m.size[0], m.size[1], m.size[2]), small.clone(), SIDE_MUTED);
+                    format!("{:.1} x {:.1} x {:.1} m", m.size[0], m.size[1], m.size[2]), small.clone(), SIDE_MUTED);
                 ui.painter().text(inner.right_top() + Vec2::new(-8.0, 6.0), egui::Align2::RIGHT_TOP, "Drag to turn, scroll to zoom", small, SIDE_MUTED);
             }
             Some(Err(x)) => {
@@ -2485,10 +2497,9 @@ no game folder picked
                 });
             });
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
-            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0_f32, INK));
-            ui.label(type_("Pick a machine and a map, then Add to map. It goes into the launcher's own mod (mods\\my_spawns), loaded last; no other mod's files are touched.", 12.5).color(MUTED));
-            // 1.4.1: the game compares every mod file when a friend joins, my_spawns included
-            ui.add(egui::Label::new(RichText::new("Playing online? Machines you add here change your mod files, and the game turns away a friend whose mods differ. Friends who join you need the same machines on the same maps, or remove yours before you host or join.").size(13.0).color(AMBER)).wrap());
+            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0_f32, LINE));
+            ui.label(type_("Pick a machine and a map, then press Add to map. Playing online? Your friends need the same machines on the same maps.", 14.0).color(MUTED))
+                .on_hover_text("They go into a mod of their own, mods\\my_spawns. No other mod's files are touched. The game turns away a friend whose mods differ: remove yours before you host or join.");
             ui.add_space(4.0);
             let h = ui.available_height();
             ui.horizontal_top(|ui| {
@@ -2539,8 +2550,10 @@ no game folder picked
                             self.view_box(ui, Vec2::new(w - 12.0, 190.0));
                             ui.add_space(4.0);
                             ui.label(bold(&m.name, 20.0).color(INK));
-                            let from = if m.from.is_empty() { "the game".to_string() } else { format!("mod {}", m.from) };
-                            ui.label(type_(format!("{}{}  from {from}", m.class.replace('_', " "), if m.kind.is_empty() { String::new() } else { format!(" \"{}\"", m.kind) }), 12.5).color(MUTED));
+                            ui.label(type_(sentence(&m.class.replace('_', " ")), 13.5).color(MUTED));
+                            if let Some(e) = self.desk.paint_row(ui, &m.key()) {
+                                self.toast = (e, true);
+                            }
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
                                 ui.label(bold("Map", 15.0).color(INK));
@@ -2562,7 +2575,7 @@ no game folder picked
                                 ui.label(type_("Facing", 13.0).color(MUTED));
                                 ui.add(egui::DragValue::new(&mut self.map_spot.2).speed(1.0).range(-360.0..=360.0).suffix(" deg"));
                             });
-                            ui.label(type_("Metres on the map; it starts beside where you start. Move it if it lands in a tree.", 11.5).color(MUTED));
+                            ui.label(type_("Where it stands on the map, in metres. It starts next to you.", 11.5).color(MUTED));
                             if site_id.starts_with(crate::spawns::CUSTOM) {
                                 let cur = sites.iter().find(|s| s.id == site_id).map(|s| s.name.clone()).unwrap_or_default();
                                 ui.add(egui::Label::new(RichText::new(format!("Your own map: it shows in the game as \"{cur} + my machines\", a copy with its own saves. Your map stays as it is.")).size(13.0).color(AMBER)).wrap());
@@ -2577,7 +2590,7 @@ no game folder picked
                                 if ui.add_enabled(!site_id.is_empty() && self.job.is_none(), egui::Button::new(bold("Play this map", 16.0).color(INK)).min_size(Vec2::new(160.0, 52.0)))
                                     .on_hover_text("Starts the game straight on this map. It continues your save there if you have one.").clicked() {
                                     let (g,id,entries)=(game.clone(),site_id.to_string(),spawns.to_vec());
-                                    self.run_job("Verifying official mods",move |_|play_map(&g,&id,&entries));
+                                    self.run_job("Starting Dirt Town",move |_|play_map(&g,&id,&entries));
                                 }
                             });
                         }
@@ -2645,10 +2658,10 @@ no game folder picked
             ui.set_height(sheet_h - 40.0);
             ui.horizontal(|ui| {
                 ui.label(bold("Controls", 26.0).color(INK));
-                ui.label(type_("keyboard and controller, with the mods' own keys", 14.0).color(MUTED));
+                ui.label(type_("Pick what you are driving", 14.0).color(MUTED));
             });
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), egui::Sense::hover());
-            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(2.0_f32, INK));
+            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0_f32, LINE));
             ui.add_space(4.0);
             self.classic_keys_card(ui); // also on Settings; here so players find it where the keys are
             ui.add_space(4.0);
@@ -2656,7 +2669,7 @@ no game folder picked
                 for (i, s) in sheets.iter().enumerate() {
                     let on = i == self.sheet;
                     let b = egui::Button::new(bold(s.title, 13.5).color(if on { INK } else { MUTED })).fill(if on { TICKET } else { CARD_HI })
-                        .stroke(Stroke::new(if on { 1.6_f32 } else { 1.0_f32 }, if on { INK } else { LINE })).rounding(Rounding::same(2.0));
+                        .stroke(Stroke::new(1.0_f32, if on { MUTED } else { LINE }));
                     if ui.add(b).clicked() {
                         self.sheet = i;
                     }
@@ -2678,7 +2691,7 @@ no game folder picked
                             if t == "-" {
                                 ui.label(type_("-", 13.0).color(MUTED));
                             } else {
-                                egui::Frame::none().fill(CARD).stroke(Stroke::new(1.0_f32, INK)).rounding(Rounding::same(3.0)).inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                                egui::Frame::none().fill(TICKET).rounding(Rounding::same(5.0)).inner_margin(egui::Margin::symmetric(8.0, 3.0))
                                     .show(ui, |ui| { ui.add(egui::Label::new(type_(t, 13.0).color(INK)).wrap()); });
                             }
                         });
@@ -2687,7 +2700,7 @@ no game folder picked
                         for (t, cwid) in [("What it does", cw), ("Keys and mouse", ck), ("Controller", 120.0)] {
                             ui.allocate_ui_with_layout(Vec2::new(cwid, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.set_width(cwid);
-                                ui.label(type_(t, 12.0).color(AMBER));
+                                ui.label(type_(t, 13.0).color(MUTED));
                             });
                         }
                     });
@@ -2707,15 +2720,13 @@ no game folder picked
                         ui.add_space(10.0);
                         for n in sh.notes {
                             ui.horizontal_top(|ui| {
-                                ui.label(bold("Note", 12.5).color(RED));
+                                ui.label(bold("Good to know", 13.0).color(MUTED));
                                 ui.add(egui::Label::new(RichText::new(*n).size(13.0).color(CREAM)).wrap());
                             });
                             ui.add_space(4.0);
                         }
                     }
                 });
-                ui.add_space(8.0);
-                ui.label(type_("Controller: the operator layout (the launcher's pad set-up). The same sheets are on GitHub as docs/CONTROLS.md.", 11.5).color(MUTED));
             });
         });
     }
@@ -2728,8 +2739,8 @@ no game folder picked
         };
         let (state, mods) = (d.state.clone(), d.mods.clone());
         let busy = self.job.is_some();
-        banner_title(ui, "Packs");
-        ui.label(RichText::new("A pack is one .dtpack file holding mods and a list of every file's SHA-256. It never holds the game. Send it any way you like; this program sends nothing.").size(13.0).color(INK));
+        banner_title(ui, "Share a mod pack");
+        ui.label(RichText::new("One file with your mods in it, to give to a friend. It never holds the game.").size(13.0).color(INK));
         ui.add_space(6.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let page_w = ui.available_width() - 44.0;
@@ -2772,7 +2783,7 @@ no game folder picked
                     for md in &m.mods {
                         ui.horizontal(|ui| {
                             let mut on = self.pack_pick.contains(&md.id);
-                            if ui.checkbox(&mut on, "").changed() {
+                            if theme::toggle(ui, &mut on, "").changed() {
                                 if on { self.pack_pick.insert(md.id.clone()); } else { self.pack_pick.remove(&md.id); }
                             }
                             ui.label(if md.name.is_empty() { &md.id } else { &md.name });
@@ -2795,7 +2806,7 @@ no game folder picked
                 });
                 let has_dll = m.mods.iter().any(|x| self.pack_pick.contains(&x.id) && !x.plugins.is_empty());
                 if has_dll {
-                    ui.checkbox(&mut self.allow_plugins, RichText::new("This pack carries plug-in DLLs: program code that runs inside the game. I trust who made it.").color(RED));
+                    theme::toggle(ui, &mut self.allow_plugins, RichText::new("This pack carries plug-in DLLs: program code that runs inside the game. I trust who made it.").color(RED));
                 }
                 let n = self.pack_pick.len();
                 if ui.add_enabled(fits.is_ok() && n > 0 && !busy && (!has_dll || self.allow_plugins), egui::Button::new(RichText::new(format!("Import {n} mod(s)")).color(INK).strong()).fill(AMBER)).clicked() {
@@ -2829,7 +2840,7 @@ no game folder picked
                         if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
                     }
                 });
-                ui.checkbox(&mut self.with_game_files, RichText::new("Also allow mods built from another game's own files (RoadCraft). Those are that game's assets: do not send them to anyone.").size(12.5));
+                theme::toggle(ui, &mut self.with_game_files, "Include mods made from RoadCraft's own files. Keep those to yourself.");
                 ui.horizontal(|ui| {
                     if ui.button("All that are on").clicked() {
                         pick = mods.iter().filter(|m| m.on && (!m.game_files || self.with_game_files)).map(|m| m.id.clone()).collect();
@@ -2843,21 +2854,23 @@ no game folder picked
                 });
                 let chosen: Vec<&ModEntry> = mods.iter().filter(|m| pick.contains(&m.id)).collect();
                 let third = chosen.iter().filter(|m| m.third_party()).count();
-                ui.label(format!("{} mods, {} unpacked; {} of them carry third party work (converted models and sounds from other games' mods): you are sending that work too.",
-                                 chosen.len(), mb(chosen.iter().map(|m| m.bytes).sum()), third));
+                ui.label(format!("{} mods, {}", chosen.len(), mb(chosen.iter().map(|m| m.bytes).sum())));
+                if third > 0 {
+                    ui.label(type_(format!("{third} of them hold other people's models or sounds. You are sending their work too."), 13.5).color(MUTED));
+                }
                 let ids: Vec<String> = chosen.iter().map(|m| m.id.clone()).collect();
                 let plan = export_plan(&mods, &ids, self.with_game_files);
                 ui.label(RichText::new(if crate::core::export_locks() {
-                    "This official launcher writes a protected pack: each mod's files are encrypted (so they can't be re-uploaded) and only open in the official launcher."
+                    "The pack is protected: it only opens in this launcher."
                 } else if chosen.iter().any(|m| m.locked.is_some()) {
-                    "Protected mods (from an official pack) can only go into a protected pack, which only the official launcher makes."
+                    "Protected mods can only be shared by the official launcher."
                 } else {
-                    "This launcher writes a plain pack (it has no key for protected packs)."
+                    "The pack is a plain one: anyone can open it."
                 }).size(13.0).color(MUTED));
                 if let Err(x) = &plan {
                     ui.label(RichText::new(x).color(RED));
                 }
-                if ui.add_enabled(plan.is_ok() && !ids.is_empty() && !busy, egui::Button::new(RichText::new("Export pack...").color(INK).strong()).fill(AMBER)).clicked() {
+                if ui.add_enabled(plan.is_ok() && !ids.is_empty() && !busy, egui::Button::new(bold("Export pack...", 15.0).color(ON_YELLOW)).fill(YELLOW)).clicked() {
                     let file: String = self.export_name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
                     if let Some(out) = rfd::FileDialog::new().add_filter("Dirt Town share pack", &[PACK_EXT]).set_file_name(format!("{file}.{PACK_EXT}")).save_file() {
                         let (g, name, author, wgf) = (game.clone(), self.export_name.clone(), self.cfg.author.clone(), self.with_game_files);
@@ -2878,7 +2891,7 @@ no game folder picked
                         }
                         ui.horizontal(|ui| {
                             let mut on = pick.contains(&m.id);
-                            if ui.add_enabled(!locked, egui::Checkbox::new(&mut on, "")).changed() {
+                            if theme::toggle_if(ui, !locked, &mut on, "").changed() {
                                 if on { pick.insert(m.id.clone()); } else { pick.remove(&m.id); }
                             }
                             ui.label(RichText::new(&m.card.name).color(if locked { MUTED } else { CREAM }));
@@ -2901,10 +2914,10 @@ no game folder picked
     }
 
     fn workshop_page(&mut self,ui:&mut egui::Ui){
-        let Some(game)=self.game.clone() else {ui.label("Choose your game folder on Start.");return;};
+        let Some(game)=self.game.clone() else {ui.label("Pick your game on Play first.");return;};
         banner_title(ui,"Workshop");
         ui.horizontal(|ui|{
-            if ui.add_enabled(self.loading.is_none() && self.job.is_none() && self.workshop_rx.is_none(),egui::Button::new("Rescan")).clicked(){
+            if ui.add_enabled(self.loading.is_none() && self.job.is_none() && self.workshop_rx.is_none(),egui::Button::new("Look again")).clicked(){
                 self.ready=None;
                 self.stamp_result=None;
                 let (tx,rx)=channel();
@@ -2912,69 +2925,20 @@ no game folder picked
                 std::thread::spawn(move||{let _=tx.send((crate::workshop::scan(&g),crate::guard::audit(&g,false,&Progress::default())));});
                 self.workshop_rx=Some(rx);
             }
-            ui.hyperlink_to("Browse Steam Workshop","https://steamcommunity.com/app/5275590/workshop/");
+            ui.hyperlink_to("Open the Steam Workshop","https://steamcommunity.com/app/5275590/workshop/");
             if self.workshop_rx.is_some(){ui.spinner();}
         });
         ui.add_space(6.0);
         use crate::switches::Action;
         let idle=self.loading.is_none() && self.job.is_none() && self.workshop_rx.is_none();
         egui::ScrollArea::vertical().id_source("workshop-list").show(ui,|ui|{
-            let mut verify=false;
-            if let Some(d)=&self.data {
-                let inv=&d.workshop;
-                let h=&d.health;
-                card(ui,|ui|{
-                    ui.set_width(ui.available_width());
-                    ui.horizontal_wrapped(|ui|{
-                        ui.label(bold("Workshop protection",16.0).color(INK));
-                        if inv.safe {chip(ui,"Safe mode",INK);}
-                        if !inv.paused.is_empty(){chip(ui,&format!("{} paused",inv.paused.len()),MUTED);}
-                    });
-                    if h.applicable {
-                        ui.horizontal(|ui|{
-                            chip(ui,if h.loader{"Loader verified"}else{"Check loader"},if h.loader{INK}else{RED});
-                            chip(ui,if h.plugin{"Overlays verified"}else{"Check tools"},if h.plugin{INK}else{RED});
-                            ui.label(type_(format!("{} / {} mods passed the quick check",h.checked,h.total),13.0).color(INK));
-                        });
-                        if let Some(path)=h.changed.first(){
-                            ui.label(type_(format!("Check {path}. Open Problems and choose Fix my install."),13.0).color(RED));
-                        }
-                    } else {ui.label(type_("Official file checks require the matching packs on build 27345207, 27366926 or 27535554.",13.0).color(MUTED));}
-                    ui.label(type_("Play checks official files and Workshop conflicts. Safe mode pauses Workshop mods and keeps local mods and subscriptions in place.",13.0).color(MUTED));
-                    if let Some(issue)=crate::guard::conflicts(inv).first(){ui.label(type_(issue,13.0).color(RED));}
-                    if crate::switches::missed(inv){ui.label(type_("Workshop switches changed. Reapply safe mode or restore.",13.0).color(RED));}
-                    if !inv.missing.is_empty(){ui.label(type_(format!("Missing or disabled: {}. Restore required mods and rescan before loading older saves. If removal was intentional, choose Accept current mods to back up saves and continue.",inv.missing.join(", ")),13.0).color(RED));}
-                    ui.add_enabled_ui(idle,|ui|ui.horizontal_wrapped(|ui|{
-                        verify=ui.add_enabled(h.applicable,egui::Button::new("Verify all files")).clicked();
-                        if ui.button(if inv.safe {"Reapply safe mode"}else{"Workshop safe mode"}).clicked(){self.confirm=Confirm::Workshop(Action::Safe);}
-                        if (inv.safe || !inv.paused.is_empty()) && ui.button("Restore paused").clicked(){self.confirm=Confirm::Workshop(Action::Restore);}
-                        if !inv.missing.is_empty() && ui.button("Accept current mods").clicked(){self.confirm=Confirm::Workshop(Action::Accept);}
-                    }));
-                });
-                ui.add_space(8.0);
-            }
-            if verify{
-                let g=game.clone();
-                self.run_job("Verifying all official files",move |pr|{
-                    let h=crate::guard::check(&g,pr,false)?;
-                    if !h.applicable{return Err("No managed installation found.".into());}
-                    Ok(format!("Verified the loader and {} official mods. {} customized settings retained.",h.checked,h.custom.len()))
-                });
-            }
-            card(ui,|ui|{
-                ui.set_width(ui.available_width());
-                ui.label(bold("Multiplayer check",16.0).color(INK));
-                ui.label(type_("Both players make a fresh stamp. The host shares it and the guest compares. For long stamps, share the saved text file.",13.0).color(MUTED));
-                self.stamp_card(ui,&game);
-            });
-            ui.add_space(8.0);
-            let Some(data)=&self.data else {ui.label("Reading game and Workshop filesâ€¦");return;};
+            let Some(data)=&self.data else {ui.label("Reading game and Workshop files");return;};
             let inv=&data.workshop;
             let steam=inv.mods.iter().filter(|m|m.workshop_id.is_some()).count();
             card(ui,|ui|{
                 ui.set_width(ui.available_width());
-                ui.label(bold(format!("{} Workshop mods     {} local mods     {} sites",steam,inv.mods.len()-steam,inv.sites.len()),16.0).color(INK));
-                ui.label(type_("Play imports new vehicle subscriptions after Steam finishes downloading. Disabled mods stay off. Players still need matching launcher tools.",13.0).color(MUTED));
+                ui.label(bold(if steam==0 {"No Workshop mods yet".to_string()}else{format!("{steam} from the Workshop")},17.0).color(INK));
+                ui.label(type_("Subscribe on Steam, wait for the download, then press Play.",13.0).color(MUTED));
                 for w in &inv.warnings{ui.label(type_(w,13.0).color(RED));}
                 if !inv.pending.is_empty(){
                     ui.label(type_("Waiting for Steam to finish downloading or identify these items.",13.0).color(RED));
@@ -2985,7 +2949,7 @@ no game folder picked
                 }
                 ui.horizontal_wrapped(|ui|{
                     ui.add(theme::line_edit(&mut self.workshop_filter).hint_text("Find a mod, ID or dependency").desired_width(260.0));
-                    ui.checkbox(&mut self.workshop_issues,"Needs attention");
+                    theme::toggle(ui, &mut self.workshop_issues,"Needs attention");
                 });
                 let needle=self.workshop_filter.trim().to_lowercase();
                 let mut shown=0;
@@ -2999,7 +2963,7 @@ no game folder picked
                         let (status,col)=workshop_status(m);
                         chip(ui,status,col);
                         ui.label(bold(&m.name,15.0).color(INK));
-                        ui.label(type_(format!("v{}   {}",m.version,m.id),12.5).color(MUTED));
+                        ui.label(type_(format!("v{}",m.version),13.0).color(MUTED)).on_hover_text(&m.id);
                         if let Some(id)=m.workshop_id{
                             workshop_link(ui,id);
                             if idle && !m.shadowed && m.enabled!=Some(false) && ui.small_button("Isolate").clicked(){
@@ -3019,47 +2983,116 @@ no game folder picked
                 }
                 if shown==0{ui.label(type_(if inv.mods.is_empty(){"No native mods found. Open the game's Mods page after Steam finishes downloading, then rescan."}else{"No mods match this filter."},13.0).color(MUTED));}
             });
+            ui.add_space(12.0);
+            let mut verify=false;
+            if let Some(d)=&self.data {
+                let inv=&d.workshop;
+                let h=&d.health;
+                let calm=h.changed.is_empty() && crate::guard::conflicts(inv).is_empty() && !crate::switches::missed(inv) && inv.missing.is_empty() && !inv.safe && inv.paused.is_empty();
+                card(ui,|ui|{
+                    ui.set_width(ui.available_width());
+                    egui::CollapsingHeader::new(bold(if calm {"File check: all good"}else{"File check: needs a look"},15.0)).id_source("ws_check").default_open(!calm).show(ui,|ui|{
+                    ui.horizontal_wrapped(|ui|{
+                        if inv.safe {chip(ui,"Safe mode",INK);}
+                        if !inv.paused.is_empty(){chip(ui,&format!("{} paused",inv.paused.len()),MUTED);}
+                    });
+                    if h.applicable {
+                        ui.horizontal(|ui|{
+                            chip(ui,if h.loader{"Loader verified"}else{"Check loader"},if h.loader{INK}else{RED});
+                            chip(ui,if h.plugin{"Overlays verified"}else{"Check tools"},if h.plugin{INK}else{RED});
+                            ui.label(type_(format!("{} / {} mods passed the quick check",h.checked,h.total),13.0).color(INK));
+                        });
+                        if let Some(path)=h.changed.first(){
+                            ui.label(type_(format!("Check {path}. Open More, Fix a problem, and press Fix my install."),13.0).color(RED));
+                        }
+                    } else {ui.label(type_("Official file checks require the matching packs on build 27345207, 27366926 or 27535554.",13.0).color(MUTED));}
+                    ui.label(type_("Play checks official files and Workshop conflicts. Safe mode pauses Workshop mods and keeps local mods and subscriptions in place.",13.0).color(MUTED));
+                    if let Some(issue)=crate::guard::conflicts(inv).first(){ui.label(type_(issue,13.0).color(RED));}
+                    if crate::switches::missed(inv){ui.label(type_("Workshop switches changed. Reapply safe mode or restore.",13.0).color(RED));}
+                    if !inv.missing.is_empty(){ui.label(type_(format!("Missing or disabled: {}. Restore required mods and rescan before loading older saves. If removal was intentional, choose Accept current mods to back up saves and continue.",inv.missing.join(", ")),13.0).color(RED));}
+                    ui.add_enabled_ui(idle,|ui|ui.horizontal_wrapped(|ui|{
+                        verify=ui.add_enabled(h.applicable,egui::Button::new("Verify all files")).clicked();
+                        if ui.button(if inv.safe {"Reapply safe mode"}else{"Workshop safe mode"}).clicked(){self.confirm=Confirm::Workshop(Action::Safe);}
+                        if (inv.safe || !inv.paused.is_empty()) && ui.button("Restore paused").clicked(){self.confirm=Confirm::Workshop(Action::Restore);}
+                        if !inv.missing.is_empty() && ui.button("Accept current mods").clicked(){self.confirm=Confirm::Workshop(Action::Accept);}
+                    }));
+                    });
+                });
+                ui.add_space(8.0);
+            }
+            if verify{
+                let g=game.clone();
+                self.run_job("Verifying all official files",move |pr|{
+                    let h=crate::guard::check(&g,pr,false)?;
+                    if !h.applicable{return Err("No managed installation found.".into());}
+                    Ok(format!("Verified the loader and {} official mods. {} customized settings retained.",h.checked,h.custom.len()))
+                });
+            }
+            card(ui,|ui|{
+                ui.set_width(ui.available_width());
+                egui::CollapsingHeader::new(bold("Compare with a friend",15.0)).id_source("ws_stamp").show(ui,|ui|{
+                    ui.label(type_("Both make a stamp. The host shares theirs, the other compares.",14.0).color(MUTED));
+                    self.stamp_card(ui,&game);
+                });
+            });
+            ui.add_space(8.0);
         });
+    }
+
+    /// The address box for the demo's servers.
+    fn servers_find(&mut self, ui: &mut egui::Ui) {
+        use crate::servers;
+        let busy = self.job.is_some();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Address").size(13.0).color(MUTED));
+            ui.add(theme::line_edit(&mut self.srv_addr).hint_text("192.168.1.20 or name:47102").desired_width(300.0));
+            if ui.add_enabled(!busy && !self.srv_addr.trim().is_empty(), egui::Button::new("Find")).clicked() {
+                let a = self.srv_addr.trim().to_string();
+                match servers::fetch_info(&a) {
+                    Ok(i) => {
+                        self.srv_list.retain(|x| x.0 != a);
+                        self.srv_list.insert(0, (a, i));
+                        self.srv_note.clear();
+                    }
+                    Err(x) => self.srv_note = x,
+                }
+            }
+            if ui.add_enabled(!busy, egui::Button::new("Search my network")).clicked() {
+                let found = servers::discover(std::time::Duration::from_millis(900));
+                self.srv_note = match found.len() { 0 => "No servers on your network.".to_string(), n => format!("{n} found on your network") };
+                for (a, i) in found {
+                    self.srv_list.retain(|x| x.0 != a);
+                    self.srv_list.push((a, i));
+                }
+            }
+        });
+        if !self.srv_note.is_empty() {
+            ui.label(RichText::new(&self.srv_note).color(MUTED));
+        }
     }
 
     fn servers_page(&mut self, ui: &mut egui::Ui) {
         use crate::servers;
         banner_title(ui, "Servers");
-        ui.collapsing("Graphics and frame generation on this PC", |ui| {
-            crate::perf_settings::performance_settings(ui, self.game.as_deref(), self.job.is_some());
+        ui.add_space(4.0);
+        let steam_host = self.data.as_ref().and_then(|d| d.state.game).is_some_and(|g| !g.dtserver_join);
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            theme::label_small(ui, "Play with friends");
+            ui.label(type_("One of you presses Host on the game's start screen. The others press Join a game.", 14.5).color(INK));
+            ui.label(type_("Everyone needs the same mods.", 14.0).color(MUTED));
+            ui.add_space(4.0);
+            if ui.button("Compare mods with a friend").clicked() { self.page = Page::Problems; }
         });
-        if ui.button("Check mods with a friend").clicked(){self.page=Page::Workshop;}
-        ui.add(egui::Label::new(RichText::new("Join a Dirt Town server (dtserver). The server's mods are downloaded, checked against the hashes it names and kept in a profile of their own beside the game (the profiles folder, one folder a server): your own mods folder is not touched. Then the game starts with +connect.").size(13.0).color(INK)).wrap());
+        if steam_host && self.srv_list.is_empty() {
+            fold(ui, "Demo servers", |ui| self.servers_find(ui));
+            return;
+        }
         ui.add_space(6.0);
         let busy = self.job.is_some();
         card(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Address").size(13.0).color(MUTED));
-                ui.add(theme::line_edit(&mut self.srv_addr).hint_text("192.168.1.20  or  host:47102").desired_width(300.0));
-                if ui.add_enabled(!busy && !self.srv_addr.trim().is_empty(), egui::Button::new("Look up")).clicked() {
-                    let a = self.srv_addr.trim().to_string();
-                    match servers::fetch_info(&a) {
-                        Ok(i) => {
-                            self.srv_list.retain(|x| x.0 != a);
-                            self.srv_list.insert(0, (a, i));
-                            self.srv_note.clear();
-                        }
-                        Err(x) => self.srv_note = x,
-                    }
-                }
-                if ui.add_enabled(!busy, egui::Button::new("Find on LAN")).clicked() {
-                    let found = servers::discover(std::time::Duration::from_millis(900));
-                    self.srv_note = format!("{} server(s) answered on this network", found.len());
-                    for (a, i) in found {
-                        self.srv_list.retain(|x| x.0 != a);
-                        self.srv_list.push((a, i));
-                    }
-                }
-            });
-            if !self.srv_note.is_empty() {
-                ui.label(RichText::new(&self.srv_note).color(MUTED));
-            }
+            self.servers_find(ui);
         });
         let Some(game) = self.game.clone() else {
             ui.label(RichText::new("Pick the game folder in Settings first.").color(RED));
@@ -3105,38 +3138,20 @@ no game folder picked
 
     fn problems_page(&mut self, ui: &mut egui::Ui) {
         let Some(game) = self.game.clone() else { return };
-        banner_title(ui, "Problems");
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(self.loading.is_none() && self.job.is_none(),egui::Button::new("Refresh")).clicked(){self.refresh();}
-            if self.data.as_ref().is_some_and(|d| d.tools_missing && d.mods.iter().any(|m|m.id=="dt_tools"))
-                && ui.add_enabled(self.loading.is_none() && self.job.is_none(), egui::Button::new("Set up matching tools")).clicked() {
-                self.start_setup(None);
-            }
-            if ui.button("Copy report").on_hover_text("A short report for Discord: versions, build, mods, problems and the last log lines. No user name or Steam id.").clicked() {
-                let r = self.report();
-                ui.output_mut(|o| o.copied_text = r);
-                self.toast = ("Report copied. Paste it in Discord (Ctrl+V).".to_string(), false);
-            }
-            if ui.button("Compare host report").on_hover_text("Compare a saved host report with this game's build and enabled mods.").clicked() {
-                if let Some(path) = rfd::FileDialog::new().set_title("Open the host's report").add_filter("Text report", &["txt"]).pick_file() {
-                    let result = crate::report_compare::read(&path)
-                        .and_then(|host| crate::report_compare::compare(&host, &self.report()));
-                    match result {
-                        Ok(result) => self.report_comparison = Some((game.clone(), result)),
-                        Err(error) => {
-                            self.report_comparison = None;
-                            self.toast = (error, true);
-                        }
-                    }
-                }
-            }
-        });
+        banner_title(ui, "Fix a problem");
+        ui.add_space(2.0);
+        ui.label(type_("Something not working? Press the yellow button first. It fixes most things.", 15.0).color(MUTED));
         let probs = self.problems();
         let Some(d) = &self.data else { return };
         let (state, last) = (d.state.clone(), d.last.clone());
-        ui.label(RichText::new("What the launcher sees in the game folder, and what the sideloader found the last time the game started.").size(13.0).color(MUTED));
-        ui.add_space(6.0);
+        ui.add_space(14.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 12.0;
+            card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                self.fix_card(ui, &game);
+            });
+            ui.add_space(12.0);
             if let Some((_, result)) = self.report_comparison.as_ref().filter(|(folder, _)| folder == &game) {
                 let mut dismiss = false;
                 card(ui, |ui| {
@@ -3152,14 +3167,14 @@ no game folder picked
             if probs.is_empty() {
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(bold("Nothing wrong", 17.0).color(GREEN));
-                    ui.label(RichText::new(format!("{}. The sideloader is in, every mod that is on has what it needs, and the last start reported no problem.", state.files_line())).color(MUTED));
+                    ui.label(bold("No problems found", 17.0).color(GREEN));
+                    ui.label(RichText::new("Your mods are complete, and the last start went well.").color(MUTED));
                 });
             }
             for (who, text) in &probs {
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(if who.is_empty() { "Game and sideloader".to_string() } else { who.clone() }).size(15.0).family(egui::FontFamily::Name(BOLD.into())).color(RED));
+                    ui.label(RichText::new(if who.is_empty() { "The game".to_string() } else { who.clone() }).size(15.0).family(egui::FontFamily::Name(BOLD.into())).color(RED));
                     ui.add(egui::Label::new(text).wrap());
                 });
             }
@@ -3173,37 +3188,61 @@ no game folder picked
             ui.add_space(12.0);
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                self.fix_card(ui, &game);
-            });
-            ui.add_space(12.0);
-            card(ui, |ui| {
-                ui.set_width(ui.available_width());
-                theme::label_small(ui, "Last start");
+                egui::CollapsingHeader::new(bold("For a bug report", 15.0)).id_source("report_tools").show(ui, |ui| {
+                ui.label(type_("Copy report and paste it in Discord. It holds no user name and no Steam id.", 14.0).color(MUTED));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Copy report").on_hover_text("A short report for Discord: versions, build, mods, problems and the last log lines. No user name or Steam id.").clicked() {
+                        let r = self.report();
+                        ui.output_mut(|o| o.copied_text = r);
+                        self.toast = ("Report copied. Paste it in Discord (Ctrl+V).".to_string(), false);
+                    }
+                    if ui.button("Compare host report").on_hover_text("Compare a saved host report with this game's build and enabled mods.").clicked() {
+                        if let Some(path) = rfd::FileDialog::new().set_title("Open the host's report").add_filter("Text report", &["txt"]).pick_file() {
+                            let result = crate::report_compare::read(&path)
+                                .and_then(|host| crate::report_compare::compare(&host, &self.report()));
+                            match result {
+                                Ok(result) => self.report_comparison = Some((game.clone(), result)),
+                                Err(error) => {
+                                    self.report_comparison = None;
+                                    self.toast = (error, true);
+                                }
+                            }
+                        }
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(self.loading.is_none() && self.job.is_none(), egui::Button::new("Check again")).clicked() { self.refresh(); }
+                    if self.data.as_ref().is_some_and(|d| d.tools_missing && d.mods.iter().any(|m|m.id=="dt_tools"))
+                        && ui.add_enabled(self.loading.is_none() && self.job.is_none(), egui::Button::new("Set up matching tools")).clicked() {
+                        self.start_setup(None);
+                    }
+                });
                 match &last {
                     None => {
-                        ui.label("No record: the game has not been started with the sideloader.");
+                        ui.label("The game has not been started from here yet.");
                     }
                     Some(l) => {
                         ui.label(format!("sideloader {}, build check {} ({}), {} mods loaded, {} exe patches applied in memory, {} skipped", l.sideloader, if l.build_ok { "passed" } else { "failed" }, l.build_note, l.loaded.len(), l.patches_applied, l.patches_skipped));
                         ui.label(RichText::new(format!("code running: {}", if l.features.is_empty() { "none".to_string() } else { l.features.join(", ") })).color(MUTED));
                     }
                 }
-                if ui.button("Open the sideloader's log").clicked() {
+                if ui.button("Open the loader's log").clicked() {
                     let _ = std::process::Command::new("notepad").arg(game.join("dirttown_loader.log")).spawn();
                 }
+                });
             });
             ui.add_space(12.0);
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                theme::label_small(ui, "Tidy the mods folder");
+                theme::label_small(ui, "Clean up");
                 ui.horizontal_wrapped(|ui| {
-                    let reset = ui.add_enabled(self.job.is_none(), egui::Button::new("Reset duplicate mod folders"))
+                    let reset = ui.add_enabled(self.job.is_none(), egui::Button::new("Remove duplicate folders"))
                         .on_hover_text("Moves extra nested copies into a backup outside the mods folder. Your load order and saves stay as they are.");
                     if reset.clicked() {
                         self.say(reset_duplicate_mod_folders(&game));
                         self.reload_mods();
                     }
-                    let left = ui.add_enabled(self.job.is_none(), egui::Button::new("Remove leftover mods from old versions"))
+                    let left = ui.add_enabled(self.job.is_none(), egui::Button::new("Remove mods from old versions"))
                         .on_hover_text("Lists the mods older releases put in that this release no longer has, then asks before removing them. Your own mods are never on the list.");
                     if left.clicked() {
                         let st = self.data.as_ref().map(|d| d.state.clone()).unwrap_or_else(|| game_state(&game));
@@ -3225,7 +3264,7 @@ no game folder picked
         ui.spacing_mut().scroll = egui::style::ScrollStyle {
             bar_width: 12.0,
             bar_inner_margin: 8.0,
-            foreground_color: true,
+            foreground_color: false,
             ..egui::style::ScrollStyle::solid()
         };
         egui::ScrollArea::vertical()
@@ -3238,50 +3277,40 @@ no game folder picked
     }
 
     fn settings_cards(&mut self, ui: &mut egui::Ui) {
-        self.radio_card(ui);
         let busy = self.job.is_some();
-        card(ui, |ui| {
-            ui.set_width(ui.available_width());
-            crate::perf_settings::performance_settings(ui, self.game.as_deref(), busy);
-        });
-        ui.add_space(6.0);
+        ui.spacing_mut().item_spacing.y = 8.0;
         card(ui, |ui| {
             ui.set_width(ui.available_width());
             theme::label_small(ui, "Updates");
-            // (the saves and beepers cards follow this one)
-            self.controller_setting(ui);
             let mut on = self.cfg.update_check != Some(false);
-            if ui.checkbox(&mut on, "Look for a new launcher, mods and news on GitHub when the launcher starts").changed() {
+            if theme::toggle(ui, &mut on, "Look for updates when the launcher starts").changed() {
                 self.cfg.update_check = Some(on);
                 if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
             }
             let mut auto = self.cfg.auto_update_launcher != Some(false);
-            if ui.add_enabled(on, egui::Checkbox::new(&mut auto, "Install launcher updates automatically when the game is closed")).changed() {
+            if theme::toggle_if(ui, on, &mut auto, "Install them by themselves while the game is closed").changed() {
                 self.cfg.auto_update_launcher = Some(auto);
                 if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
             }
             let mut setup = self.cfg.auto_setup_mods != Some(false);
-            if ui.add_enabled(on, egui::Checkbox::new(&mut setup, "Set up missing official mods automatically")).changed() {
+            if theme::toggle_if(ui, on, &mut setup, "Set up missing mods by themselves").changed() {
                 self.cfg.auto_setup_mods = Some(setup);
                 if let Err(e) = save_config_checked(&self.cfg) { self.toast = (e, true); }
             }
         });
-        ui.add_space(8.0);
+        self.radio_card(ui);
+        self.beeper_card(ui);
         card(ui, |ui| {
             ui.set_width(ui.available_width());
-            theme::label_small(ui, "Wardrobe");
+            theme::label_small(ui, "Your outfit");
             self.wardrobe_switch(ui);
         });
-        ui.add_space(8.0);
-        self.saves_card(ui);
-        ui.add_space(8.0);
-        self.beeper_card(ui);
-        ui.add_space(8.0);
         self.classic_keys_card(ui);
-        ui.add_space(8.0);
-        card(ui, |ui| {
-            ui.set_width(ui.available_width());
-            theme::label_small(ui, "Game folder");
+        self.saves_card(ui);
+        let game_dir = self.game.clone();
+        fold(ui, "Graphics and performance", |ui| crate::perf_settings::performance_settings(ui, game_dir.as_deref(), busy));
+        fold(ui, "Controller", |ui| self.controller_setting(ui));
+        fold(ui, "Game folder", |ui| {
             ui.add(theme::line_edit(&mut self.game_text).desired_width(ui.available_width()));
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Use this folder").clicked() {
@@ -3326,10 +3355,8 @@ no game folder picked
             }
         });
         let Some(game) = self.game.clone() else { return };
-        ui.add_space(8.0);
-        card(ui, |ui| {
-            ui.set_width(ui.available_width());
-            theme::label_small(ui, "Sideloader");
+        fold(ui, "Loader, and back to the original game", |ui| {
+            theme::label_small(ui, "Loader");
             ui.add(egui::Label::new(RichText::new("One file, version.dll, beside dirttown.exe. It loads the mods into memory each time the game starts and changes no game file. Remove it and the game is stock.").size(13.0).color(MUTED)).wrap());
             ui.horizontal(|ui| {
                 if ui.add_enabled(!busy, egui::Button::new("Install or update")).clicked() {
@@ -3343,18 +3370,15 @@ no game folder picked
                     self.refresh();
                 }
             });
-        });
-        ui.add_space(8.0);
-        card(ui, |ui| {
-            ui.set_width(ui.available_width());
-            theme::label_small(ui, "Restore stock");
+            ui.add_space(12.0);
+            theme::label_small(ui, "Back to the original game");
             let full_rules = self.data.as_ref().and_then(|d| d.state.game).map_or(false, |g| !g.installer_route);
             ui.add(egui::Label::new(RichText::new(if full_rules {
                 "Removes the sideloader. On the full game this launcher never writes dirttown.exe or data.pack: if one of them is not stock, Steam's \"Verify integrity of game files\" puts it back."
             } else {
                 "Removes the sideloader. If dirttown.exe or data.pack were patched on disk by the older installer, the .orig backups are put back after a check that they are the stock build; that route's own files (dt_breaker.dll and its settings) are moved into a folder modded_backup, not deleted."
             }).size(13.0).color(MUTED)).wrap());
-            if ui.add_enabled(!busy, egui::Button::new(RichText::new("Restore stock...").color(RED))).clicked() {
+            if ui.add_enabled(!busy, egui::Button::new(RichText::new("Remove the loader...").color(RED))).clicked() {
                 self.confirm = Confirm::Restore;
             }
         });
@@ -3489,14 +3513,14 @@ no game folder picked
                         ui.add_space(4.0);
                         if !plan.own.is_empty() {
                             row(ui, if self.keep_own_on { "Your own mods: kept as they are" } else { "Your own mods: kept, switched off" }, &plan.own);
-                            ui.checkbox(&mut self.keep_own_on, "Keep my own mods on (your friends need them too)");
+                            theme::toggle(ui, &mut self.keep_own_on, "Keep my own mods on (your friends need them too)");
                         }
                         if !plan.move_native.is_empty() {
                             ui.add_space(4.0);
                             ui.label(RichText::new(format!("Game mods in the game's mods folder ({})", plan.move_native.len())).strong());
                             ui.add(egui::Label::new(RichText::new("This game build loads game mods (format 2) only from your game data folder (%APPDATA%\\Dirt Town\\<your number>\\mods). Ticked ones are moved there, not deleted. A mod whose name is already there stays where it is.").size(13.0).color(MUTED)).wrap());
                             for (i, id) in plan.move_native.iter().enumerate() {
-                                ui.checkbox(&mut moves[i], format!("Move {id}"));
+                                theme::toggle(ui, &mut moves[i], format!("Move {id}"));
                             }
                             ui.add_space(4.0);
                         }
@@ -3583,7 +3607,7 @@ no game folder picked
                 egui::Window::new("Restore the stock game?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
                     let full_rules = self.data.as_ref().and_then(|d| d.state.game).map_or(false, |g| !g.installer_route);
                     ui.label(if full_rules { "The sideloader is removed. No game file is written on the full game." } else { "The sideloader is removed and patched game files are put back from their .orig backups." });
-                    ui.checkbox(&mut self.purge, "Also delete the mods folder and the sideloader's logs");
+                    theme::toggle(ui, &mut self.purge, "Also delete the mods folder and the sideloader's logs");
                     ui.horizontal(|ui| {
                         if ui.button(RichText::new("Restore stock").color(RED)).clicked() {
                             let purge = self.purge;
@@ -3731,15 +3755,20 @@ impl eframe::App for App {
             }
         }
         let n_problems = self.problems().len();
+        theme::backdrop(ctx, self.page == Page::Start && !self.desk.setup_details);
         self.sidebar(ctx, n_problems);
         self.header(ctx);
-        egui::TopBottomPanel::bottom("status").show_separator_line(false).frame(egui::Frame::none().fill(BAR).inner_margin(egui::Margin::symmetric(18.0, 7.0))).show(ctx, |ui| {
+        let quiet = self.job.is_none() && !(self.loading.is_some() && self.data.is_none()) && self.toast.0.is_empty();
+        if !quiet {
+        egui::TopBottomPanel::bottom("status").show_separator_line(false).frame(egui::Frame::none().inner_margin(egui::Margin { left: 24.0, right: 24.0, top: 10.0, bottom: 12.0 })).show(ctx, |ui| {
+            let strip = ui.max_rect().expand2(Vec2::new(24.0, 14.0));
+            ui.painter().extend(theme::glass(ctx, strip, Rounding::ZERO));
             if let Some(j) = &self.job {
                 let (done, total) = (j.progress.done.load(Ordering::Relaxed), j.progress.total.load(Ordering::Relaxed).max(1));
                 let what = j.progress.what.lock().map(|s| s.clone()).unwrap_or_default();
                 ui.horizontal(|ui| {
                     ui.label(type_(format!("{}: {what}", j.title), 14.0).color(SIDE_TEXT));
-                    ui.add(egui::ProgressBar::new(done as f32 / total as f32).fill(Color32::from_rgb(0xb5, 0x8a, 0x10)).desired_width(260.0).text(format!("{} of {}", mb(done), mb(total))));
+                    ui.add(egui::ProgressBar::new(done as f32 / total as f32).fill(Color32::from_rgb(0x9a, 0x7c, 0x22)).desired_width(260.0).text(format!("{} of {}", mb(done), mb(total))));
                     let cancel_available = matches!(j.title.as_str(), "Updating" | "Updating launcher" | "Checking your install")
                         || matches!(j.title.as_str(), "Setting up" | "Installing Equipment Spawner") && (what.starts_with("downloading") || what.starts_with("looking"));
                     if cancel_available && ui.button(RichText::new("Cancel").color(RED)).clicked()
@@ -3748,7 +3777,7 @@ impl eframe::App for App {
                     }
                 });
             } else if self.loading.is_some() && self.data.is_none() {
-                ui.label(RichText::new("Checking the game's files (hashing data.pack) ...").color(SIDE_MUTED));
+                ui.label(RichText::new("Checking the game's files").color(SIDE_MUTED));
             } else if !self.toast.0.is_empty() {
                 if self.toast.1 && self.toast.0.contains("Save check.") && self.page != Page::Workshop
                     && ui.button("Review missing mods").clicked() {
@@ -3756,12 +3785,26 @@ impl eframe::App for App {
                     self.toast = (String::new(), false);
                     self.refresh();
                 }
-                ui.add(egui::Label::new(RichText::new(&self.toast.0).color(if self.toast.1 { theme::RED_D } else { theme::GREEN_D })).wrap());
-            } else {
-                ui.label(type_("Ready", 14.0).color(SIDE_MUTED));
+                ui.horizontal(|ui| {
+                    let mut gone = false;
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        gone = ui.button("OK").clicked();
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            let plain = plain_error(&self.toast.0);
+                            let r = ui.add(egui::Label::new(RichText::new(plain.unwrap_or(&self.toast.0)).color(if self.toast.1 { RED } else { INK })).wrap());
+                            if plain.is_some() {
+                                r.on_hover_text(&self.toast.0);
+                            }
+                        });
+                    });
+                    if gone {
+                        self.toast = (String::new(), false);
+                    }
+                });
             }
         });
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(18.0))).show(ctx, |ui| match self.page {
+        }
+        egui::CentralPanel::default().frame(egui::Frame::none().inner_margin(egui::Margin { left: 24.0, right: 24.0, top: if self.has_header() { 10.0 } else { 24.0 }, bottom: 20.0 })).show(ctx, |ui| match self.page {
             Page::Start => self.start(ui),
             // a line of text stays readable on a wide screen
             Page::Home => { let r = ui.max_rect(); ui.allocate_ui_at_rect(r.with_max_x(r.right().min(r.left() + 1200.0)), |ui| self.home(ui)); }
@@ -3861,7 +3904,9 @@ mod running_message_tests {
     #[test]
     fn the_running_messages_are_told_from_the_others() {
         assert!(is_running_message("Dirt Town is already running."));
-        assert!(is_running_message("Dirt Town is already running, stuck in the background with no window. Use End the stuck Dirt Town on the Start page, then press Play again."));
+        assert!(super::plain_error("the update check did not reach GitHub (https://x: Connection Failed: Connect error: refused)").is_some());
+        assert_eq!(super::plain_error("That folder does not hold dirttown.exe and data.pack."), None);
+        assert!(is_running_message("Dirt Town is already running, stuck in the background with no window. Use End the stuck Dirt Town on the Play page, then press Play again."));
         assert!(is_running_message("Dirt Town is running. Close the game and try again."));
         assert!(!is_running_message("asked Steam to start Dirt Town (app 5275590)"));
         assert!(!is_running_message(""));

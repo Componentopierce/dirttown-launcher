@@ -78,7 +78,7 @@ Kubota rotor bucket: on game 0.2.0 it is a real tiltrotator and uses the tiltrot
 
 ## Dozers and graders
 
-D4, D6N, D7, D8T, D355A, compact, Leitwolf, both graders, the track loader.
+D4, D6N, D7, D8T, D355A, compact, all eight snowcats, both graders, the track loader.
 
 | What it does | Keyboard | Controller |
 |---|---|---|
@@ -91,11 +91,17 @@ D4, D6N, D7, D8T, D355A, compact, Leitwolf, both graders, the track loader.
 | Blade pitch back / forward | Z / X | D-pad down / up |
 | Grade hold on / off | J | A |
 | Blade float | N | B |
-| Range / horn / attachment | 1-9 / M / T | Wheel |
+| Range / horn / attachment | 1-6 / M / T | Wheel |
 | Ripper up / down, hold (D6N, D7, D8T, D355A) | I / O | Hold Y, d-pad up / down |
-| Leitwolf tiller up / down / follow or static | Page Up / Page Down / Home | Hold Y, d-pad up / down / left |
+| Snowcat tiller up / down | 7 / 8 | Hold Y, D-pad up / down |
+| Fold / fan the selected wings | 9 / 0 | Hold Y, LB / RB |
+| Select both, left or right wing | Shift + 7 | Hold Y, click left stick |
+| Trailer mode / snow spray | Shift + 8 / Shift + 9 | Hold Y, D-pad left / right |
+| Snow feedback | Shift + 0 | Hold Y, click right stick |
 
-Leitwolf wings: [ fold, ] open, \ picks both, left or right. One wing: ; / ' left fold / open, - / = right. Tiller: Page Up raise, Delete (or Page Down) lower, Home follow or static, 0 all the way. Pad: hold Y, then LB / RB fold / open, left stick click picks the wing, d-pad up / down / left the tiller.
+On all eight snowcats use the number row above the letters. Lowering arms automatic lift in reverse and on tight turns.
+
+With Num Lock on, keypad 8 / 2 raises or lowers the tiller. Keypad 5 chooses the wings and 4 / 6 folds or fans them. Keypad 7 toggles trailer mode, 9 toggles spray and 0 toggles rumble.
 
 Ripper: hold O to lower it, I to raise it; down and driving forward, it loosens the ground behind the shanks. The box above the dozer's window says UP, DOWN and how far. Other players online see it raised.
 
@@ -224,8 +230,12 @@ Walking the site with the tool belt.
 | Switch Emotes and Grading | Tab or click a tab | LB or RB |
 | Crew Locker (wardrobe) | Ctrl+U or click Crew Locker in Pause | Hold Back / View, press D-pad Up |
 | FPV drone: fly it / back to the player | B | Hold Back / View, press X |
+| Chainsaw: take it / put it back | 9 | - |
+| Laser blaster: take it / put it back (host only) | 0 | LB + RB |
+| Laser blaster: fire (hold) | Left mouse button | RT |
+| Laser blaster: aim without firing | - | LT |
 
-To turn Crew Locker on or off, open Library or Settings and tick or untick Player customization.
+To turn Crew Locker on or off, open Settings in the launcher.
 
 For road sticks, see the C.A.E.G. Smooth Grading tab.
 
@@ -237,9 +247,29 @@ Open **Pause → Weather & Time**. Choose **No rain** to stop new rainfall, then
 
 On the XL dozer, tap a steering key for a small correction or hold it for full steering. To loosen exposed asphalt, move forward with the blade lowered or hold the rock breaker against the surface while it runs. The AP655F uses the game's grade grid and respects the game's grid setting.
 
+## Mech and special trucks
+
+Walking Mech, 8x8 Rocket Launcher, Monster Truck.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Mech: walk where you look / run | W A S D / Left Shift | Left stick / RB |
+| Mech: aim, cut, zoom | Mouse, left button, right button | Right stick, RT, LT |
+| Mech: lights / horn | L / H | D-pad up / LB |
+| Rocket truck: turn and tilt the launcher | Arrow keys | LB + right stick |
+| Rocket truck: aiming view / fire | Z / X | D-pad up / RB |
+| Monster truck: rear steering / its mode | Q / E / H | LB / RB / D-pad up |
+| Monster truck: boost / wheelie | Left Shift / Left Ctrl + W | RT / LT |
+| Monster truck: hop / spin on the spot | J / K + A or D | A / LB + RB with the stick |
+| Monster truck: back on its wheels (hold) | U | D-pad down |
+
+Get them from the spawner. The 80s Off-Road Wagon drives like the pickups.
+
+Online, only the host can use the weapons and special moves.
+
 ## C.A.E.G. Smooth Grading
 
-Use three or more ROAD sticks. The grid and blade follow the same curve. The host and guests can use all four grading actions.
+Use three or more ROAD sticks. The grid and blade follow the same curve. The host and guests can use every grading action.
 
 | What it does | Keyboard | Controller |
 |---|---|---|
@@ -249,20 +279,29 @@ Use three or more ROAD sticks. The grid and blade follow the same curve. The hos
 | 2. Cycle strength (25%, 50%, 75%, 100%) | Ctrl+Shift+G | Strength |
 | 3. Level or release a road stick | L or Ctrl+L | Level / release stick |
 | 4. Snap the mark to ground | F at stick, then G | Open stick panel, then Snap to grade |
+| 5. Cut & Fill: plan a ramp, next layer | F at the cliff stick, then Shift+G | Open stick panel, then Cut & Fill |
+| 6. Show or hide the game's grade lines | Shift+F8 | Grade lines |
+| Stall test: measure your dozer's push | Shift+K in the dozer, push until it stalls, Shift+K | - |
 | Switch Grading and Emotes | Tab or click a tab | LB or RB |
 | Close the menu | Esc or click X | B |
 
-In Grading, press 1 to 4 to run the matching action. Changing strength also turns smoothing on.
+In Grading, press 1 to 6 to run the matching action. Changing strength also turns smoothing on.
 
 To level a stick, show the grid and stand within 4 m. A gold anchor flattens the curve there. Repeat to release.
 
 For Snap to grade, keep the stick panel open. Leave Up and Down bound to mark height. A teal anchor lets the slope continue through the mark.
 
+Cut & Fill needs three road sticks: the start on high ground, the cliff edge and the bottom. Drive the dozer you will use first.
+
+Cut & Fill sets the cliff stick itself. Press G at each flashing orange stick, push the layer out, then Shift+G at the cliff stick again. A blue marker asks for one more stick.
+
+Keys and Cut & Fill settings are in mod_configs/caeg_smooth_grading.ini in the game folder.
+
 Update the full crew to 1.5.44 or later. Guests edit their own selected stick. The host shares the curve and anchors.
 
 F7 keeps its attachment function in a machine. Pads use the standard grade rules.
 
-C.A.E.G. Smooth Grading 1.2.1 by Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy.
+C.A.E.G. Smooth Grading 1.4.3 by Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy.
 
 ## Radio
 
@@ -326,3 +365,4 @@ It bounces off the ground, machines, trees and rocks without moving them. Hit so
 Online, every player can fly one and everybody sees everyone's drone.
 
 The key, the mouse, the camera tilt, the field of view and the battery are set in mods/dt_tools/dt_drone.toml.
+

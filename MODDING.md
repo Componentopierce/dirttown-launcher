@@ -8,7 +8,7 @@ never changed.
 ```
 my_mod/
   mod.toml              who made it and what it is (required)
-  preview.png           a picture for the launcher's Library (optional; 640x360 looks best, PNG only)
+  preview.png           a picture for the launcher's mod list (optional; 640x360 looks best, PNG only)
   machines/...          files laid out like the game's own data:
   sites/...             a file here replaces the game's file with the same path,
   props.toml            and a new path adds a new file
@@ -43,7 +43,7 @@ sideloader (2.2.0 and later) loads the DLLs beside its mod.toml and lays its `ov
 ## Load order
 
 `mods/loadorder.toml` lists the mods that load, from top to bottom. When two mods carry the same file, the one lower
-down wins. Change the order under **Library** in the launcher (the up and down buttons). Changes take effect the next
+down wins. Change the order in **Mods** in the launcher (Details, load order, remove). Changes take effect the next
 time the game starts.
 
 ## Trying it

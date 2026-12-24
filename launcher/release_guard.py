@@ -99,7 +99,7 @@ def main():
         src = (ROOT / "src/updater/studio" / (group.split("_patch")[0] + ".rs")).read_text(encoding="utf8")
         for pin in ("name", "size", "sha256"):
             require(str(entry[pin]) in src, f"Review the {group} {pin} pin")
-        tag = {"high_pass": "1.5.75", "steam_020": "1.5.83", "visual": "1.5.82", "visual_patch": "1.5.83"}[group]
+        tag = {"high_pass": "1.5.75", "steam_020": "1.5.84", "visual": "1.5.82", "visual_patch": "1.5.83"}[group]
         require(f'"v{tag}"' in src, f"Review the {group} download tag")
         if args.build:
             check_package(args.build, entry["name"], entry["sha256"], entry["size"])

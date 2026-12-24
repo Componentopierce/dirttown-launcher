@@ -157,7 +157,7 @@ fn active<'a>(
     let mut on = BTreeMap::new();
     let mut ids = BTreeSet::new();
     if extra.missing_tools {
-        lines.push(format!("{who} • Missing Tools for build 27345207. Close Dirt Town and use Set up matching tools on Problems."));
+        lines.push(format!("{who} • Missing Tools for build 27345207. Close Dirt Town and use Fix my install in More, Fix a problem."));
     }
     if extra.incomplete {
         lines.push(format!(

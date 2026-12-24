@@ -1,34 +1,31 @@
 use super::*;
 use crate::crew::{self, Book, Profile};
 use std::fs;
-const MODS: &str = "https://discord.gg/5VGJ7zu8WS";
-const CREW: &str = "https://discord.com/channels/1371273090486767707/1582132813656891504";
 pub(super) const REPORT: usize = 10;
 pub(super) const START: usize = 11;
+pub(super) const MORE_TAB: usize = 9;
+/// Start's page for the game folder and mods of your own
+pub(super) const OWN: usize = 12;
 const TABS: [&str; 11] = [
-    "Crew HQ",
-    "Crew setups",
-    "Equipment",
-    "Work orders",
-    "Featured maps",
-    "Gallery",
-    "Support",
-    "Mods",
-    "Garage",
-    "More",
+    "More", "Match a friend's mods", "Machines", "Request a mod", "Featured maps", "Gallery", "Support", "More", "More", "More",
     "Report a bug",
 ];
+/// The pages of More that share this file, by the name --page takes.
+pub(super) fn tab_named(p: &str) -> Option<usize> {
+    let names = [("more", MORE_TAB), ("crew", MORE_TAB), ("setups", 1), ("machines", 2), ("request", 3), ("featured", 4), ("gallery", 5), ("support", 6), ("bug", REPORT)];
+    names.iter().find(|n| n.0 == p).map(|n| n.1)
+}
 const SHOTS: [(&str, &[u8]); 7] = [
     (
-        "Kingfisher Reach   /   Paving",
+        "Kingfisher Reach: Paving",
         include_bytes!("../../../docs/gameplay/kingfisher-paver.jpg"),
     ),
     (
-        "D8T   /   Fleet lineup",
+        "D8T: Fleet lineup",
         include_bytes!("../../../docs/gameplay/d8t-lineup.jpg"),
     ),
     (
-        "Spawner   /   Kubota",
+        "Spawner: Kubota",
         include_bytes!("../../../docs/gameplay/spawner-kubota.jpg"),
     ),
     (
@@ -40,11 +37,11 @@ const SHOTS: [(&str, &[u8]); 7] = [
         include_bytes!("../../../docs/gameplay/smooth-grading.jpg"),
     ),
     (
-        "Spawner   /   D8T",
+        "Spawner: D8T",
         include_bytes!("../../../docs/gameplay/spawner-d8t.jpg"),
     ),
     (
-        "D8T   /   Weathering",
+        "D8T: Weathering",
         include_bytes!("../../../docs/gameplay/d8t-weathering.jpg"),
     ),
 ];
@@ -74,6 +71,7 @@ pub(super) struct Desk {
 impl Desk {
     pub(super) fn new() -> Self {
         let mut d = Self {
+            tab: MORE_TAB,
             bug: feedback::Draft::bug(),
             ..Self::default()
         };
@@ -219,19 +217,26 @@ fn copy(ui: &mut egui::Ui, s: String) {
 impl App {
     pub(super) fn update_warning(&mut self, ui: &mut egui::Ui) {
         let Some(e) = self.desk.update_error.clone() else { return };
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(Vec2::splat(20.), egui::Sense::hover());
-            theme::icon(ui.painter(), r.center(), 18., theme::Icon::Warn, AMBER);
-            ui.label("Couldn't check for updates. Your mods still work.").on_hover_text(e);
-            if ui.button("Try again").clicked() {
-                self.check_for_updates()
-            }
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(20.), egui::Sense::hover());
+                theme::icon(ui.painter(), r.center(), 18., theme::Icon::Warn, AMBER);
+                ui.label("No connection to check for updates.").on_hover_text(e);
+                if ui.button("Try again").clicked() {
+                    self.check_for_updates()
+                }
+            });
         });
-        ui.add_space(8.);
+        ui.add_space(12.);
     }
     pub(super) fn dispatch(&mut self, ui: &mut egui::Ui) {
+        if matches!(self.desk.tab, 0 | 7..=MORE_TAB) {
+            self.more(ui);
+            return;
+        }
         banner_title(ui, TABS[self.desk.tab]);
-        ui.add_space(10.);
+        ui.add_space(12.);
         if let Some(e) = &self.desk.blocked {
             ui.colored_label(
                 RED,
@@ -246,7 +251,6 @@ impl App {
                     card(ui, |ui| {
                         ui.set_width(ui.available_width());
                         match self.desk.tab {
-                            0 | 7 | 8 | 9 => self.menu(ui),
                             4 => self.featured(ui),
                             1 => self.profiles(ui),
                             2 => self.garage(ui),
@@ -265,25 +269,20 @@ impl App {
     }
     fn featured(&mut self, ui: &mut egui::Ui) {
         let d = &mut self.desk;
-        for (name, id, tip) in [
-            (
-                "Tamarack Ridges",
-                "3855880753",
-                "12 contracts   /   960 × 1,024 m   /   Roads, mining and recovery",
-            ),
-            (
-                "Kingfisher Reach",
-                "3855818792",
-                "Try a paving crew with a paver and roller",
-            ),
-        ] {
-            ui.horizontal_wrapped(|ui| {
-                ui.hyperlink_to(
-                    name,
-                    format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}"),
-                );
-                ui.label(tip);
-                if ui.button("Suggest upgrade").clicked() {
+        for (i, (name, id, tip)) in [
+            ("Tamarack Ridges", "3855880753", "Roads, mining and recovery, 12 contracts"),
+            ("Kingfisher Reach", "3855818792", "A paving crew with a paver and a roller"),
+        ].into_iter().enumerate() {
+            if i > 0 {
+                ui.add_space(10.);
+            }
+            ui.label(bold(name, 17.).color(INK));
+            ui.label(type_(tip, 14.).color(MUTED));
+            ui.horizontal(|ui| {
+                if ui.button("Open on Steam").clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}")));
+                }
+                if ui.button("Suggest a change").clicked() {
                     d.request.suggest_map(name);
                     d.tab = 3
                 }
@@ -292,29 +291,23 @@ impl App {
     }
     pub(super) fn controller_setting(&mut self, ui: &mut egui::Ui) {
         let d = &mut self.desk;
-        if ui
-            .checkbox(
-                &mut d.book.pad,
-                "Controller navigation   /   Bumpers move focus, A selects, B cancels",
-            )
-            .changed()
-        {
+        if theme::toggle(ui, &mut d.book.pad, "Use this launcher with a controller").on_hover_text("Bumpers move, A selects, B goes back").changed() {
             let r = d.save();
             self.say(r)
         }
     }
     fn gallery(&mut self, ui: &mut egui::Ui) {
         let d = &mut self.desk;
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             let n = SHOTS.len() + d.custom.len();
             if ui.button("Previous").clicked() {
                 d.shot = (d.shot + n - 1) % n
             }
-            ui.label(format!("{} / {n}", d.shot + 1));
             if ui.button("Next").clicked() {
                 d.shot = (d.shot + 1) % n
             }
-            if ui.button("Browse my screenshots").clicked() {
+            ui.label(type_(format!("{} of {n}", d.shot + 1), 14.).color(MUTED));
+            if ui.button("Show my own...").clicked() {
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
                     d.custom = fs::read_dir(dir)
                         .into_iter()
@@ -359,26 +352,26 @@ impl App {
 
     fn profiles(&mut self, ui: &mut egui::Ui) {
         let (Some(game), Some(data)) = (&self.game, &self.data) else {
-            ui.label("Pick your game on Start first");
+            ui.label("Pick your game on Play first.");
             return;
         };
         let build = data.state.stock_game().map_or(0, |g| g.build);
         let idle = self.loading.is_none() && self.job.is_none();
         let d = &mut self.desk;
-        ui.label("Profiles save launcher mod IDs, versions and order, plus your planned map and fleet. Workshop subscriptions and game files stay separate.");
+        ui.label("Save which mods you use, or load a friend's file so you both have the same ones.");
+        ui.add_space(6.);
         field(ui, "Name", &mut d.name);
-        field(ui, "Map", &mut d.book.map);
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
                     build != 0 && crew::clean(&d.name),
-                    egui::Button::new("Save current setup"),
+                    egui::Button::new("Save my mods"),
                 )
                 .clicked()
             {
                 let p = Profile::capture(&d.name, build, &data.mods, &d.book);
                 if d.book.profiles.iter().any(|x| x.name == p.name) {
-                    self.toast = ("Choose a different profile name.".into(), true)
+                    self.toast = ("Choose another name.".into(), true)
                 } else if let Err(e) = p.validate() {
                     self.toast = (e, true)
                 } else {
@@ -389,7 +382,7 @@ impl App {
                     }
                 }
             }
-            if ui.button("Import crew JSON").clicked() {
+            if ui.button("Load a friend's file...").clicked() {
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter("Crew", &["json"])
                     .pick_file()
@@ -406,7 +399,7 @@ impl App {
                     }
                 }
             }
-            if ui.button("Preview all mods off").clicked() {
+            if ui.button("Try with all mods off").clicked() {
                 let mut p = Profile::capture("All mods off", build, &data.mods, &d.book);
                 p.mods.clear();
                 d.preview = Some(p);
@@ -437,7 +430,7 @@ impl App {
                             }
                         }
                     }
-                    if ui.button("Remove profile").clicked() {
+                    if ui.button("Remove").clicked() {
                         remove = Some(i)
                     }
                 })
@@ -450,8 +443,8 @@ impl App {
             }
         }
         for (label, p) in [
-            ("Preview previous setup", &d.book.previous),
-            ("Preview known good setup", &d.book.safe),
+            ("Go back to the one before", &d.book.previous),
+            ("Go back to the working one", &d.book.safe),
         ] {
             if let Some(p) = p {
                 if ui.button(label).clicked() {
@@ -460,7 +453,7 @@ impl App {
                 }
             }
         }
-        if ui.button("Mark current setup as working").clicked() {
+        if ui.button("Remember this as working").clicked() {
             let p = Profile::capture("Known good", build, &data.mods, &d.book);
             if let Err(e) = p.validate() {
                 self.toast = (e, true)
@@ -510,18 +503,18 @@ impl App {
             return;
         }
         if data.state.sideloader != Sideloader::Current {
-            ui.colored_label(RED, "Install the current loader on Start first.");
+            ui.colored_label(RED, "Press Set up mods on Play first.");
             return;
         }
-        ui.label("Versions match. Use Problems to compare file stamps and Workshop content. Only enable installed mods you trust.");
-        ui.checkbox(
+        ui.label("The versions match.");
+        theme::toggle(ui, 
             &mut d.confirm,
-            "I reviewed the load order and trust these mods",
+            "I trust these mods",
         );
         if ui
             .add_enabled(
                 idle && d.confirm,
-                egui::Button::new("Apply setup and save rollback"),
+                egui::Button::new("Use this setup"),
             )
             .clicked()
         {
@@ -534,7 +527,7 @@ impl App {
                     self.maps_rx = None;
                     self.refresh();
                     self.toast = (
-                        "Profile applied. Check Problems before joining.".into(),
+                        "Done. Your mods now match this setup.".into(),
                         false,
                     );
                 }
@@ -543,7 +536,7 @@ impl App {
     }
     fn garage(&mut self, ui: &mut egui::Ui) {
         if self.game.is_none() {
-            ui.label("Choose a game on Start to load machines.");
+            ui.label("Pick your game on Play first.");
             return;
         }
         if let Some(rx) = &self.maps_rx {
@@ -563,93 +556,85 @@ impl App {
         };
         let d = &mut self.desk;
         let mut dirty = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Fleet");
-            ui.add(theme::line_edit(&mut d.fleet_name).desired_width(220.));
-            if ui.button("Create").clicked() && crew::clean(&d.fleet_name) {
-                d.book.fleet = std::mem::take(&mut d.fleet_name);
-                d.book.fleets.entry(d.book.fleet.clone()).or_default();
-                dirty = true
-            }
+        ui.horizontal(|ui| {
+            let r = ui.add(theme::line_edit(&mut d.filter).hint_text("Search machines").desired_width(300.).margin(egui::Margin { left: 34., right: 8., top: 9., bottom: 9. }));
+            theme::icon(ui.painter(), egui::pos2(r.rect.left() - 16., r.rect.center().y), 16., theme::Icon::Search, MUTED);
+            theme::toggle(ui, &mut d.only_favorites, "Favourites only");
         });
-        ui.horizontal_wrapped(|ui| {
-            for (k, v) in &d.book.fleets {
-                dirty |= ui
-                    .selectable_value(&mut d.book.fleet, k.clone(), format!("{k} ({})", v.len()))
-                    .changed()
+        // a list of machines for a job, for yourself or a crew file: closed unless someone plans one
+        let plan = egui::CollapsingHeader::new("Plan a fleet").show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(theme::line_edit(&mut d.fleet_name).hint_text("Name of the new fleet").desired_width(200.));
+                if ui.add_enabled(crew::clean(&d.fleet_name), egui::Button::new("Create")).clicked() {
+                    d.book.fleet = std::mem::take(&mut d.fleet_name);
+                    d.book.fleets.entry(d.book.fleet.clone()).or_default();
+                    dirty = true
+                }
+                for (k, v) in &d.book.fleets {
+                    dirty |= ui.selectable_value(&mut d.book.fleet, k.clone(), format!("{k} ({})", v.len())).changed()
+                }
+            });
+            if let Some(set) = d.book.fleets.get(&d.book.fleet) {
+                ui.label(type_("Switch on the machines that belong to it.", 13.5).color(MUTED));
+                for k in set.iter().filter(|k| !maps.machines.iter().any(|m| &m.key() == *k)) {
+                    ui.colored_label(RED, format!("Not installed: {k}"));
+                }
             }
-        });
-        field(ui, "Machine, class or mod", &mut d.filter);
-        ui.checkbox(&mut d.only_favorites, "Favorites only");
-        let fleet = d.book.fleets.get_mut(&d.book.fleet);
-        let mut fleet = fleet;
-        if let Some(set) = &fleet {
-            for k in set
-                .iter()
-                .filter(|k| !maps.machines.iter().any(|m| &m.key() == *k))
-            {
-                ui.colored_label(RED, format!("Unavailable   {k}"));
-            }
-        }
+        }).fully_open();
+        ui.add_space(8.);
+        let find = d.filter.to_lowercase();
+        let mut place = None;
         for m in &maps.machines {
             let key = m.key();
-            if d.only_favorites && !d.book.favorites.contains(&key)
-                || !format!("{} {} {}", m.name, m.class, m.from)
-                    .to_lowercase()
-                    .contains(&d.filter.to_lowercase())
-            {
+            let fav = d.book.favorites.contains(&key);
+            if d.only_favorites && !fav || !format!("{} {} {}", m.name, m.class, m.from).to_lowercase().contains(&find) {
                 continue;
             }
-            ui.push_id(&key, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let mut fav = d.book.favorites.contains(&key);
-                    if ui.checkbox(&mut fav, "Fav").changed() {
-                        if fav {
-                            d.book.favorites.insert(key.clone());
-                        } else {
-                            d.book.favorites.remove(&key);
-                        }
-                        dirty = true
+            let (row, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.), egui::Sense::click());
+            if !ui.is_rect_visible(row) {
+                continue;
+            }
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &m.name));
+            let p = ui.painter();
+            if resp.hovered() || resp.has_focus() {
+                p.rect_filled(row, Rounding::same(theme::R_CTL), CARD_HI);
+            }
+            let star = egui::Rect::from_center_size(row.left_center() + Vec2::new(22., 0.), Vec2::splat(28.));
+            theme::text_cut(p, row.left_center() + Vec2::new(48., -9.), egui::Align2::LEFT_CENTER, &m.name, theme::font_b(15.), INK, row.width() - 180.);
+            theme::text_cut(p, row.left_center() + Vec2::new(48., 11.), egui::Align2::LEFT_CENTER, &sentence(&m.class.replace('_', " ")), theme::font(13.5), MUTED, row.width() - 180.);
+            p.text(row.right_center() - Vec2::new(36., 0.), egui::Align2::RIGHT_CENTER, "See it in 3D", theme::font(14.), if resp.hovered() { INK } else { MUTED });
+            theme::icon(p, row.right_center() - Vec2::new(18., 0.), 16., theme::Icon::Next, if resp.hovered() { INK } else { MUTED });
+            if let Some(set) = d.book.fleets.get_mut(&d.book.fleet).filter(|_| plan) {
+                let on = set.contains(&key);
+                let at = egui::Rect::from_center_size(row.right_center() - Vec2::new(160., 0.), Vec2::new(36., 20.));
+                if theme::switch(ui, at, resp.id.with("fleet"), on, &format!("{} in the fleet", m.name)).clicked() {
+                    if !set.remove(&key) {
+                        set.insert(key.clone());
                     }
-                    if let Some(set) = fleet.as_deref_mut() {
-                        let mut on = set.contains(&key);
-                        if ui.checkbox(&mut on, "In fleet").changed() {
-                            if on {
-                                set.insert(key.clone());
-                            } else {
-                                set.remove(&key);
-                            }
-                            dirty = true
-                        }
-                    }
-                    if ui.button("3D / Place").clicked() {
-                        self.map_machine = Some(key.clone());
-                        self.map_search.clear();
-                        self.page = Page::Maps
-                    }
-                    ui.label(format!("{}   /   {}   {}", m.name, m.class, m.from));
-                });
-                ui.collapsing("Configuration", |ui| {
-                    ui.label(format!("Variant   {}   /   {}", m.kind, m.file));
-                    for (k, v) in &m.extra {
-                        ui.label(format!("{k}   {v}"));
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label("Preview paint");
-                        let mut color = d.book.paint.get(&key).copied().unwrap_or([240, 180, 46]);
-                        if ui.color_edit_button_srgb(&mut color).changed() {
-                            d.book.paint.insert(key.clone(), color);
-                            dirty = true
-                        }
-                        if ui.button("Factory").clicked() {
-                            d.book.paint.remove(&key);
-                            dirty = true
-                        }
-                    });
-                    ui.label("Preview only. Game machine files stay unchanged.");
-                });
-            });
+                    dirty = true;
+                }
+            }
+            let s = ui.interact(star, resp.id.with("star"), egui::Sense::click());
+            s.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, fav, "Favourite"));
+            theme::icon(ui.painter(), star.center(), 18., if fav { theme::Icon::StarOn } else { theme::Icon::Star }, if fav { YELLOW } else { MUTED });
+            if s.has_focus() {
+                theme::focus_ring(ui, star);
+            }
+            if s.on_hover_text(if fav { "Remove from favourites" } else { "Add to favourites" }).clicked() {
+                if !d.book.favorites.remove(&key) {
+                    d.book.favorites.insert(key.clone());
+                }
+                dirty = true;
+            } else if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                place = Some(key);
+            }
         }
+        if let Some(key) = place {
+            self.map_machine = Some(key);
+            self.map_search.clear();
+            self.page = Page::Maps;
+        }
+        let d = &mut self.desk;
         if dirty {
             if let Err(e) = d.save() {
                 self.toast = (e, true)
@@ -657,9 +642,33 @@ impl App {
         }
     }
     fn support(&mut self, ui: &mut egui::Ui) {
-        ui.collapsing("Stable and beta downloads",|ui|{
-            ui.label("Download a separate verified launcher. Both use the same game folder. Save your setup in Crew HQ before testing.");
-            for (beta,label) in [(false,"Download stable"),(true,"Download beta")]{
+        ui.label(type_("Something broken? Try Fix a problem first, then tell us.", 14.5).color(INK));
+        ui.add_space(4.);
+        ui.horizontal(|ui| {
+            if ui.button("Fix a problem").clicked() {
+                self.page = Page::Problems
+            }
+            if ui.button("Report a bug").clicked() {
+                self.desk.tab = REPORT;
+            }
+            if ui.button("All downloads").clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/Componentopierce/dirttown-launcher/releases"));
+            }
+        });
+        ui.add_space(8.);
+        ui.collapsing("See what a report holds", |ui| {
+            if self.desk.report.is_empty() {
+                self.desk.report = self.report()
+            }
+            ui.label(type_("You can change it before you copy it. Nothing is sent by itself.", 14.).color(MUTED));
+            ui.add(theme::text_box(&mut self.desk.report).desired_width(f32::INFINITY).desired_rows(10));
+            if ui.button("Copy").clicked() {
+                copy(ui, self.desk.report.clone())
+            }
+        });
+        ui.collapsing("Try the beta launcher",|ui|{
+            ui.label("It downloads next to this one and uses the same game and mods.");
+            for (beta,label) in [(true,"Download beta..."),(false,"Download normal...")]{
                 if ui.add_enabled(self.job.is_none(),egui::Button::new(label)).clicked(){
                     if let Some(dir)=rfd::FileDialog::new().pick_folder(){
                         self.restart.store(false,Ordering::Relaxed);
@@ -670,38 +679,8 @@ impl App {
                 }
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Report a bug").clicked() {
-                self.desk.tab = REPORT;
-            }
-            ui.hyperlink_to(
-                "Release downloads",
-                "https://github.com/Componentopierce/dirttown-launcher/releases",
-            );
-            ui.hyperlink_to(
-                "Mod submissions",
-                "https://github.com/Componentopierce/dirttown-launcher/issues/new",
-            );
-        });
-        if ui.button("Preview support report").clicked() {
-            self.desk.report = self.report()
-        }
-        if !self.desk.report.is_empty() {
-            ui.label("Review and edit before sharing. Nothing is sent automatically.");
-            ui.add(
-                theme::text_box(&mut self.desk.report)
-                    .desired_width(f32::INFINITY)
-                    .desired_rows(10),
-            );
-            if ui.button("Copy edited report").clicked() {
-                copy(ui, self.desk.report.clone())
-            }
-        }
-        if ui.button("Repair, saves and report comparison").clicked() {
-            self.page = Page::Problems
-        }
         if let (Some(data), Some(game)) = (&self.data, &self.game) {
-            ui.collapsing("Mod changes in the last day", |ui| {
+            ui.collapsing("Mods changed today", |ui| {
                 for entry in &data.mods {
                     let path = game.join("mods").join(&entry.id);
                     if [&path, &path.join("mod.toml")].iter().any(|p| {
@@ -714,18 +693,16 @@ impl App {
                         ui.label(&entry.id);
                     }
                 }
-                ui.label("Based on folder and mod.toml modification times.");
             });
             for (title, detail) in self.problems() {
                 ui.colored_label(RED, title);
                 ui.label(detail);
             }
-            ui.separator();
-            ui.collapsing("Mod dependencies and favorites", |ui| {
+            ui.collapsing("What each mod needs", |ui| {
                 for m in &data.mods {
                     ui.horizontal_wrapped(|ui| {
                         let mut fav = self.desk.book.favorites.contains(&m.id);
-                        if ui.checkbox(&mut fav, "Fav").changed() {
+                        if theme::toggle(ui, &mut fav, "").on_hover_text("Favourite").changed() {
                             if fav {
                                 self.desk.book.favorites.insert(m.id.clone());
                             } else {
@@ -769,112 +746,124 @@ impl Desk {
         }
         self.save()
     }
+    /// Try a paint colour on the 3D model. The game's files stay as they are.
+    pub(super) fn paint_row(&mut self, ui: &mut egui::Ui, key: &str) -> Option<String> {
+        let mut dirty = false;
+        ui.horizontal(|ui| {
+            ui.label(type_("Try a colour", 14.).color(MUTED)).on_hover_text("Only in this picture. The machine in the game stays as it is.");
+            let mut color = self.book.paint.get(key).copied().unwrap_or([240, 180, 46]);
+            if ui.color_edit_button_srgb(&mut color).changed() {
+                self.book.paint.insert(key.to_string(), color);
+                dirty = true;
+            }
+            if self.book.paint.contains_key(key) && ui.button("Original").clicked() {
+                self.book.paint.remove(key);
+                dirty = true;
+            }
+        });
+        if dirty { self.save().err() } else { None }
+    }
     pub(super) fn preview_color(&self, k: &str) -> Option<[f32; 3]> {
         self.book.paint.get(k).map(|v| v.map(|x| x as f32 / 255.))
     }
 }
 
 impl App {
-    /// Crew HQ's overview: what the crew can do for you, and where to find them.
-    fn menu(&mut self, ui: &mut egui::Ui) {
-        self.desk.shot = 1;
-        self.desk.picture(ui, (ui.ctx().screen_rect().height() * 0.3).min(240.));
-        ui.add_space(12.);
-        for (label, hint, target) in [
-            ("Work orders", "Request a new mod or suggest an upgrade", 3),
-            ("Report a bug", "Tell us what broke and how to reproduce it", REPORT),
-            ("Crew setups", "Save your mods as a profile, or match a friend's", 1),
-        ] {
-            let (r, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 56.), egui::Sense::click());
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-            let p = ui.painter();
-            if response.hovered() || response.has_focus() {
-                p.rect_filled(r, theme::R_CTL, TICKET);
-            }
-            p.text(r.left_top() + Vec2::new(12., 9.), egui::Align2::LEFT_TOP, label, theme::font_b(16.), INK);
-            p.text(r.left_top() + Vec2::new(12., 31.), egui::Align2::LEFT_TOP, hint, theme::font(13.5), MUTED);
-            let c = r.right_center() - Vec2::new(18., 0.);
-            p.add(egui::Shape::line(vec![c + Vec2::new(-3., -5.), c + Vec2::new(2., 0.), c + Vec2::new(-3., 5.)], Stroke::new(1.7_f32, INK)));
-            p.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0_f32, LINE));
-            if response.has_focus() {
-                theme::focus_ring(ui, r.shrink(3.));
-            }
-            if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                self.desk.tab = target
-            }
-        }
-        ui.add_space(12.);
-        ui.horizontal_wrapped(|ui| {
-            ui.hyperlink_to("Join the crew on Discord", MODS)
-                .on_hover_text("Pick Beta Tester or Mod Update Notifications in Channels & Roles.");
-            ui.add_space(8.);
-            ui.hyperlink_to("Crew chat", CREW);
-        });
-    }
-    /// Start, once everything is in place: the game, one button, and what it will start with.
+    /// Play, once everything is in place: the site, one button, and what it starts with.
     pub(super) fn quick_play(&mut self, ui: &mut egui::Ui, game: PathBuf) {
-        self.crash_warning(ui);
-        self.stuck_card(ui);
-        self.base_card(ui);
-        self.update_banner(ui);
-        self.update_warning(ui);
+        let full = ui.available_rect_before_wrap();
+        let bar = egui::Rect::from_min_max(egui::pos2(full.left(), full.bottom() - 104.), full.max);
+        // what needs a word first, top left over the picture; nothing there on an ordinary day
+        let notes = egui::Rect::from_min_max(full.min, egui::pos2(full.right().min(full.left() + 600.), bar.top() - 16.));
+        ui.allocate_ui_at_rect(notes, |ui| {
+            egui::ScrollArea::vertical().id_source("play_notes").auto_shrink([false, true]).show(ui, |ui| {
+                self.crash_warning(ui);
+                self.stuck_card(ui);
+                self.base_card(ui);
+                self.update_banner(ui);
+                self.update_warning(ui);
+                self.new_here(ui);
+            });
+        });
         let Some(data) = &self.data else { return };
         let on = data.mods.iter().filter(|m| m.on).count();
-        let all = data.mods.len();
-        let waiting = data.last.as_ref().map_or(0, |l| data.mods.iter().filter(|m| m.on != l.loaded.contains(&m.id)).count());
         let last = data.last.clone();
-        let workshop = data.workshop.mods.iter().filter(|m| m.workshop_id.is_some()).count();
-        self.desk.shot = 0;
-        self.desk.picture(ui, (ui.available_height() - 196.).clamp(150., 720.));
-        ui.add_space(12.);
-        card(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                if big_button(ui, "Play", AMBER, INK, self.job.is_none() && self.loading.is_none()) {
-                    self.run_job("Verifying official mods", move |pr| {
-                        pr.say("checking loader, overlays and mods");
-                        play(&game)
-                    });
-                }
-                ui.add_space(12.);
-                ui.vertical(|ui| {
-                    ui.add_space(3.);
-                    ui.spacing_mut().item_spacing.y = 3.;
-                    ui.label(bold(format!("{on} mods ready"), 18.).color(INK));
-                    let note = if ui.available_width() > 640. { "Checks the loader and official files, then starts the game" } else { "Checks your files first" };
-                    ui.label(type_(note, 13.5).color(MUTED));
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Setup and news").clicked() {
-                        self.desk.setup_details = true
-                    }
-                    if ui.button("Open library").clicked() {
-                        self.page = Page::Library
-                    }
-                });
+        theme::pane(ui, bar);
+        let mut inner = ui.child_ui(bar.shrink2(Vec2::new(24., 24.)), egui::Layout::left_to_right(egui::Align::Center), None);
+        let ui = &mut inner;
+        if big_button(ui, "Play", AMBER, INK, self.job.is_none() && self.loading.is_none()) {
+            self.run_job("Starting Dirt Town", move |pr| {
+                pr.say("checking your mods");
+                play(&game)
             });
-            ui.add_space(10.);
-            let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.), egui::Sense::hover());
-            ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0_f32, LINE));
-            ui.add_space(4.);
-            fact(ui, "Mods", &if waiting > 0 { format!("{on} of {all} on, {waiting} changed since the last start") } else { format!("{on} of {all} on") }, INK);
-            if workshop > 0 {
-                fact(ui, "Workshop", &format!("{workshop} subscribed"), INK);
+        }
+        ui.add_space(14.);
+        ui.vertical(|ui| {
+            ui.add_space(6.);
+            ui.spacing_mut().item_spacing.y = 4.;
+            ui.label(bold(if on == 1 { "1 mod ready".into() } else { format!("{on} mods ready") }, 18.).color(INK));
+            let line = match &last {
+                Some(l) if !l.build_ok => "The last start had a problem. Open Fix a problem in More".to_string(),
+                Some(l) => format!("Last played {}", ago(l.unix_time)),
+                None => "Checks your files, then starts the game".to_string(),
+            };
+            ui.label(type_(line, 14.).color(MUTED));
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.available_width() > 230. && ui.button("Choose mods").clicked() {
+                self.go(Page::Library, 0);
             }
-            match last {
-                Some(l) => {
-                    let mut s = format!("{}, {} mods loaded", ago(l.unix_time), l.loaded.len());
-                    if !l.build_ok {
-                        s.push_str(", build check failed");
-                    }
-                    if !l.issue.is_empty() {
-                        s.push_str(&format!(", {} to check in Problems", l.issue.len()));
-                    }
-                    fact(ui, "Last start", &s, if l.build_ok && l.issue.is_empty() { INK } else { RED });
-                }
-                None => fact(ui, "Last start", "Not started with the loader yet", INK),
+            if ui.available_width() > 130. && ui.button("What's new").clicked() {
+                self.go(Page::Notes, 0);
             }
         });
+    }
+    /// After an update: its first few lines. On the very first start: the two things to know.
+    fn new_here(&mut self, ui: &mut egui::Ui) {
+        let me = env!("CARGO_PKG_VERSION");
+        let first = !self.cfg.tip_seen && self.shot.is_none() || std::env::var_os("DT_LAUNCHER_SHOW_TIP").is_some();
+        if !self.whats_new && !first {
+            return;
+        }
+        let notes = if self.whats_new { crate::notes::bundled(me) } else { None };
+        let mut close = false;
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            step_head(ui, "", &if self.whats_new { format!("New in {me}") } else { "New here?".to_string() }, false);
+            ui.add_space(4.);
+            let lines: Vec<String> = match &notes {
+                Some(v) => v.groups.iter().flat_map(|g| &g.bullets).map(|b| plain_text(&b.text)).take(4).collect(),
+                None => vec!["Press Play. Your mods load with the game.".into(), "In the game, press the spawner key to bring in a machine. Controls in More lists every key.".into(),
+                    "Playing with friends? Everyone needs the same version. One hosts, the others join.".into()],
+            };
+            for l in lines {
+                ui.add(egui::Label::new(type_(l, 14.5).color(INK)).wrap());
+            }
+            ui.add_space(8.);
+            ui.horizontal(|ui| {
+                close = ui.button("Got it").clicked();
+                if ui.button(if notes.is_some() { "All changes" } else { "Controls" }).clicked() {
+                    self.go(if notes.is_some() { Page::Notes } else { Page::Controls }, 0);
+                    close = true;
+                }
+            });
+        });
+        ui.add_space(12.);
+        if close {
+            if self.whats_new {
+                self.whats_new = false;
+                self.cfg.seen_version = me.to_string();
+            }
+            self.cfg.tip_seen = true;
+            if self.persist {
+                if let Err(e) = save_config_checked(&self.cfg) {
+                    self.toast = (e, true);
+                }
+            }
+        }
+    }
+    pub(super) fn has_header(&self) -> bool {
+        !(self.section() == START || self.page == Page::Crew && self.desk.tab == MORE_TAB)
     }
 }
 
@@ -883,16 +872,19 @@ impl App {
         if !self.desk.recent_crash {
             return;
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Windows recorded a Dirt Town crash in the last day.");
-            if ui.button("Review recovery options").clicked() {
-                self.page = Page::Crew;
-                self.desk.tab = 1;
-            }
-            if ui.button("Dismiss").clicked() {
-                self.desk.recent_crash = false
-            }
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Dirt Town crashed in the last day.");
+                if ui.button("Fix a problem").clicked() {
+                    self.go(Page::Problems, 0);
+                }
+                if ui.button("Dismiss").clicked() {
+                    self.desk.recent_crash = false
+                }
+            });
         });
+        ui.add_space(12.);
     }
 }
 impl Desk {

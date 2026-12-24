@@ -7,6 +7,8 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
+> **New in 1.5.84** · A walking mech, a rocket truck, a monster truck, an off-road wagon and a laser blaster, stronger machines, and a simpler launcher. [Keys](docs/CONTROLS.md#mech-and-special-trucks)
+
 > **New in 1.5.56** · Dirt Town's original field scene is back behind the animated title and Site Register. Unchanged Workshop maps load faster on repeat launches. [Menu and installation guide](docs/equipment-spawner.md#title-screen)
 
 > **New in 1.5.54** · AP655F paving improvements for slopes, holes and curves. Update every PC before joining a multiplayer site. [Setup and multiplayer guide](docs/equipment-spawner.md)
@@ -21,26 +23,25 @@
 
 1. Download [DirtTownLauncher.exe](https://github.com/Componentopierce/dirttown-launcher/releases/latest/download/DirtTownLauncher.exe) into its own folder. If you already have the launcher, close Dirt Town and choose **Update**.
 2. Start `DirtTownLauncher.exe`.
-   - **Step 1:** click your game, **Dirt Town** or **Dirt Town Demo**. The launcher finds them through Steam.
-     If yours isn't listed, use **Somewhere else ...** and pick the folder that holds `dirttown.exe`.
-   - **Step 2:** close the game, then press **SET UP MODS**. This takes a few minutes the first time.
-   - When it says "All set", press **PLAY**. Starting the game from Steam works too.
+   - It finds the game through Steam. If it doesn't, press **Choose a folder...** and pick the one that holds `dirttown.exe`.
+   - Close the game, then press the yellow button. The first time takes a few minutes.
+   - Press **Play**. Starting the game from Steam works too.
 3. Windows or your antivirus may warn you about the launcher or `version.dll`, because they aren't signed.
 
-To play together, everyone needs the same mods. One of you presses **HOST** in the game and the others **Join**.
+To play together, everyone needs the same mods. One of you presses **Host** in the game and the others **Join**.
 
 ### What it changes
 
 It adds one file, `version.dll`, next to the game, plus a `mods` folder. It never changes `dirttown.exe` or
-`data.pack`. To go back to the plain game, open **More > Settings** and press **Remove**, or in Steam run **Properties >
+`data.pack`. To go back to the plain game, open **More > Settings > Loader** and press **Remove**, or in Steam run **Properties >
 Installed Files > Verify integrity of game files**.
 
 After a Steam update, the mods switch themselves off and the game runs without them until a new release comes out.
 
-**Which build do I have?** **More > Problems** shows your Steam build. The full collection works on
-27366926, 27345207, 27290801, 27140130, 27184849 and 27212622. Build 27236198 uses its own smaller pack. If you switched to staging
-with mods already installed, turn off any mods the launcher lists as incompatible, then press **Set Up Mods**.
-For multiplayer, use matching Steam builds, launcher tools and mod order. On builds 27345207 and 27366926, joining a host downloads native game mods for that session. Update the launcher on each computer to get the compatible tools.
+**Which build do I have?** **More > Installation** shows your Steam build. The full collection works on
+27535554, 27366926, 27345207, 27290801, 27140130, 27184849 and 27212622. Build 27236198 uses its own smaller pack. If you switched to staging
+with mods already installed, turn off any mods the launcher lists as incompatible, then press **Set up mods**.
+For multiplayer, use matching Steam builds, launcher tools and mod order. On builds 27345207, 27366926 and 27535554, joining a host downloads native game mods for that session. Update the launcher on each computer to get the compatible tools.
 
 ## In-game gallery
 
@@ -69,7 +70,7 @@ Open **Spawner** to search stock and modded equipment together. Select a machine
 ### World Radio
 
 Walking near a radio or carrying it leaves the mouse wheel free for gameplay. Tune with `[` and `]`.
-To disable the radio on this PC, open **More > Settings**, uncheck **Enable portable radio** and restart Dirt Town.
+To disable the radio on this PC, open **More > Settings**, switch off **Radio in the game** and restart Dirt Town.
 
 Drag the globe and scroll to zoom in on a cluster of stations. Press **S** to search, **F** to save a favourite and **L** to find it again.
 
@@ -77,28 +78,28 @@ Drag the globe and scroll to zoom in on a cluster of stations. Press **S** to se
 
 ## What's in the launcher
 
-[Read the launcher and Crew HQ guide](docs/CREW.md) for installation, shared setups and Discord help.
+Three places: **Play**, **Mods** and **More**. [The launcher guide](docs/CREW.md) covers shared setups and Discord help.
 
-- **Crew HQ > Work orders** opens the mod wishlist. Suggest a new mod, upgrade or other idea.
-- **Crew HQ > Report a bug** prepares a separate message for the bug channel. Select **Copy & open Discord**, paste with Ctrl+V, review and send.
-- **Crew HQ > Crew setups** lets friends compare saved mod lists and load order. Importing a setup shows a preview before you apply it.
+![The Play page](docs/start_page.png)
 
-- **Mods > Library** shows every mod in load order, switched on and off with a tick. A mod's machine turns in a 3D viewer
+- **More > Request a mod** opens the mod wishlist. Suggest a new mod, upgrade or other idea.
+- **More > Report a bug** prepares a separate message for the bug channel. Select **Copy & open Discord**, paste with Ctrl+V, review and send.
+- **More > Match a friend's mods** lets friends compare saved mod lists and load order. Loading a file shows a preview before you apply it.
+
+- **Mods** shows every mod with its picture and a switch. A mod's machine turns in a 3D viewer
   (drag to turn, wheel to zoom), read straight from the mod.
-- **Garage > Maps** lets you put any machine on any map. Pick a machine, pick a map, press **ADD TO MAP**. The launcher keeps it in
+- **More > Maps** lets you put any machine on any map. Pick a machine, pick a map, press **Add to map**. The launcher keeps it in
   its own mod (`mods\my_spawns`), so no other mod's files change.
 - **More > Controls** lists the keyboard and controller keys for every kind of machine, the mods' own keys included.
 - **In the game:** a **MODS** button on the start screen opens the same mod manager, in the same look.
 - **Optional trainer:** [Dirt Town Trainer](https://github.com/veilednet/DirtTownTrainer) by veilednet (MIT), a cheat
-  menu that Home opens, comes with the mods but is unticked. Tick **Dirt Town Trainer** in the Library to use it. It's
-  for single player: it changes game data, so friends who join you need it ticked too.
+  menu that Home opens, comes with the mods but is switched off. Switch **Dirt Town Trainer** on in Mods to use it. It's
+  for single player: it changes game data, so friends who join you need it on too.
 
 <details>
-<summary>Earlier launcher walkthrough, library, maps and controls</summary>
+<summary>More pictures: mods, maps and controls</summary>
 
-![The launcher, then the game starting with the mods](docs/launcher.gif)
-
-![The library with the 3D viewer](docs/library.png)
+![The mods with the 3D viewer](docs/library.png)
 
 ![Machines on any map](docs/maps.png)
 
@@ -110,14 +111,14 @@ Drag the globe and scroll to zoom in on a cluster of stations. Press **S** to se
 
 ## Adding your own mods
 
-On **Start**, open **Setup and news** or **Game folder, custom mods and news**. Look under **Your own mods**.
+Open **More > Game folder and own mods**.
 
-- **Add a mod folder ...**: a folder that holds a `mod.toml`.
-- **Add a mod .zip ...**: a zip you downloaded. The launcher finds the mod inside it.
-- **Add a pack (.dtpack) ...**: a pack a friend made. You see what's in it and choose whether to install it.
+- **Mod folder...**: a folder that holds a `mod.toml`.
+- **Mod .zip...**: a zip you downloaded. The launcher finds the mod inside it.
+- **Mod pack...**: a pack a friend made. You see what's in it and choose whether to install it.
 - You can also drag a folder or zip onto the window.
 
-Added mods are switched on. Turn them off or change their order under **Library**, which shows each mod's picture.
+Added mods are switched on. Switch them off or change their order in **Mods**.
 
 **See every map, feature and machine in the pack: [the mods gallery](docs/MODS.md).**
 

@@ -10,6 +10,7 @@ use std::{
 };
 mod boneyard;
 mod high_pass;
+mod vehicles;
 pub(crate) mod steam_020;
 pub(crate) mod visual;
 mod paving;
@@ -189,7 +190,7 @@ pub fn supported(game: &Path) -> bool {
 }
 pub fn pending(game: &Path) -> bool {
     supported(game)
-        && ((which_game(game).is_some_and(|g|g.build==27535554) && (steam_020::pending(game) || visual::pending(game))) || paving::pending(game)
+        && ((which_game(game).is_some_and(|g|g.build==27535554) && (steam_020::pending(game) || visual::pending(game) || vehicles::pending(game))) || paving::pending(game)
             || stride::pending(game)
             || xl::pending(game)
             || boneyard::pending(game)
@@ -394,7 +395,8 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
     let winter_status=if which_game(game).is_some_and(|g|g.build==27535554) {
         updated=steam_020::stage(game,stage.path(),&updated,&mut paths,pr,cancel)?;
         let winter=high_pass::stage(game,stage.path(),&mut enabled,&mut paths,pr,cancel)?;
-        format!("{winter} {}",visual::stage(game,stage.path(),&mut paths,pr,cancel)?)
+        let looks=visual::stage(game,stage.path(),&mut paths,pr,cancel)?;
+        format!("{winter} {looks} {}",vehicles::stage(game,stage.path(),&mut enabled,&mut paths,pr,cancel)?)
     }else{String::new()};
     let xl_status = xl::stage(game, stage.path(), &mut enabled, &mut paths)?;
     super::repair::cancelled(cancel)?;

@@ -87,7 +87,7 @@ pub fn explain(game: &Path, last: &mut LastStart) {
     }
     let text=match check_build(game,dll,build){
         Err(reason)=>format!("Tools did not run. {reason} Close Dirt Town, restore the matching Tools and launcher, then use Fix my install. Leave older DLLs in place."),
-        Ok(())=>format!("Tools did not run at the last start. {dll} is now installed and verified. Start Dirt Town once, then refresh Problems to confirm it loaded. If it still fails, use Copy report."),
+        Ok(())=>format!("Tools did not run at the last start. {dll} is now installed and verified. Start Dirt Town once, then look at More, Fix a problem. If it still fails, use Copy report."),
     };
     last.issue.push(StartIssue {
         mod_id: "dt_tools".into(),

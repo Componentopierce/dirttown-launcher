@@ -16,8 +16,8 @@ pub(super) enum Show {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(super) enum Sort {
-    #[default]
     Load,
+    #[default]
     Name,
     Category,
     Size,
@@ -26,9 +26,9 @@ impl Show {
     const ALL: [Show; 6] = [Show::All, Show::On, Show::Off, Show::Problems, Show::Favourites, Show::Pending];
     fn name(self) -> &'static str {
         match self {
-            Show::All => "On and off",
-            Show::On => "On",
-            Show::Off => "Off",
+            Show::All => "All",
+            Show::On => "Switched on",
+            Show::Off => "Switched off",
             Show::Problems => "With problems",
             Show::Favourites => "Favourites",
             Show::Pending => "Changed since last start",
@@ -153,7 +153,7 @@ enum Act {
     Fav(String),
 }
 
-const ROW: f32 = 48.0;
+const ROW: f32 = 56.0;
 
 impl App {
     fn poll_thumbs(&mut self, ctx: &egui::Context, game: &std::path::Path, ids: &[String]) {
@@ -197,7 +197,7 @@ impl App {
 
     pub(super) fn library(&mut self, ui: &mut egui::Ui) {
         let Some(game) = self.game.clone() else {
-            empty(ui, "No game folder yet", "Pick your game on Start and its mods show up here.");
+            empty(ui, "No game folder yet", "Pick your game on Play and its mods show up here.");
             return;
         };
         let Some(d) = &self.data else {
@@ -228,10 +228,10 @@ impl App {
 
         // ---- the heading line: how many, what waits for a restart, and the whole-library actions
         ui.horizontal(|ui| {
-            banner_title(ui, "Mod library");
+            banner_title(ui, "Mods");
             ui.add_space(4.0);
             ui.label(RichText::new(if mods.is_empty() && !workshop.is_empty() { format!("{} from Workshop", workshop.len()) } else { format!("{n_on} of {} on", mods.len()) }).size(15.0).color(MUTED));
-            if n_wait > 0 && chip(ui, &format!("{n_wait} changed, restart the game to apply"), AMBER).interact(egui::Sense::click()).on_hover_text("Show the changed mods").clicked() {
+            if n_wait > 0 && chip(ui, &format!("{n_wait} changed. Restart the game to use it"), AMBER).interact(egui::Sense::click()).on_hover_text("Show the changed mods").clicked() {
                 self.shelf.show = Show::Pending;
                 self.shelf.cat = None;
             }
@@ -248,6 +248,14 @@ impl App {
                     if let Some(on) = set_all {
                         self.save_rows(mods.iter().map(|m| (m.id.clone(), on)).collect());
                         ui.close_menu();
+                    }
+                    ui.separator();
+                    ui.label(RichText::new("Sort by").color(MUTED));
+                    for s in Sort::ALL {
+                        if ui.selectable_label(self.shelf.sort == s, s.name()).clicked() {
+                            self.shelf.sort = s;
+                            ui.close_menu();
+                        }
                     }
                     ui.separator();
                     // 1.4.1: friends online need the release's mods in one order ("game data differs")
@@ -267,40 +275,32 @@ impl App {
         });
         ui.add_space(8.0);
         if mods.is_empty() && workshop.is_empty() && !home_mods.as_ref().is_some_and(|h| !h.1.is_empty()) {
-            empty(ui, "No mods yet", "Use Set up mods on Start, or add your own there.");
+            empty(ui, "No mods yet", "Press Get the mods on Play.");
             return;
         }
 
-        // ---- find: search, state, sort
-        let wide = ui.available_width() >= 900.0;
+        // ---- find: search, category, on or off
         ui.horizontal(|ui| {
-            let w = if wide { 280.0 } else { 200.0 };
+            let wide = ui.available_width() >= 800.0;
             let id = egui::Id::new("library_search");
-            let r = ui.add(theme::line_edit(&mut self.search).id(id).hint_text("Search name, maker or folder").desired_width(w)
-                .margin(egui::Margin { left: 30.0, right: 8.0, top: 7.0, bottom: 7.0 }));
-            theme::icon(ui.painter(), egui::pos2(r.rect.left() - 14.0, r.rect.center().y), 16.0, Icon::Search, MUTED);
+            let r = ui.add(theme::line_edit(&mut self.search).id(id).hint_text("Search mods").desired_width(if wide { 300.0 } else { 180.0 })
+                .margin(egui::Margin { left: 34.0, right: 8.0, top: 9.0, bottom: 9.0 }));
+            theme::icon(ui.painter(), egui::pos2(r.rect.left() - 16.0, r.rect.center().y), 16.0, Icon::Search, MUTED);
             if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
                 ui.memory_mut(|m| m.request_focus(id));
             }
-            if !wide {
-                let count = |c: Option<Cat>| rows.iter().filter(|r| c.is_none() || Some(r.cat) == c).count();
-                egui::ComboBox::from_id_source("lib_cat").width(150.0).selected_text(self.shelf.cat.map_or("All categories", |c| c.name())).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.shelf.cat, None, format!("All categories  {}", count(None)));
-                    for c in category::ALL {
-                        ui.selectable_value(&mut self.shelf.cat, Some(c), format!("{}  {}", c.name(), count(Some(c))));
-                    }
-                });
-            }
-            egui::ComboBox::from_id_source("lib_show").width(if wide { 170.0 } else { 110.0 }).selected_text(self.shelf.show.name()).show_ui(ui, |ui| {
+            let count = |c: Option<Cat>| rows.iter().filter(|r| c.is_none() || Some(r.cat) == c).count();
+            egui::ComboBox::from_id_source("lib_cat").width(180.0).height(420.0).selected_text(self.shelf.cat.map_or("All kinds", |c| c.name())).show_ui(ui, |ui| {
+                ui.selectable_value(&mut self.shelf.cat, None, format!("All kinds  ({})", count(None)));
+                for c in category::ALL {
+                    ui.selectable_value(&mut self.shelf.cat, Some(c), format!("{}  ({})", c.name(), count(Some(c))));
+                }
+            });
+            egui::ComboBox::from_id_source("lib_show").width(if wide { 170.0 } else { 120.0 }).selected_text(self.shelf.show.name()).show_ui(ui, |ui| {
                 for s in Show::ALL {
                     ui.selectable_value(&mut self.shelf.show, s, s.name());
                 }
             });
-            egui::ComboBox::from_id_source("lib_sort").width(if wide { 130.0 } else { 100.0 }).selected_text(self.shelf.sort.name()).show_ui(ui, |ui| {
-                for s in Sort::ALL {
-                    ui.selectable_value(&mut self.shelf.sort, s, s.name());
-                }
-            }).response.on_hover_text("The order of this list only. The number on each row is its place in the load order.");
             let filtered = !self.search.is_empty() || self.shelf.show != Show::All || self.shelf.cat.is_some();
             if filtered && ui.button("Clear").clicked() {
                 self.search.clear();
@@ -308,7 +308,7 @@ impl App {
                 self.shelf.cat = None;
             }
         });
-        ui.add_space(10.0);
+        ui.add_space(12.0);
 
         let needle = self.search.trim().to_lowercase();
         let hit = |r: &Row| {
@@ -334,34 +334,15 @@ impl App {
         let shown = self.picked.as_ref().and_then(|p| mods.iter().position(|m| &m.id == p)).or(list.first().map(|r| r.i)).or(if mods.is_empty() { None } else { Some(0) });
 
         let full = ui.available_rect_before_wrap();
-        let gap = 12.0;
-        let shelf_w = if wide { 176.0 } else { 0.0 };
-        let detail_w = (full.width() * 0.34).clamp(264.0, 420.0).max((full.width() * 0.24).min(620.0));
-        let list_x = full.left() + if wide { shelf_w + gap } else { 0.0 };
+        let gap = 16.0;
+        let detail_w = (full.width() * 0.36).clamp(280.0, 520.0);
         let detail = egui::Rect::from_min_max(egui::pos2(full.right() - detail_w, full.top()), full.max);
-        let middle = egui::Rect::from_min_max(egui::pos2(list_x, full.top()), egui::pos2(detail.left() - gap, full.bottom()));
-
-        // ---- the shelves
-        if wide {
-            let r = egui::Rect::from_min_size(full.min, Vec2::new(shelf_w, full.height()));
-            ui.allocate_ui_at_rect(r, |ui| {
-                egui::ScrollArea::vertical().id_source("shelves").auto_shrink([false, false]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    let count = |c: Option<Cat>| rows.iter().filter(|r| hit(r) && state_ok(r, self.shelf.show) && (c.is_none() || Some(r.cat) == c)).count();
-                    let all = std::iter::once(None).chain(category::ALL.into_iter().map(Some));
-                    for c in all.collect::<Vec<_>>() {
-                        if shelf_row(ui, c, count(c), self.shelf.cat == c).clicked() {
-                            self.shelf.cat = c;
-                        }
-                    }
-                });
-            });
-        }
+        let middle = egui::Rect::from_min_max(full.min, egui::pos2(detail.left() - gap, full.bottom()));
 
         // ---- the register
-        ui.painter().rect(middle, Rounding::same(theme::R_CARD), CARD, Stroke::new(1.0_f32, LINE));
-        ui.allocate_ui_at_rect(middle.shrink(1.0), |ui| {
-            ui.set_clip_rect(middle.shrink(1.0).intersect(ui.clip_rect()));
+        theme::pane(ui, middle);
+        ui.allocate_ui_at_rect(middle.shrink2(Vec2::new(6.0, 8.0)), |ui| {
+            ui.set_clip_rect(middle.shrink2(Vec2::new(1.0, 6.0)).intersect(ui.clip_rect()));
             egui::ScrollArea::vertical().id_source("mods").auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let w = ui.available_width();
@@ -408,8 +389,8 @@ impl App {
         });
 
         // ---- the picked mod
-        ui.painter().rect(detail, Rounding::same(theme::R_CARD), CARD, Stroke::new(1.0_f32, LINE));
-        let mut inner = ui.child_ui(detail.shrink2(Vec2::new(16.0, 14.0)), egui::Layout::top_down(egui::Align::LEFT), None);
+        theme::pane(ui, detail);
+        let mut inner = ui.child_ui(detail.shrink2(Vec2::new(18.0, 18.0)), egui::Layout::top_down(egui::Align::LEFT), None);
         inner.set_clip_rect(detail.shrink(1.0).intersect(ui.clip_rect()));
         if let Some(i) = shown {
             if let Some(a) = self.library_detail(&mut inner, &game, &mods, &rows[i], &probs, &native_here, old_build.get(&mods[i].id).copied()) {
@@ -438,30 +419,30 @@ impl App {
         let mut act = None;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, picked, &r.title));
         let p = ui.painter();
-        if picked {
-            p.rect_filled(rect, Rounding::ZERO, TICKET);
-            p.rect_filled(egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height())), Rounding::ZERO, YELLOW);
-        } else if resp.hovered() {
-            p.rect_filled(rect, Rounding::ZERO, CARD_HI);
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        let pane = rect.shrink2(Vec2::new(0.0, 1.0));
+        if picked || resp.hovered() {
+            p.rect_filled(pane, Rounding::same(theme::R_CTL), if picked { TICKET } else { CARD_HI });
+            ui.ctx().set_cursor_icon(if resp.hovered() { egui::CursorIcon::PointingHand } else { egui::CursorIcon::Default });
         }
-        p.line_segment([egui::pos2(rect.left(), rect.bottom()), egui::pos2(rect.right(), rect.bottom())], Stroke::new(1.0_f32, LINE));
         if resp.has_focus() {
-            p.rect_stroke(rect.shrink(2.0), Rounding::same(2.0), Stroke::new(2.0_f32, Color32::from_rgb(0x1f, 0x6f, 0xb5)));
+            theme::focus_ring(ui, pane.shrink(2.0));
         }
+        let p = ui.painter();
         let cy = rect.center().y;
-        // the unit number: its place in the load order
-        p.text(egui::pos2(rect.left() + 38.0, cy), egui::Align2::RIGHT_CENTER, format!("{}", r.i + 1), theme::font_m(13.0), MUTED);
+        // its place in the load order, only while the list is sorted by it
+        let lead = if self.shelf.sort == Sort::Load { 48.0 } else { 10.0 };
+        if self.shelf.sort == Sort::Load {
+            p.text(egui::pos2(rect.left() + 38.0, cy), egui::Align2::RIGHT_CENTER, format!("{}", r.i + 1), theme::font(13.0), MUTED);
+        }
         // the picture, or the category's mark
-        let t = egui::Rect::from_min_size(egui::pos2(rect.left() + 48.0, cy - 18.0), Vec2::new(64.0, 36.0));
+        let t = egui::Rect::from_min_size(egui::pos2(rect.left() + lead, cy - 20.0), Vec2::new(71.0, 40.0));
         let tint = if m.on { Color32::WHITE } else { Color32::from_white_alpha(120) };
         match &thumb {
             Some(tex) => {
-                p.image(tex.id(), t, cover(tex.size_vec2(), t.size()), tint);
-                p.rect_stroke(t, Rounding::same(2.0), Stroke::new(1.0_f32, Color32::from_black_alpha(60)));
+                p.add(egui::Shape::Rect(egui::epaint::RectShape { fill_texture_id: tex.id(), uv: cover(tex.size_vec2(), t.size()), ..egui::epaint::RectShape::filled(t, Rounding::same(6.0), tint) }));
             }
             None => {
-                p.rect_filled(t, Rounding::same(2.0), if m.on { BAR } else { Color32::from_rgb(0x8d, 0x86, 0x79) });
+                p.rect_filled(t, Rounding::same(6.0), BAR);
                 theme::icon(p, t.center(), 22.0, r.cat.icon(), SIDE_TEXT);
             }
         }
@@ -481,7 +462,7 @@ impl App {
                 return;
             }
             let b = egui::Rect::from_min_size(egui::pos2(right - g.size().x - 12.0, cy - 10.0), Vec2::new(g.size().x + 12.0, 20.0));
-            p.rect(b, Rounding::same(3.0), FIELD, Stroke::new(1.0_f32, col));
+            p.rect(b, Rounding::same(6.0), FIELD, Stroke::NONE);
             p.galley(b.center() - g.size() / 2.0, g, col);
             right = b.left() - 6.0;
         };
@@ -496,11 +477,10 @@ impl App {
         }
         let w = right - x - 6.0;
         theme::text_cut(&p, egui::pos2(x, cy - 9.0), egui::Align2::LEFT_CENTER, &r.title, theme::font_b(15.0), if m.on { INK } else { MUTED }, w);
-        let mut meta = r.cat.name().to_string();
-        if !m.card.version.is_empty() {
-            meta.push_str(&format!("  \u{00b7}  {}", m.card.version));
-        }
-        meta.push_str(&format!("  \u{00b7}  {}", mb(m.bytes)));
+        let meta = match self.shelf.sort {
+            Sort::Size => format!("{}  \u{00b7}  {}", r.cat.name(), mb(m.bytes)),
+            _ => r.cat.name().to_string(),
+        };
         theme::text_cut(&p, egui::pos2(x, cy + 10.0), egui::Align2::LEFT_CENTER, &meta, theme::font(12.5), MUTED, w);
 
         // the star shows once set, or while the row is in hand
@@ -571,10 +551,12 @@ impl App {
                             self.photo = true;
                         }
                     }
+                });
+                    // the model picker has a line of its own: beside the two buttons it pushed the text out of a small window
                     if show_3d && meshes.len() > 1 {
                         let label = |n: &str| n.trim_end_matches(".mesh").replace('_', " ");
                         let i = self.mesh_pick.1.min(meshes.len() - 1);
-                        egui::ComboBox::from_id_source("mesh").width((ui.available_width() - 12.0).clamp(90.0, 170.0)).selected_text(label(&meshes[i].0)).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_source("mesh").width((w - 24.0).max(80.0)).truncate().selected_text(label(&meshes[i].0)).show_ui(ui, |ui| {
                             for (k, (n, _, _)) in meshes.iter().enumerate() {
                                 if ui.selectable_label(k == i, label(n)).clicked() {
                                     self.mesh_pick.1 = k;
@@ -582,7 +564,6 @@ impl App {
                             }
                         });
                     }
-                });
             }
             ui.add_space(8.0);
             ui.add(egui::Label::new(bold(&r.title, 21.0)).wrap());
@@ -616,6 +597,8 @@ impl App {
             if r.pending {
                 notice(ui, AMBER, if m.on { "On from the game's next start." } else { "Off from the game's next start." });
             }
+            egui::CollapsingHeader::new("Details, load order, remove").id_source(("more", &m.id)).show(ui, |ui| {
+            ui.add_space(4.0);
             // ---- the load order: the lower mod wins a file two of them carry
             ui.horizontal(|ui| {
                 let (lr, _) = ui.allocate_exact_size(Vec2::new(if ui.available_width() < 290.0 { 70.0 } else { 96.0 }, 30.0), egui::Sense::hover());
@@ -665,6 +648,7 @@ impl App {
                 if ui.button(RichText::new("Remove...").color(RED)).clicked() {
                     self.confirm = Confirm::RemoveMod(m.id.clone());
                 }
+            });
             });
             if m.id == "outfit" || m.id == "dt_tools" {
                 ui.add_space(8.0);
@@ -782,22 +766,6 @@ impl App {
     }
 }
 
-/// One shelf: icon, name, how many.
-fn shelf_row(ui: &mut egui::Ui, c: Option<Cat>, n: usize, on: bool) -> egui::Response {
-    let name = c.map_or("All mods", |c| c.name());
-    let (rect, r) = ui.allocate_exact_size(Vec2::new(ui.available_width() - 2.0, 34.0), egui::Sense::click());
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, name));
-    let p = ui.painter();
-    let (bg, fg, dim) = if on { (BAR, SIDE_TEXT, SIDE_MUTED) } else if r.hovered() { (CARD, INK, MUTED) } else { (Color32::TRANSPARENT, if n == 0 { MUTED } else { INK }, MUTED) };
-    p.rect_filled(rect, Rounding::same(theme::R_CTL), bg);
-    theme::icon(p, egui::pos2(rect.left() + 20.0, rect.center().y), 20.0, c.map_or(Icon::Mods, |c| c.icon()), if on { YELLOW } else { fg });
-    p.text(egui::pos2(rect.left() + 38.0, rect.center().y), egui::Align2::LEFT_CENTER, name, theme::font_b(14.0), fg);
-    p.text(egui::pos2(rect.right() - 10.0, rect.center().y), egui::Align2::RIGHT_CENTER, n.to_string(), theme::font_m(13.0), dim);
-    if r.has_focus() {
-        p.rect_stroke(rect.shrink(1.0), Rounding::same(theme::R_CTL), Stroke::new(2.0_f32, Color32::from_rgb(0x1f, 0x6f, 0xb5)));
-    }
-    r.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
 
 /// Something to know about, in its colour's edge.
 pub(super) fn notice(ui: &mut egui::Ui, col: Color32, text: &str) {

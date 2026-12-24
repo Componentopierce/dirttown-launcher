@@ -306,7 +306,7 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
     }
     if !state.changed.is_empty() {
         return Err(format!(
-            "Official files changed or missing ({}). Open Problems and choose Fix my install.",
+            "Official files changed or missing ({}). Open More, Fix a problem, and press Fix my install.",
             state
                 .changed
                 .iter()

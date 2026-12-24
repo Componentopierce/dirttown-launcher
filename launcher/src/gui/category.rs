@@ -49,13 +49,13 @@ const KNOWN: &[(Cat, &[&str])] = &[
     (Cat::Excavators, &["kobelco_sk480", "kubota_kx080", "liebherr_r924", "jcb_220x", "cat_m314", "cat6090_fs", "unlock_excavator", "sk480_speed"]),
     (Cat::Loaders, &["bobcat", "bobcat863", "volvo_l90", "liebherr_l580", "skid_steer"]),
     (Cat::Grading, &["deere_grader", "grader", "grader120m", "roller", "cat_ap655f", "ap655f_finish", "cat_637k"]),
-    (Cat::Trucks, &["kenworth_t800", "peterbilt379", "ford_f350", "ford_eseries", "k10", "mule_gx12", "liebherr_ta230", "komatsu_830e_prototype", "t800_lift_axle"]),
+    (Cat::Trucks, &["rocket_truck", "monster_truck", "land_cruiser", "kenworth_t800", "peterbilt379", "ford_f350", "ford_eseries", "k10", "mule_gx12", "liebherr_ta230", "komatsu_830e_prototype", "t800_lift_axle"]),
     (Cat::Attachments, &["crusher_bucket", "kx080_rotor", "kx080_tools", "likufix_drill", "likufix_hammer", "rotor_bucket_model", "rotor_buckets_fs", "fs_attachments", "vditch_bucket", "chipper", "screening_bucket", "wheeled_crusher_xl", "giant_bucket_870"]),
-    (Cat::Light, &["crf450r", "dirtbike_fix", "mxb_250xf", "mx_riderview", "rally_cars", "canam_atv", "lowe_boat", "hotrod_tractor", "brm_gloth4"]),
+    (Cat::Light, &["scrap_mech", "crf450r", "dirtbike_fix", "mxb_250xf", "mx_riderview", "rally_cars", "canam_atv", "lowe_boat", "hotrod_tractor", "brm_gloth4"]),
     (Cat::Maps, &["amber_creek", "austria_full", "between_pines_mx", "dirtbike_track", "emberfall_valley", "feature_yard", "flower_works", "flower_quarries", "granite_bend", "ironwood_valley", "las_medulas", "pinecrest_rally", "ski_town", "three_pines", "three_pines_high_pass", "my_spawns"]),
     (Cat::Look, &["machine_pbr", "scenery", "water_ripples", "sounds_real", "dtv_d8t_finish", "demo_props", "prop_warehouse", "sign_fixes", "dt_xefg"]),
     (Cat::Operator, &["outfit", "driver_clips", "shift07_operator", "bobblehead", "cab_items", "dt_smooth_stride"]),
-    (Cat::Tools, &["dt_tools", "easy_mode", "ship_classes", "demo_machine_meshes", "machine_shop", "liftables", "caeg_smooth_grading", "dt_site_performance", "responsive_ground", "dt_loose_soil"]),
+    (Cat::Tools, &["machine_buffs", "machine_buffs_looks", "dt_tools", "easy_mode", "ship_classes", "demo_machine_meshes", "machine_shop", "liftables", "caeg_smooth_grading", "dt_site_performance", "responsive_ground", "dt_loose_soil"]),
 ];
 
 pub fn of(id: &str, name: &str) -> Cat {

@@ -655,7 +655,7 @@ fn set_up(game: &Path, st: &crate::core::GameState, pr: &Progress) -> Res<String
             && !set.iter().any(|(_, pack)|
             pack.mods.iter().any(|entry| entry.id == m.id))).map(|m| m.id.as_str()).collect();
         if !outside.is_empty() {
-            return Err(format!("This staging pack supports a smaller mod list. In Library, turn off these mods and run Set Up Mods again: {}", outside.join(", ")));
+            return Err(format!("This staging pack supports a smaller mod list. Switch off these mods in Mods, then press Set up mods again: {}", outside.join(", ")));
         }
     }
     let paths: Vec<PathBuf> = set.iter().map(|x| x.0.clone()).collect();
@@ -875,7 +875,7 @@ pub fn run(rel: &Release, game: Option<&Path>, pr: &Progress, cancel: &AtomicBoo
     let mut said = Vec::new();
     let packs: Vec<&Asset> = [rel.base.as_ref(), rel.pack.as_ref()].into_iter().flatten().collect();
     if !packs.is_empty() {
-        let game = game.ok_or("pick your game on the Start page first, then press UPDATE")?;
+        let game = game.ok_or("pick your game on Play first")?;
         if crate::core::game_running(game) {
             return Err("Close the game first, then press UPDATE: the mods are set up with the game closed.".into());
         }

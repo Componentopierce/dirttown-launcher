@@ -27,7 +27,6 @@ pub struct Model {
     pub center: [f32; 3],
     pub radius: f32,
     pub key: u64,
-    pub tris: usize,
     pub size: [f32; 3],
     /// per drawn part: node name, model-space bounds (for `mesh-check`)
     pub parts: Vec<(String, [f32; 3], [f32; 3])>,
@@ -215,9 +214,8 @@ pub fn parse(b: &[u8], paint: Paint, key: u64) -> Res<Model> {
     let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
     let radius = (size[0] * size[0] + size[1] * size[1] + size[2] * size[2]).sqrt() * 0.5;
     let opaque = opaque_ix.len();
-    let tris = (opaque_ix.len() + glass_ix.len()) / 3;
     opaque_ix.extend(glass_ix);
-    Ok(Model { verts, index: opaque_ix, opaque, center, radius: radius.max(0.1), key, tris, size, parts: part_bounds })
+    Ok(Model { verts, index: opaque_ix, opaque, center, radius: radius.max(0.1), key, size, parts: part_bounds })
 }
 
 fn subtree(parents: &[i32], root: usize) -> Vec<bool> {

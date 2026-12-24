@@ -746,6 +746,14 @@ impl GameState {
             _ => format!("The game's files are not the build these mods are for ({want}). On the staging or a beta branch? {back} Otherwise: Properties, Installed Files, \"Verify integrity of game files\", then open the launcher again."),
         }
     }
+    /// The same in two sentences, for the Play page.
+    pub fn wrong_build_short(&self) -> String {
+        match (&self.steam_beta, self.steam_build) {
+            (Some(beta), _) => format!("Your game is on Steam's \"{beta}\" version. In Steam: right-click Dirt Town, Properties, Betas, choose None. Then open the launcher again."),
+            (None, Some(b)) if !GAMES.iter().any(|g| g.build == b) => "Steam updated the game and the mods for it aren't out yet. You can play without mods until then.".into(),
+            _ => "In Steam: right-click Dirt Town, Properties, Installed Files, \"Verify integrity of game files\". Then open the launcher again.".into(),
+        }
+    }
     /// The game files, in one line: which game and build, stock or not and why.
     pub fn files_line(&self) -> String {
         if self.exe == FileState::Missing || self.pack == FileState::Missing {
@@ -2431,7 +2439,7 @@ pub fn play(game: &Path) -> Res<String> {
         // crash 1882 (2026-12-12): a copy left with no window looks closed to the player
         let stuck = crate::stuck::look(game).iter().any(|l| crate::stuck::judge(l, std::time::Duration::ZERO).is_some());
         return Err(if stuck {
-            "Dirt Town is already running, stuck in the background with no window. Use End the stuck Dirt Town on the Start page, then press PLAY again.".into()
+            "Dirt Town is already running, stuck in the background with no window. Use End the stuck Dirt Town on the Play page, then press Play again.".into()
         } else {
             "Dirt Town is already running.".into()
         });
@@ -3028,7 +3036,7 @@ pub fn scan_mod_zip_to(game: &Path, zip_path: &Path, to: &NativeTo) -> Res<Vec<Z
         return Err(format!("This zip unpacks to {}, more than the {} a mod .zip may hold. Nothing was added.", mb(total), mb(ZIP_MAX_BYTES)));
     }
     if names.iter().any(|(n, _)| n == "pack.toml") {
-        return Err("This zip is a Dirt Town pack: open it with \"Choose a pack file\" on the Packs page.".into());
+        return Err("This zip is a Dirt Town pack: open it in More, Share a mod pack.".into());
     }
     // the mods: mod.toml at the top is one mod; else each folder one down holding mod.toml; else two down
     let cards: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).filter(|n| n.rsplit('/').next() == Some("mod.toml")).collect();
@@ -3038,7 +3046,7 @@ pub fn scan_mod_zip_to(game: &Path, zip_path: &Path, to: &NativeTo) -> Res<Vec<Z
         None => {
             let packs: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).filter(|n| PACK_EXTENSIONS.iter().any(|x| n.to_ascii_lowercase().ends_with(&format!(".{x}")))).collect();
             if let Some(p) = packs.first() {
-                return Err(format!("This zip has no Dirt Town mod in it, but it holds a pack ({p}): unzip it and open the pack on the Packs page."));
+                return Err(format!("This zip has no Dirt Town mod in it, but it holds a pack ({p}): unzip it and open the pack in More, Share a mod pack."));
             }
             return Err("This zip has no Dirt Town mod in it (no mod.toml anywhere).".into());
         }

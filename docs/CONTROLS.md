@@ -9,26 +9,36 @@ In every seat and on foot.
 | What it does | Keyboard | Controller |
 |---|---|---|
 | Get in, get out (use) | F | X |
-| Look around | Mouse, arrow keys | Right stick |
+| Look around | Mouse (arrow keys on foot only) | Right stick |
 | Chase or cab view | C | Right stick click |
+| Cab view: seat up / down | = / - | - |
+| Cab view: seat forward / back | Shift + = / - | - |
+| Cab view: seat back to standard | End | - |
 | Look behind (hold) | V | Left stick click |
 | Respawn (the recovery costs $100) | Backspace | Back |
 | Menu | Esc | Start |
-| The wheel: everything with no button of its own | - | Y, point with the right stick, A picks, B closes |
-| Grade grid | G | Wheel |
+| Stuck: lift your machine, and set it upright if it lies over (not helicopters or the mech) | Home | Hold Y, pull LT |
+| The Y wheel: everything with no button of its own | - | Press Y, point with the right stick, A picks, B closes |
+| Show or hide the height lines on the ground | G | In the Y wheel |
 | Backup beepers on / off (one chirp on, two off) | F5 | Hold Y, press Back |
 | Spawner: open / close | ` (the key left of 1) | Left stick click + right stick click together |
-| Spawner: move / change tab | Up / Down, Left / Right | D-pad up / down, left / right |
-| Spawner: pick (spawn, yes) | Enter or Space | A |
-| Spawner: close / no | Backspace or Esc | B or Start |
-| Spawner: BRING TO ME or AT THE STATION | Tab | Y |
-| Spawner: put away the machine NEAR YOU / step to another | Delete / Page Up, Page Down | X / LB, RB |
-| Spawner: pick the player to teleport to / teleport (on foot) | [ ] / T | Mouse: TELEPORT TO |
+| Spawner: move over the cards and buttons | Arrow keys | D-pad |
+| Spawner: spawn the picked machine | Enter | A |
+| Spawner: change tab / page | Click a tab / Page Up, Page Down | LB, RB / LT, RT |
+| Spawner: search | Just type its name | - |
+| Spawner: beside you, at the station or a spot you pick | Tab | D-pad to the three buttons, then A |
+| Spawner: customize and paint | Ctrl + C | Right stick click |
+| Spawner: favorite | Ctrl + F | Y |
+| Spawner: put away the machine near you | Delete | X |
+| Spawner: teleport to the picked player | Ctrl + T | D-pad to Teleport, then A |
+| Spawner: close | Esc | B |
 | Debug dump / record take | F8 / F9 | - |
 
-The spawner brings any machine, attachment or trailer free (tabs MACHINES, ATTACHMENTS, TRAILERS): BRING TO ME, or AT THE STATION on maps with a Forward Station. Its NEAR YOU row puts away the machine beside you, after a confirm; a machine put away can be fetched back from the Forward Station board. The keys work only while the panel is open, and the mouse works on every button. Online, only the host spawns and puts away. The host can let guests spawn with guests = true in dt_spawner_user.toml (beside settings.machine.toml in the game's data folder; updates keep it); the Players row teleports you beside another player while you are on foot.
+The spawner brings any machine, attachment, trailer or tool free. It comes beside you, to the station on maps with a Forward Station, or to a spot you pick.
 
-The wheel holds Range, Horn, Warning light, Diff lock, Hitch, Rear hydraulics, Attachment lock, Arm lock, Lift axle, Switch attachment, Tilt lock, Hold offset, Grade grid, Hide or show jobs and Record take. Each machine shows only its own.
+On site in the spawner lists every machine on the map with its distance: bring it to you, or put it away.
+
+The Y wheel on the controller: press Y, point with the right stick at what you want, press A.
 
 ## Rigging (tow chains between machines)
 
@@ -51,7 +61,6 @@ Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 22
 
 | What it does | Keyboard | Controller |
 |---|---|---|
-| Refit delivered starter bucket | Raise boom, hold Shift + R |  |
 | Arm (stick) out / in | W / S | Left stick up / down |
 | Boom | Up / Down | Right stick up / down |
 | Curl / dump | Left / Right, or left / right mouse button | Right stick left / right |
@@ -60,21 +69,30 @@ Every excavator: the game's own, Kubota KX080 family, SK480 family, R924, JCB 22
 | Simple: bucket out / in, in a straight line | X / Z | Left stick up / down |
 | Simple: bucket up / down, in a straight line | Up / Down | Right stick up / down |
 | Simple: drive forward / back; A / D steer while driving | W / S | RT / LT |
-| Tiltrotator tilt | Q / E | Hold LB + right stick |
-| Tiltrotator turn | [ / ] | Hold LB + right stick |
-| Tiltrotator straight again | `\` | LB + A |
+| Simple: tiltrotator tilt | Q / E | Hold LB + right stick |
+| Simple: tiltrotator turn | [ / ] | Hold LB + right stick |
+| Simple: tiltrotator straight again | `\` | LB + A |
+| Kubota rotor bucket: turn | Left Shift + Left / Right | B + left stick left / right |
+| Kubota rotor bucket: tilt | Left Shift + Up / Down | B + left stick up / down |
+| Kubota rotor bucket: straight again | `\` | Hold Y, press A |
+| Logging head: grip / saw (hold) / let go | F6 / F10 / F11 | Hold Y, then RB / RT / LB |
 | Thumb (and the game's tiltrotator, when fitted) | Left Shift + Up / Down | B + left stick |
 | Tiltrotator tongs close / open | Left Alt + Up / Down | B + RT / LT |
 | Swap the tool (quick coupler) | T, or F7 | Hold Y, press B |
 | Grade hold on / off | J | A |
-| Simple controls on / off | F2 | Hold Y, left stick click |
-| Range / warning light / horn / attachment lock | 1-9 / L / M / U | Wheel |
+| Simple controls on / off | Shift + F2 | Hold Y, left stick click |
+| Range / warning light / horn / attachment lock | 1-9 / B / M / U | In the Y wheel |
+| Fit the bucket that came with a delivered excavator again | Raise the boom, hold Shift + R | - |
 
-Game 0.2.0: you have the game's own controls. The simple ones (F2, the rows marked Simple) are off until they are updated for this version.
+These are the old excavator keys, and they are on from the start. F2 switches to the game's own keys and back: with those the arrows drive the tracks, K and I move the boom, J and L curl, O and U work the thumb. The switch Old excavator keys here in the launcher does the same from the next start.
 
-Logging heads and chippers are off on game 0.2.0 until they are updated for it. Before that version: F6 grip, F10 saw (hold), F11 let go.
+The simple controls (the rows marked Simple) are off until you switch them on with Shift + F2.
 
-Kubota rotor bucket: on game 0.2.0 it is a real tiltrotator and uses the tiltrotator keys above.
+Logging head: F6 grips the nearest tree or log, hold F10 to saw, F11 lets go. Only the host can cut trees with it. While a stem is in the head, F11 does not open the smoke panel.
+
+With the logging head F6 is the grip, so the machine tuner opens with Back + right stick click there.
+
+The game's own tiltrotator uses Left Shift + arrow keys with the old excavator keys, or O / U and E / Q with the game's own. The Kubota rotor buckets use the same controls, whatever you set them to.
 
 ## Dozers and graders
 
@@ -91,7 +109,7 @@ D4, D6N, D7, D8T, D355A, compact, all eight snowcats, both graders, the track lo
 | Blade pitch back / forward | Z / X | D-pad down / up |
 | Grade hold on / off | J | A |
 | Blade float | N | B |
-| Range / horn / attachment | 1-6 / M / T | Wheel |
+| Range / horn / attachment | 1-6 / M / T | In the Y wheel |
 | Ripper up / down, hold (D6N, D7, D8T, D355A) | I / O | Hold Y, d-pad up / down |
 | Snowcat tiller up / down | 7 / 8 | Hold Y, D-pad up / down |
 | Fold / fan the selected wings | 9 / 0 | Hold Y, LB / RB |
@@ -101,9 +119,32 @@ D4, D6N, D7, D8T, D355A, compact, all eight snowcats, both graders, the track lo
 
 On all eight snowcats use the number row above the letters. Lowering arms automatic lift in reverse and on tight turns.
 
+The Steam Workshop mod Alpine Snowcats has other keys and no blade tilt: see its own sheet.
+
 With Num Lock on, keypad 8 / 2 raises or lowers the tiller. Keypad 5 chooses the wings and 4 / 6 folds or fans them. Keypad 7 toggles trailer mode, 9 toggles spray and 0 toggles rumble.
 
 Ripper: hold O to lower it, I to raise it; down and driving forward, it loosens the ground behind the shanks. The box above the dozer's window says UP, DOWN and how far. Other players online see it raised.
+
+## Alpine Snowcats (Workshop)
+
+The eight snowcats of the Steam Workshop mod Alpine Snowcats.
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Drive forward / reverse | W / S | RT / LT |
+| Turn | A / D | Left stick left / right |
+| Blade up / down | Up / Down | D-pad up / down |
+| Blade angle right / left (there is no blade tilt) | Right / Left | D-pad right / left |
+| Left wing fold / open | E / Q | - |
+| Right wing fold / open | T / R | - |
+| Both wings fold / open | 9 / 0 | Hold B, D-pad up / down |
+| Pick which wing 9 / 0 moves | U | Hold B, D-pad right |
+| Tiller trailer mode on / off | J | Hold B, D-pad left |
+| Tiller up / down | I / K, or 7 / 8 | RB / LB |
+
+Alpine Snowcats is a separate mod from the Steam Workshop, not the eight snowcats on the Dozers and graders sheet. Q and E move the left wing here, not the blade angle.
+
+The blade goes up, down, left and right. It has no tilt and no pitch.
 
 ## Wheel loaders and skid steers
 
@@ -120,7 +161,8 @@ Medium, large and compact loaders, Volvo L90s, L580, Bobcat S590, 863.
 | Grade hold on / off (the arm keeps its height) | J | A |
 | Couple or set down the bucket or forks | T | B |
 | Quick coupler tool step | F7 | Hold Y, press B |
-| Range / switch attachment / warning light / horn / attachment lock | 1-9 / R / L / M / U | Wheel |
+| Screening bucket (Bobcat S590): hold everything / let the fine soil fall | F10 | Hold Y, press X |
+| Range / switch attachment / warning light / horn / attachment lock | 1-9 / R / B / M / U | In the Y wheel |
 
 The steering stays where you leave it at low speed, as the game's own steering does.
 
@@ -140,7 +182,7 @@ Tractors, and the tandem, padfoot, monodrum and Terror rollers (compactors to th
 | Attachment lever (forks, tines, plow angle) | E / Q | D-pad up / down |
 | Float (plow), roller vibration on / off | N | A |
 | Hitch or unhitch a trailer or plow in reach | T | B |
-| Range / horn / hitch / diff lock / attachment lock | 1-9 / M / K / B / U | Wheel |
+| Range / horn / hitch / diff lock / attachment lock | 1-9 / M / K / B / U | In the Y wheel |
 
 ## Pickups and small trucks
 
@@ -150,13 +192,13 @@ F-350, E-Series, K10, BRM, Mule, mixer truck, hooklift, Bandvagn.
 |---|---|---|
 | Drive / brake, then reverse | W / S | Left stick up / down |
 | Steer | A / D | Left stick left / right |
-| Bed (tipper) up / down; hooklift arm out / in | Down / Up | RT / LT |
+| Bed (tipper) up / down; hooklift arm out / in | Up / Down, or I / K | RT / LT |
 | Hooklift bed slide | Left / Right | RB / LB |
 | Winch in / out | X / Z | Hold d-pad right + right stick back / forward |
 | Handbrake | Space | D-pad left |
 | Attachment lever | E / Q | D-pad up / down |
-| Horn / lift axle | M / H | Wheel |
-| Lowe boat: launch it off its trailer in the water / winch it back on (near the trailer) | K | - |
+| Horn / lift axle | M / H | In the Y wheel |
+| Lowe boat: launch it off its trailer in the water / winch it back on (near the trailer) | K | Hold Y, press A (from a seat by the boat) |
 
 The Lowe boat: tow its trailer with a pickup, back it into the water and press K; drive the boat from its seat; press K by the trailer to winch it back on.
 
@@ -170,13 +212,13 @@ Hauler, Cat 637K scraper, TA230, Kenworth T800, Peterbilt 379s.
 |---|---|---|
 | Drive forward / reverse | W / S | Left stick up / down |
 | Steer | A / D | Left stick left / right |
-| Bed up (dump) / down | Down / Up | RT / LT |
+| Bed up (dump) / down | Up / Down, or I / K | RT / LT |
 | Brake | Space | D-pad left |
-| Cat 637K: bowl up (tip) / down | Down / Up | RT / LT |
+| Cat 637K: bowl down (cut) / up (tip) | Down / Up, or K / I | LT / RT |
 | Tarp open / close (T800-body trucks) | F4 | Hold Y, press B |
-| Range / warning light / horn | 1-9 / L / M | Wheel |
+| Range / warning light / horn | 1-9 / B / M | In the Y wheel |
 
-Cat 637K: on game 0.2.0 it hauls and tips like the other trucks. Cutting with the bowl is off until it is updated for this version.
+Cat 637K: bowl down and drive on to cut, bowl up to tip. A line on the screen shows how full it is.
 
 ## Helicopters
 
@@ -223,14 +265,14 @@ Walking the site with the tool belt.
 | Trailer jack leg down / up | X / Z | RB / LT |
 | Mark height (grade sticks) | Up / Down | D-pad up / down |
 | Stick mode, or the next thing Use takes | Left / Right | D-pad left / right |
-| Call the bike | Q | Wheel |
-| Fire the charges | G | Wheel |
+| Call the bike | Q | In the Y wheel |
+| Fire the charges, once placed (the game's own key, also the grade grid) | G | In the Y wheel |
 | Crew Emotes on foot | Ctrl+E or click Emotes in Pause | Back / View + D-pad Down |
 | Play / stop / close | Click a row / Stop / X | D-pad, A / X / B |
 | Switch Emotes and Grading | Tab or click a tab | LB or RB |
 | Crew Locker (wardrobe) | Ctrl+U or click Crew Locker in Pause | Hold Back / View, press D-pad Up |
 | FPV drone: fly it / back to the player | B | Hold Back / View, press X |
-| Chainsaw: take it / put it back | 9 | - |
+| Chainsaw: take it / put it back | 9 | Hold Y, pull LT |
 | Laser blaster: take it / put it back (host only) | 0 | LB + RB |
 | Laser blaster: fire (hold) | Left mouse button | RT |
 | Laser blaster: aim without firing | - | LT |
@@ -239,6 +281,8 @@ To turn Crew Locker on or off, open Settings in the launcher.
 
 For road sticks, see the C.A.E.G. Smooth Grading tab.
 
+At a road stick G belongs to grading, and Shift+G on foot always does: neither fires charges there.
+
 The game has its own dynamite on the tool belt now (4 on the keyboard); the mods no longer add one.
 
 ## Weather and road work
@@ -246,6 +290,22 @@ The game has its own dynamite on the tool belt now (4 on the keyboard); the mods
 Open **Pause → Weather & Time**. Choose **No rain** to stop new rainfall, then **Done** and resume. The host controls rain, snow and temperature for the site. The time setting changes your own lighting. **Reset to site** clears the overrides.
 
 On the XL dozer, tap a steering key for a small correction or hold it for full steering. To loosen exposed asphalt, move forward with the blade lowered or hold the rock breaker against the surface while it runs. The AP655F uses the game's grade grid and respects the game's grid setting.
+
+## Asphalt paver
+
+Cat AP655F (from the spawner).
+
+| What it does | Keyboard | Controller |
+|---|---|---|
+| Paving on / off (it starts by itself when you sit in) | Delete | Hold Y, pull RT |
+| Drive forward / reverse | W / S | Left stick up / down |
+| Steer | A / D | Left stick left / right |
+| Screed raise / lower | Up / Down | RT / LT |
+| Screed width out / in | Right / Left | RB / LB |
+
+It paves while you drive forward with the screed down: a flat mat with a gravel bed, as wide as the screed.
+
+A card on the screen says Paving, Off or Screed up, and how wide the mat is.
 
 ## Mech and special trucks
 
@@ -264,6 +324,8 @@ Walking Mech, 8x8 Rocket Launcher, Monster Truck.
 | Monster truck: back on its wheels (hold) | U | D-pad down |
 
 Get them from the spawner. The 80s Off-Road Wagon drives like the pickups.
+
+Monster truck: a card on the screen shows how the rear wheels steer, the speed and the boost. When the truck lies on its side, a large line says how to get back up.
 
 Online, only the host can use the weapons and special moves.
 
@@ -319,6 +381,7 @@ The portable radio (mods/dt_tools): on foot anywhere on any map, online too.
 | Next / previous track (TAPE) | . / , | Hold Y, press A / X |
 | Tune to a stream url you copied (kept in your favourites) | / |  |
 | Hearing range: 10, 20, 30, 50, 90 m, whole map | ' | Hold Y, press B |
+| Sound panel (at the radio): open / close | O | Hold Y, press left stick click |
 | Station browser (near the radio): open / close | `\` | Hold Y, press the right stick |
 | In the browser: play / favourite / back | Enter / F / Backspace | A / X / B |
 | World map: turn the globe | Drag with the mouse, or arrows | Left stick |
@@ -335,7 +398,7 @@ The station browser lists the internet radio directory (Radio Browser): pick a s
 
 World map, in the station browser: a globe of about 23,000 stations with genre filters, search, Random and favourites. Online, only the host can tune.
 
-The radio is also in the spawner (MACHINES tab). It gets quieter the further you walk from it and is silent past its hearing range (starts at 70 m; the range key changes it). Volume goes up to 300%. It sounds muffled behind walls and far away, and echoes in big spaces.
+The radio is also in the spawner, under Machines. It gets quieter the further you walk from it and is silent past its hearing range (starts at 70 m; the range key changes it). Volume goes up to 300%. It sounds muffled behind walls and far away, and echoes in big spaces.
 
 Online, only the host controls the radio (guests can still carry it). Only the host streams the station, and everyone hears it in sync.
 

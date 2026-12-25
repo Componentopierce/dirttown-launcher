@@ -12,16 +12,14 @@ const MODS: &[Tab] = &[
 ];
 pub(super) const MORE: [(&str, &[Tab]); 4] = [
     ("Help", &[
-        ("Fix a problem", "Repair your mods, or compare with a friend", Page::Problems, 0),
+        ("Fix a problem", "Repair, reports and other downloads", Page::Problems, 0),
         ("Controls", "Every key and button", Page::Controls, 0),
         ("Guide", "Short answers to common questions", Page::Help, 0),
         ("What's new", "What each update changed", Page::Notes, 0),
         ("Report a bug", "Tell us what broke", Page::Crew, REPORT),
-        ("Support", "Reports and other downloads", Page::Crew, 6),
     ]),
     ("Play together", &[
-        ("Servers", "Find a server to join", Page::Servers, 0),
-        ("Match a friend's mods", "Save or load a mod setup", Page::Crew, 1),
+        ("Play with friends", "Match mods and find a server", Page::Servers, 0),
         ("Request a mod", "Suggest a mod or an upgrade", Page::Crew, 3),
     ]),
     ("Machines and maps", &[
@@ -65,15 +63,24 @@ impl App {
     pub(super) fn sidebar(&mut self, ctx: &egui::Context, n_problems: usize) {
         egui::SidePanel::left("side").exact_width(184.0).resizable(false).show_separator_line(false)
             .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(14.0, 16.0))).show(ctx, |ui| {
+            if self.asking() {
+                ui.disable();
+            }
             let all = ui.max_rect().expand2(Vec2::new(14.0, 16.0));
             ui.painter().extend(theme::glass(ctx, all, Rounding::ZERO));
-            // the game's logo; its name when the game's data.pack could not be read
+            // the game's logo; a drawn one when the game's data.pack could not be read
             if let Some(t) = &self.logo {
                 let w = 148.0;
                 let h = w * t.size()[1] as f32 / t.size()[0].max(1) as f32;
                 ui.add(egui::Image::new((t.id(), Vec2::new(w, h))));
             } else {
-                ui.label(bold("Dirt Town", 24.0));
+                // no game to read the logo from: the launcher's own, a yellow plate with the name
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(148.0, 48.0), egui::Sense::hover());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Dirt Town"));
+                let p = ui.painter();
+                p.rect_filled(r, Rounding::same(6.0), YELLOW);
+                p.rect_stroke(r.shrink(4.0), Rounding::same(3.0), Stroke::new(1.5_f32, ON_YELLOW));
+                p.text(r.center(), egui::Align2::CENTER_CENTER, "Dirt Town", theme::font_b(22.0), ON_YELLOW);
             }
             ui.add_space(20.0);
             ui.spacing_mut().item_spacing.y = 4.0;
@@ -126,6 +133,9 @@ impl App {
         }
         egui::TopBottomPanel::top("header").exact_height(52.0).show_separator_line(false)
             .frame(egui::Frame::none().inner_margin(egui::Margin { left: 24.0, right: 24.0, top: 14.0, bottom: 2.0 })).show(ctx, |ui| {
+            if self.asking() {
+                ui.disable();
+            }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let list: &[Tab] = if mods { MODS } else { &[("More", "Back to the list", Page::Crew, MORE_TAB)] };
@@ -172,13 +182,13 @@ impl App {
             let mut low = [0.0f32; 2];
             for (i, (title, list)) in MORE.iter().enumerate() {
                 let c = i % cols;
-                let h = 60.0 + 52.0 * list.len() as f32;
+                let h = 60.0 + 46.0 * list.len() as f32;
                 let r = egui::Rect::from_min_size(top + Vec2::new(c as f32 * (w + gap), low[c]), Vec2::new(w, h));
                 low[c] += h + gap;
                 theme::pane(ui, r);
                 ui.painter().text(r.min + Vec2::new(20.0, 16.0), egui::Align2::LEFT_TOP, *title, theme::font_b(18.0), INK);
                 for (k, t) in list.iter().enumerate() {
-                    let row = egui::Rect::from_min_size(r.min + Vec2::new(8.0, 48.0 + 52.0 * k as f32), Vec2::new(w - 16.0, 52.0));
+                    let row = egui::Rect::from_min_size(r.min + Vec2::new(8.0, 48.0 + 46.0 * k as f32), Vec2::new(w - 16.0, 46.0));
                     let resp = ui.interact(row, ui.id().with((i, k)), egui::Sense::click());
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t.0));
                     let p = ui.painter();
@@ -186,8 +196,8 @@ impl App {
                     if hot {
                         p.rect_filled(row, Rounding::same(theme::R_CTL), CARD_HI);
                     }
-                    p.text(row.min + Vec2::new(12.0, 8.0), egui::Align2::LEFT_TOP, t.0, theme::font_b(15.0), INK);
-                    theme::text_cut(p, row.min + Vec2::new(12.0, 36.0), egui::Align2::LEFT_CENTER, t.1, theme::font(13.5), MUTED, row.width() - 52.0);
+                    p.text(row.min + Vec2::new(12.0, 5.0), egui::Align2::LEFT_TOP, t.0, theme::font_b(15.0), INK);
+                    theme::text_cut(p, row.min + Vec2::new(12.0, 32.0), egui::Align2::LEFT_CENTER, t.1, theme::font(13.5), MUTED, row.width() - 52.0);
                     theme::icon(p, row.right_center() - Vec2::new(20.0, 0.0), 16.0, Icon::Next, if hot { INK } else { MUTED });
                     if resp.has_focus() {
                         theme::focus_ring(ui, row.shrink(3.0));
@@ -216,7 +226,7 @@ mod tests {
         for p in [Page::Home, Page::Library, Page::Workshop, Page::Maps, Page::Controls, Page::Packs, Page::Problems, Page::Servers, Page::Settings, Page::Help, Page::Notes, Page::Start] {
             assert_eq!(all.iter().filter(|t| t.2 == p).count(), 1);
         }
-        for t in [1usize, 2, 3, 4, 5, 6, REPORT] {
+        for t in [2usize, 3, 4, 5, REPORT] {
             assert_eq!(all.iter().filter(|x| x.2 == Page::Crew && x.3 == t).count(), 1, "crew tab {t}");
         }
         // plain words: a name of up to four, a hint of up to eight, no jargon

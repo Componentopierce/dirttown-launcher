@@ -51,6 +51,8 @@ pub struct Release {
     /// the base pack (.dtbase, 1.4.1 split packs), when one is out that is not beside the launcher already
     pub base: Option<Asset>,
     pub base_tag: String,
+    /// up to two lines of what is new, from the release notes
+    pub news: Vec<String>,
 }
 impl Release {
     pub fn version_text(&self) -> String {
@@ -341,6 +343,28 @@ mod asset_tests {
         assert!(m.contains(".dtbase") && m.contains(r"C:\Games\DirtTownLauncher"), "{m}");
         assert!(m.contains("nothing was downloaded"), "{m}");
         assert!(missing_base_message(None).contains("DirtTownLauncher.exe"));
+        assert!(m.starts_with(MISSING_BASE_START));
+        assert!(m.contains("https://github.com/Componentopierce/dirttown-launcher/releases/download/v1.5.24-packs/dirttown_base_1.4.5.dtbase "), "{m}");
+        assert!(!m.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn the_backup_rule_covers_current_versions() {
+        let release = |version| Release { tag: String::new(), version, name: String::new(), launcher: None, pack: None, pack_tag: String::new(), base: None, base_tag: String::new(), news: Vec::new() };
+        for version in [(1, 5, 76), (1, 5, 84), (1, 5, 85), (1, 6, 0)] {
+            let mut r = release(version);
+            backup_packs(&mut r, Some(27535554));
+            assert_eq!(r.base.unwrap().name, "dirttown_base_1.4.5.dtbase");
+            assert!(r.pack.is_none(), "an old Tools pack is not offered to {version:?}");
+        }
+        let mut r = release((1, 5, 60));
+        backup_packs(&mut r, Some(27535554));
+        assert!(r.base.is_some() && r.pack.is_some());
+        for (version, build) in [((1, 5, 47), Some(27535554)), ((1, 5, 84), Some(27290801)), ((1, 5, 84), None)] {
+            let mut r = release(version);
+            backup_packs(&mut r, build);
+            assert!(r.base.is_none() && r.pack.is_none());
+        }
     }
 }
 
@@ -396,12 +420,8 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
     // This runs on the update worker. Check only assets the release actually names.
     let mut r = check_from(&v, published, &[], build)?;
     // Current public build can recover even if GitHub only returns part of its release history.
-    if r.base.is_none() && matches!(build,Some(27345207|27366926|27535554)) && matches!(r.version,(1,5,48..=75))
-        && latest_url()==LATEST && std::env::var_os("DT_LAUNCHER_RELEASES_URL").is_none() {
-        let [base,tools]=repair::public_pair();
-        r.base=Some(base);
-        r.base_tag="v1.5.24-packs".into();
-        if r.pack.is_none(){r.pack=Some(tools);r.pack_tag="v1.5.48-packs".into();}
+    if latest_url()==LATEST && std::env::var_os("DT_LAUNCHER_RELEASES_URL").is_none() {
+        backup_packs(&mut r, build);
     }
     let paths = crate::core::bundled_packs();
     for slot in [&mut r.pack, &mut r.base] {
@@ -416,6 +436,26 @@ pub fn check(packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
         }
     }
     Ok(r)
+}
+/// The backup rule: when the release list did not reach the base pack (it is far down the list), the pinned one is
+/// offered, for every version from 1.5.48 on. The pinned Tools pack only stands in up to 1.5.75: newer releases
+/// bring their own Tools, and an old one must never replace them.
+fn backup_packs(r: &mut Release, build: Option<u64>) {
+    if r.base.is_some() || !matches!(build, Some(27345207 | 27366926 | 27535554)) || r.version < (1, 5, 48) {
+        return;
+    }
+    let [base, tools] = repair::public_pair();
+    r.base = Some(base);
+    r.base_tag = "v1.5.24-packs".into();
+    if r.pack.is_none() && r.version <= (1, 5, 75) {
+        r.pack = Some(tools);
+        r.pack_tag = "v1.5.48-packs".into();
+    }
+}
+/// The direct download of the models and maps pack.
+pub fn base_download_url() -> String {
+    let [base, _] = repair::public_pair();
+    base.url
 }
 /// `check` over the latest release `v` and the release list `list` (read only when `v` lacks a pack of a kind).
 fn check_from(v: &serde_json::Value, list: impl FnOnce() -> Vec<serde_json::Value>, packs_here: &[(String, u64)], build: Option<u64>) -> Res<Release> {
@@ -446,7 +486,18 @@ fn check_from(v: &serde_json::Value, list: impl FnOnce() -> Vec<serde_json::Valu
     let beside = |p: &Asset| packs_here.iter().any(|(n, s)| n.eq_ignore_ascii_case(&p.name) && *s == p.size);
     let pack = pack.filter(|p| !beside(p));
     let base = base.filter(|p| !beside(p));
-    Ok(Release { tag, version, name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(), launcher, pack, pack_tag, base, base_tag })
+    Ok(Release { tag, version, name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(), launcher, pack, pack_tag, base, base_tag, news: news_of(v.get("body").and_then(|x| x.as_str()).unwrap_or("")) })
+}
+
+/// The first two points of the release notes (notes.rs writes them as "- " lines), without their markdown.
+fn news_of(body: &str) -> Vec<String> {
+    body.lines().filter_map(|l| l.strip_prefix("- ")).map(|l| l.replace("**", "").replace('`', "").trim().to_string()).filter(|l| !l.is_empty()).take(2).collect()
+}
+
+#[test]
+fn news_is_the_first_two_points() {
+    assert_eq!(news_of("Download it.\n\n### New\n- **A** screener\n  - detail\n- Fixed `cab` view\n- third"), ["A screener", "Fixed cab view"]);
+    assert!(news_of("").is_empty());
 }
 
 fn verified(path: &Path, a: &Asset) -> bool {
@@ -711,9 +762,11 @@ pub fn setup(game: &Path, st: &crate::core::GameState, pr: &Progress, cancel: &A
 /// What a player is told when the models and maps pack is nowhere (1.5.25): which file, and the folder it goes in.
 pub fn missing_base_message(launcher_dir: Option<&Path>) -> String {
     let at = launcher_dir.map_or_else(|| "the folder that holds DirtTownLauncher.exe".to_string(), |d| d.display().to_string());
-    format!("The models and maps pack (dirttown_base_<version>.dtbase, about 1.6 GB) is missing, so nothing was downloaded. \
-        Get it from the launcher's GitHub release page and put it in this folder: {at}. Then open the launcher again and press UPDATE.")
+    format!("{MISSING_BASE_START} (dirttown_base_1.4.5.dtbase, about 1.7 GB) is missing, so nothing was downloaded. \
+        Download it here: {} Put it in this folder: {at}. Then open the launcher again and press UPDATE.", base_download_url())
 }
+/// How `missing_base_message` begins: the Start page shows its download button for an error that starts so.
+pub const MISSING_BASE_START: &str = "The models and maps pack";
 /// A base pack file is beside the launcher (or in its packs folder).
 pub fn base_beside_launcher() -> bool {
     crate::core::bundled_packs().iter().any(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case(BASE_EXT)))
@@ -903,5 +956,6 @@ pub(crate) fn recovery_release(game: &Path) -> Release {
         launcher: None, pack: Some(tools), pack_tag: "v1.5.48-packs".into(),
         base: (!crate::core::base_installed(&game.join("mods")) && !base_beside_launcher()).then_some(base),
         base_tag: "v1.5.24-packs".into(),
+        news: Vec::new(),
     }
 }

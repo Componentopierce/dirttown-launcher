@@ -1,0 +1,5 @@
+Roboto-Medium.ttf and Roboto3-Bold.ttf (version 3.015)
+Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+This Font Software is licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+The files are unchanged; their copyright and licence are also in the fonts' own metadata.
+The launcher uses them when it has no game to read its fonts from.

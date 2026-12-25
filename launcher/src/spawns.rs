@@ -591,7 +591,8 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
     let mut out: BTreeMap<String, Machine> = BTreeMap::new();
     let mut names: BTreeMap<String, String> = BTreeMap::new();
     for m in list_mods(game) {
-        names.insert(m.id.clone(), m.card.name.clone());
+        // the same name the Mods page shows
+        names.insert(m.id.clone(), crate::gui::category::title(&m.id, &m.card.name));
     }
     let add_config = |id: &str, dir: &Path, top: bool, out: &mut BTreeMap<String, Machine>| {
         let mut v: Vec<PathBuf> = crate::locked::read_dir(dir).into_iter().map(|d| d.1).collect();
@@ -699,6 +700,7 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
         .and_then(|t| t.get("names").and_then(|n| n.as_table()).cloned()).unwrap_or_default();
     for m in v.iter_mut() {
         let cls = pretty(&m.class);
+        let tidy = |w: &str| crate::gui::category::title(w, &pretty(w));
         if LIFT_CLASSES.contains(&m.class.as_str()) {
             let stem = format!("{}_{}", m.class, m.kind);
             m.name = spawner_names.get(&stem).and_then(|n| n.as_str()).map(|n| n.split('|').next().unwrap_or(n).trim().to_string())
@@ -709,14 +711,14 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
             continue;
         }
         m.name = if m.from.is_empty() {
-            if m.kind.is_empty() { format!("The game's {}", cls.to_lowercase()) } else { format!("{} ({})", pretty(&m.kind), cls.to_lowercase()) }
+            if m.kind.is_empty() { format!("The game's {}", cls.to_lowercase()) } else { format!("{} ({})", tidy(&m.kind), cls.to_lowercase()) }
         } else if per_mod.get(&m.from) == Some(&1) {
-            names.get(&m.from).cloned().unwrap_or_else(|| pretty(&m.kind))
+            names.get(&m.from).cloned().unwrap_or_else(|| tidy(&m.kind))
         } else {
             // the mod's name and what the variant adds to it: volvo_l90 + "volvo_l90_dd99" is "Volvo L90 Dd99"
             let own: BTreeSet<&str> = m.from.split('_').collect();
             let rest: Vec<&str> = m.kind.split('_').filter(|w| !own.contains(w)).collect();
-            let base = names.get(&m.from).cloned().unwrap_or_else(|| pretty(&m.from));
+            let base = names.get(&m.from).cloned().unwrap_or_else(|| tidy(&m.from));
             if rest.is_empty() { base } else { format!("{base} {}", pretty(&rest.join("_"))) }
         };
         if m.mesh.is_empty() {
@@ -733,18 +735,19 @@ pub fn machines(game: &Path, on: &[String]) -> Vec<Machine> {
 pub fn machine_mesh(game: &Path, on: &[String], m: &Machine) -> Option<Vec<u8>> {
     if let Some(src) = &m.src {
         if let Some(dir) = src.parent() {
-            if let Ok(b) = crate::locked::read(&dir.join(&m.mesh)) {
+            if let Ok(b) = crate::shown::mesh(game, &dir.join(&m.mesh)) {
                 return Some(b);
             }
         }
     }
     // the machine's own mod first (a later mod may carry only its config, as driver_clips does), then any
     if !m.from.is_empty() {
-        if let Ok(b) = crate::locked::read(&mod_path(game, &m.from, &format!("machines/{}", m.mesh))) {
+        if let Ok(b) = crate::shown::mesh(game, &mod_path(game, &m.from, &format!("machines/{}", m.mesh))) {
             return Some(b);
         }
     }
-    find_file(game, on, &format!("machines/{}", m.mesh)).map(|x| x.0)
+    let rel = format!("machines/{}", m.mesh);
+    crate::shown::by_path(game, &rel).or_else(|| find_file(game, on, &rel).map(|x| x.0))
 }
 
 /// The meshes a mod carries, biggest first, with the paint its config gives each (Library's 3D view).

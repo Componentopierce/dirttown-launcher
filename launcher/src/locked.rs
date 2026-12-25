@@ -101,6 +101,32 @@ pub fn len(p: &Path) -> Option<u64> {
     }
 }
 
+/// A picture the new look brings (dtcrypt look.rs), while its mod is switched on: `rel` is the game path, as in
+/// `ui/spawner/dozer_d8t.jpg`.
+pub fn new_picture(game: &Path, rel: &str) -> Option<Vec<u8>> {
+    type Kept = (PathBuf, u64, std::time::SystemTime, Arc<Container>, HashMap<String, usize>);
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    let mods = game.join("mods");
+    let file = dtcrypt::look::file(&mods);
+    let md = std::fs::metadata(&file).ok()?;
+    let when = md.modified().unwrap_or(std::time::UNIX_EPOCH);
+    let order: toml::Table = std::fs::read_to_string(mods.join("loadorder.toml")).ok()?.parse().ok()?;
+    if !order.get("order")?.as_array()?.iter().any(|v| v.as_str() == Some(dtcrypt::look::OWNER)) {
+        return None;
+    }
+    let (k, i) = {
+        let mut kept = KEPT.lock().ok()?;
+        if !kept.as_ref().is_some_and(|x| x.0 == file && x.1 == md.len() && x.2 == when) {
+            let (c, m) = dtcrypt::look::open(&mods)?.ok()?;
+            let rows = m.whole().filter(|r| r.0.starts_with("ui/")).map(|(r, i)| (r.to_string(), i)).collect();
+            *kept = Some((file, md.len(), when, Arc::new(c), rows));
+        }
+        let x = kept.as_ref()?;
+        (x.3.clone(), *x.4.get(rel)?)
+    };
+    dtcrypt::look::apply(&[], &k.read(i).ok()?).ok()
+}
+
 /// A folder's entries (name, path, is a folder), the real ones and, inside a locked mod, the container's. `dir` may
 /// be a real folder under mods\<id> (e.g. mods\<id>\sites): the locked mod's files under the same place are added
 /// as virtual paths.

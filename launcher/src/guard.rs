@@ -38,16 +38,27 @@ pub fn reserved() -> BTreeSet<&'static str> {
         .filter_map(|p| p.split_once('/').map(|pair| pair.0))
         .collect()
 }
+/// What an official file is on the current build: some were renewed since the packs were made (updater/studio/renewed.rs).
+fn renewed(path: &str) -> Option<(u64, &'static str)> {
+    #[cfg(feature = "spawner-studio")]
+    return crate::updater::studio::renewed::now(path).or_else(|| crate::updater::studio::bigger::card(path));
+    #[cfg(not(feature = "spawner-studio"))]
+    None
+}
 pub fn native_source_ok(id: &str, files: &BTreeMap<String, String>) -> bool {
     let prefix = format!("{id}/game_mod/");
-    let expected: BTreeMap<_, _> = index()
-        .iter()
-        .filter_map(|(k, (_, sha))| {
-            k.strip_prefix(&prefix)
-                .map(|rel| (rel.to_string(), sha.to_string()))
-        })
-        .collect();
-    expected.is_empty() || &expected == files
+    // as the packs brought it, or with its newer model (older builds keep the first)
+    let expected = |newer: bool| -> BTreeMap<String, String> {
+        index()
+            .iter()
+            .filter_map(|(k, (_, sha))| {
+                let sha = renewed(k).filter(|_| newer).map_or(*sha, |r| r.1);
+                k.strip_prefix(&prefix)
+                    .map(|rel| (rel.to_string(), sha.to_string()))
+            })
+            .collect()
+    };
+    expected(false).is_empty() || &expected(false) == files || &expected(true) == files
 }
 pub fn managed(game: &Path) -> bool {
     let m = game.join("mods");
@@ -120,6 +131,7 @@ pub fn audit(game: &Path, full: bool, pr: &Progress) -> Health {
             let old=cols.next().unwrap();
             (cols.next().unwrap().parse().unwrap(),old)
         } else {(len,hash)};
+        let (len, hash) = renewed(path).filter(|_| current).unwrap_or((len, hash));
         let (id, rel) = path.split_once('/').unwrap();
         let critical = rel == "mod.toml" || rel.ends_with(".dll") || rel.starts_with("game_mod/");
         let custom = !critical
@@ -305,8 +317,8 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
         return Ok(state);
     }
     if !state.changed.is_empty() {
-        return Err(format!(
-            "Official files changed or missing ({}). Open More, Fix a problem, and press Fix my install.",
+        return Err(crate::said::with_details("A part of the mod tools is missing or changed. Open More, Fix a problem, and press Fix my mods.", &format!(
+            "{}",
             state
                 .changed
                 .iter()
@@ -314,7 +326,7 @@ pub fn check(game: &Path, pr: &Progress, launch: bool) -> Res<Health> {
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(", ")
-        ));
+        )));
     }
     #[cfg(feature = "spawner-studio")]
     if crate::updater::studio::supported(game) {

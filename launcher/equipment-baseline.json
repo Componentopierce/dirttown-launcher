@@ -1,5 +1,5 @@
 {
-  "version": "1.5.84",
+  "version": "1.5.86",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -10,7 +10,7 @@
     "sha256": "f8cbe40db3bf3ed31cf0e518a5e6ddefd9c059319a1b6b70bb7149526bd89111",
     "size": 140719839
   },
-  "loader": "588e8cb6db2b3ebb01bc23af0f64ca98bea45fcc4429c25fe078a7e15dc5600b",
+  "loader": "59be2acf3877043dc37cc95e7193ea74adb1ac0abcdfff92f0c38192299533a6",
   "dll_size": 63588352,
   "members": {
     "Tools.dll": "75a6bbfdd065ceec3387370313aac615390f16183575da0dbcce1b2fc6a7236d",
@@ -57,23 +57,23 @@
   "protected_sources": {
     "rigid.rs": "6e8c605cc5d3c4455bf5f9a8b4f9da66ea9c8952ce2342843760cc18e0616858",
     "liftables.rs": "37db6cff31d20f1025082f2dd55d0dc21c5f4ba8a40d29ef44970651c7760911",
-    "radio.rs": "1aaf9a4d0116a3885a48db449eabc262d69aef35ce2f2436f41eae5dfd322e1f",
-    "chainsaw.rs": "7a4fa31564908214ec43b7e56124431e4a8b1e9dcb3b1cc0a9e05befda29ab18",
+    "radio.rs": "11a73746a03bbfd95084ce993156ba0d707c4872703a03336262aaa719c4de58",
+    "chainsaw.rs": "71347bf769c5e87a642693664f8924902f562dfd8473a50a73e3786e3d87949f",
     "workshop_disk.rs": "aaee08ab00390bbf8e0e1c2eca513aea7db48839c8d5fd868929700445631eb6",
     "workshop_site.rs": "9dc85550538e556266c7b1f7026cf6210319fd7e7f091559c5fd860bbd61eb2c",
-    "cards.rs": "b9f6e14e89efc602afbaf5e1d4afb7a49bbb27278a7709c0e152f07b0a7fefc8",
-    "depot.rs": "f184d0b7253b36229c2a8653e064e945187da019b2718673d4d47f1f8bc78c18",
+    "cards.rs": "27fe28de0f6f621937d50acd6aab89412dac694afd2c014da972aa7fff4bdae4",
+    "depot.rs": "dc955f5a287ee373be6529bb34ba1213de1ecf5fb4adba61f5a12ad9b08a7f79",
     "factory.rs": "2d0170a0e982281b6b18f81a5e3898b4f00b08ac1dd4c223edb2d04b210b1965",
-    "finish.rs": "c070de5af7c077e3f69b58390f7763c983f4ecf2825ce37dff5bc834e366a55f",
-    "garage.rs": "7c23c26a319401a21ea417f5715ef7d4d849791c800e9dfa560ec89c471acc9a",
+    "finish.rs": "8cc18ee6b772adc89842322e33bb9ad7d031edda5e659d207fc6b6fc1a1f6c86",
+    "garage.rs": "6f2a2fbcdd20b055882540aea51055714928d36992e21e3e3283e08e2fac0874",
     "heli_fx.rs": "539d19cb02d4620123dc57576f0965cf47f8dded6ba24c0907d182a2f18d1f0f",
     "item_skin.rs": "08ebf921db3f75268ced8b09cd5f992b4c14d9dffbcee5e06f9e2403d5a47ea3",
     "lighting.rs": "5a3948a16753d7ef3413a36d3360fba790ff85e520dfdef8aec4aa631813822f",
     "machine_view.rs": "38c4a7020045c128bd01fec7f14e973ef46c20fc872f4516ba3792d361141783",
-    "spawner.rs": "e2db810a77983e75962e798052b1744602702bfe939a04c1a43e4a606b23a3fb",
+    "spawner.rs": "929bde225ae77e80109fb1e445105b16e6d59a4c63a4b55cf6098f4eb3b05e88",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4c874b36ff1404ddc7a389f369679d3aad10c80834440d8893aad77612f3bb6a",
-    "heli.rs": "a0851cde3f97ac842ea0e42fa200d8a9c62ce7db072d7a1316e8df8b3a2f507c",
+    "heli.rs": "bde3f5338ee9c8ae7e45c8914e24003abe79a8c396601000548867cabef9c0e2",
     "pavement.rs": "9592da503f21e56fd1ddc62a03f37a1968d37d9c06dc70b5fdb3739d1f3e40d9",
     "xl_contact.rs": "c2dd38e486767d13c9013f4031109b89d4174e3b2da0caa67fedc2f142e4e201",
     "xl_rocks.rs": "089cf3d49b69e1383611f3ce7777015f5cd9b462d08f7532f8ad1785349b6161",
@@ -90,15 +90,15 @@
     "grade_hold.rs": "c7f23672b7d4130eb075354aa41d35bae269de4d5786ff79aad43e04d9d99ce3",
     "native_catalog.rs": "9ea98a5d2ca7680c3e5ec3453d828ff641cdf467749f4a48b37d0540063e0fab",
     "snowcat.rs": "aa87fbee789803f4b11236e24c2a8dd544476e6fb175b9ce37370393568f4959",
-    "grade_controls.rs": "f8dc221e8fc8263487953543c23ee0ba639ccae83e3482480bec6563d61a5152",
-    "smooth_grading.rs": "2c62ebbe01591490f0f04df9c54ee84489d3ef4bf8fb442fa03687259da5e15c",
+    "grade_controls.rs": "4fa3d1726dc92ef9f8ac8cb173a788574e83f16e6399f0f726dd1d9b21c9cef4",
+    "smooth_grading.rs": "14f3905b068aa2dd99e5ce6ea4a44754e626f0a05b00f74ef50eae0721eb59c7",
     "toolmesh.rs": "7defaefa10915867e2ba6f5fb7ff3b9c6975f78c1122760e93e56aa77578206b",
     "paver_grid.rs": "72815ac9f5748889060214d01b7796479f2d0821d4bc5ba53ada0b4d0007e7c3",
-    "lib.rs": "bd829dcb0f231e7e3ef7a6afa110cec6fb440e7a2c432524f328c96b49b4d823",
+    "lib.rs": "60d067dd308028a684067a4b69b0933fb3618becfd67adaac5c5daf5d225b827",
     "pad.rs": "ca1de21b239cf464437bc5bb4b5baf6d7463d1b1af90d72f4688e956ff7288fc",
     "coupler.rs": "5d6510018397b307a3d8d685ace54e82713d5b0994868268ca2bbe8485400532",
     "placement.rs": "09a181cb6ad9811f429d06814b9c1a85b38c85d18e91617e982e2643bff9ee2e",
-    "delivery_queue.rs": "d94a64c418d7b01c5f6bd3e27eac3fb02fd31cc357ec12def27452a109be76d1",
+    "delivery_queue.rs": "40c7d445c6cb2a7df56eb41bb8fbc691d23c752d9d0a64a9ba8c3d1690ccdbe1",
     "netx.rs": "1adef195b80ac3dd3964d7e1f014d946f04c830004a4082c404f84f0e4447189"
   },
   "tests": {
@@ -182,9 +182,9 @@
   },
   "base_version": "1.5.74",
   "steam_020": {
-    "name": "Steam-27535554-Tools-1.5.84.zip",
-    "size": 64289289,
-    "sha256": "c91e138ee6ab557ac2f67994dcbe79806e3e66a767e32f801d8738c9d461a241"
+    "name": "Steam-27535554-Tools-1.5.86.zip",
+    "size": 64560119,
+    "sha256": "e88c5c4e4c6d278d4e1677c6b6a65546005084c09c047a1161a6633748dd69e6"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -192,7 +192,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "2ca79d7ed2e2322e9c9f4c22fb74cb1c20312861fa3a90a0135f63bca08387a9",
+    "dt_breaker_27535554.dll": "a6ca3e7ab3d426da79a1af2fe119b4018611fee8caa667946e43f3745505df88",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",
@@ -226,5 +226,27 @@
     "name": "Visual-patch-1.5.83.dtenc",
     "size": 4878537,
     "sha256": "beb8eb4298a3403bf8ad5d07bcf25f7a69b6dc1c122f8fb5c1d257f8da37da25"
+  },
+  "look": {
+    "name": "Look-1.5.86.dtenc",
+    "size": 135766447,
+    "sha256": "bd4e8edfcc7e55af5a2ff11b9d1020c445349a4fad720f16d1973ec5e85f1242"
+  },
+  "bigger": [
+    {
+      "name": "Screener-1.5.86.zip",
+      "size": 1338013,
+      "sha256": "385b7b1ef790f122a2c58e43ca2408d6c83e5af94563a03a5c0f9dd59b79edeb"
+    },
+    {
+      "name": "Crusher-1.5.86.zip",
+      "size": 2420573,
+      "sha256": "68ebe130ed62859f94a51022e82710ba84f26b2818c9ad1b6e23ddff9dcdd900"
+    }
+  ],
+  "renewed": {
+    "name": "Machines-and-maps-1.5.86.zip",
+    "size": 11710174,
+    "sha256": "e605168a7b7d9a4fd90e3b16020416785e1ef842c5bf87de5314fed07f3aaf17"
   }
 }

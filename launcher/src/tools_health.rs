@@ -86,8 +86,8 @@ pub fn explain(game: &Path, last: &mut LastStart) {
         return;
     }
     let text=match check_build(game,dll,build){
-        Err(reason)=>format!("Tools did not run. {reason} Close Dirt Town, restore the matching Tools and launcher, then use Fix my install. Leave older DLLs in place."),
-        Ok(())=>format!("Tools did not run at the last start. {dll} is now installed and verified. Start Dirt Town once, then look at More, Fix a problem. If it still fails, use Copy report."),
+        Err(reason)=>crate::said::with_details("The mod tools did not run at the last start. Close Dirt Town and press Fix my mods.", &reason),
+        Ok(())=>crate::said::with_details("The mod tools did not run at the last start. They are in order now: start Dirt Town once, then look here again. If it still fails, use Copy report.", &format!("{dll} is installed and checked.")),
     };
     last.issue.push(StartIssue {
         mod_id: "dt_tools".into(),
@@ -116,7 +116,7 @@ mod tests {
         explain(dir.path(), &mut old);
         assert_eq!(old.issue.len(), 2);
         assert_eq!(old.issue[0].text, "another failure");
-        assert!(old.issue[1].text.contains("Fix my install"));
+        assert!(old.issue[1].text.contains("Fix my mods"));
         let tools = dir.path().join("mods/dt_tools");
         fs::create_dir_all(&tools).unwrap();
         fs::write(tools.join("mod.toml"), format!("plugins = ['{DLL}']")).unwrap();
@@ -133,7 +133,7 @@ mod tests {
         )
         .unwrap();
         explain(dir.path(), &mut l);
-        assert!(l.issue[1].text.contains("Start Dirt Town once"));
+        assert!(l.issue[1].text.contains("start Dirt Town once"));
         fs::write(file, "damaged").unwrap();
         assert!(check(dir.path()).is_err());
     }

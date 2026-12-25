@@ -134,7 +134,7 @@ fn acquire(
         }
     }
     let to = cache.join(&a.name);
-    download(a,&to,pr,stop).map_err(|e|format!("Could not get {}. {e} Check your connection and disk space, then retry Fix My Install. Completed packs are kept.",a.name))?;
+    download(a,&to,pr,stop).map_err(|e|format!("Could not get {}. {e} Check your connection and disk space, then press Fix my mods again. Completed packs are kept.",a.name))?;
     Ok(to)
 }
 
@@ -227,13 +227,13 @@ pub(crate) fn recheck(st: &GameState, set: &Set, pr: &Progress) -> Res<()> {
     {
         let pair = public_pair();
         if set.len() != 2 {
-            return Err("Incomplete repair plan. Run Fix My Install again.".into());
+            return Err("Incomplete repair plan. Press Fix my mods again.".into());
         }
         for ((path, _), a) in set.iter().zip(&pair) {
             pr.say(&format!("checking {} before repair", a.name));
             if !super::verified(path, a) {
                 return Err(format!(
-                    "{} changed after the check. Run Fix My Install again.",
+                    "{} changed after the check. Press Fix my mods again.",
                     a.name
                 ));
             }

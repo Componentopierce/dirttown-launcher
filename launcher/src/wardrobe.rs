@@ -39,11 +39,11 @@ pub fn set(game: &Path, on: bool) -> Result<String, String> {
     if crate::core::game_running(game) {
         return Err("Close Dirt Town before changing player customization.".into());
     }
-    write(game, on).map_err(|e| format!("Could not save Crew Locker settings ({e})."))?;
+    write(game, on).map_err(|e| format!("Could not save your outfit setting ({e})."))?;
     Ok(if on {
-        "Crew Locker enabled. Press Ctrl+U in game."
+        "Your own outfit is on. Press Ctrl+U in the game."
     } else {
-        "Crew Locker disabled on this PC. Your saved outfit is preserved."
+        "Your own outfit is off on this PC. It stays saved."
     }.into())
 }
 

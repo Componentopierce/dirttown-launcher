@@ -22,7 +22,7 @@ The button at the top left leads back to More. With controller navigation on in 
 ## Playing with friends
 
 1. Update everyone to the same Steam build. Choose the same map and Workshop content.
-2. Open More > Match a friend's mods and give the setup a name. Save it and export the file.
+2. Open More > Play with friends and give the setup a name. Save it and export the file.
 3. Share that file with the crew. It lists the intended order, mod IDs and declared versions, loader, Steam build, map label and fleet. It contains no mod binaries. It does not install or distribute missing content.
 4. Import the file on each PC. Check what will be enabled or switched off. Only apply setups from people you trust. Use More > Fix a problem to compare with a friend. Identical version strings alone cannot prove identical files.
 5. Host or join in Dirt Town through Steam. The host controls guest spawning in the in-game spawner. Check the Guests row before testing equipment.

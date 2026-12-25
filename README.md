@@ -7,6 +7,8 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
+> **New in 1.5.86** · A new look for more than 100 machines, inside and outside, an adjustable seat, tools that work again, and a tidier spawner and launcher. [Keys](docs/CONTROLS.md)
+
 > **New in 1.5.84** · A walking mech, a rocket truck, a monster truck, an off-road wagon and a laser blaster, stronger machines, and a simpler launcher. [Keys](docs/CONTROLS.md#mech-and-special-trucks)
 
 > **New in 1.5.56** · Dirt Town's original field scene is back behind the animated title and Site Register. Unchanged Workshop maps load faster on repeat launches. [Menu and installation guide](docs/equipment-spawner.md#title-screen)
@@ -84,7 +86,7 @@ Three places: **Play**, **Mods** and **More**. [The launcher guide](docs/CREW.md
 
 - **More > Request a mod** opens the mod wishlist. Suggest a new mod, upgrade or other idea.
 - **More > Report a bug** prepares a separate message for the bug channel. Select **Copy & open Discord**, paste with Ctrl+V, review and send.
-- **More > Match a friend's mods** lets friends compare saved mod lists and load order. Loading a file shows a preview before you apply it.
+- **More > Play with friends** lets friends compare saved mod lists and load order. Loading a file shows a preview before you apply it.
 
 - **Mods** shows every mod with its picture and a switch. A mod's machine turns in a 3D viewer
   (drag to turn, wheel to zoom), read straight from the mod.

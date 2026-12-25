@@ -86,7 +86,7 @@ pub fn carriers(game: &Path) -> Vec<(String, PathBuf)> {
 pub fn sync(game: &Path) -> Option<String> {
     let mut notes = crate::equipment_020::repair(game);
     notes.extend(sync_to(game, &native_to(game)));
-    (!notes.is_empty()).then(|| notes.join(" "))
+    (!notes.is_empty()).then(|| crate::said::join(notes))
 }
 
 pub fn sync_to(game: &Path, to: &NativeTo) -> Option<String> {
@@ -94,22 +94,55 @@ pub fn sync_to(game: &Path, to: &NativeTo) -> Option<String> {
     if crate::core::game_running(game) {
         return None;
     }
-    let mut said = Vec::new();
+    // one line for the player, with the mods' names as the Mods page shows them; ids and paths are the details
+    let (mut copied, mut failed, mut details) = (Vec::new(), Vec::new(), Vec::new());
     for (id, src) in carriers(game) {
+        let card = crate::core::read_card(&game.join("mods").join(&id), &id);
+        let name = crate::gui::category::title(&id, &card.name);
         match sync_one(game, home, &id, &src) {
-            Ok(Some(s)) => said.push(s),
+            Ok(Some(kept)) => {
+                if let Some(at) = kept {
+                    details.push(format!("Your own copy of {name} is kept in {}.", at.display()));
+                }
+                details.push(format!("{id}: copied to your game data folder."));
+                copied.push(name);
+            }
             Ok(None) => {}
-            Err(x) => said.push(format!("{id} could not be put in your game data folder: {x}")),
+            Err(x) => {
+                details.push(format!("{id}: {x}"));
+                failed.push(name);
+            }
         }
     }
-    (!said.is_empty()).then(|| said.join(" "))
+    let mut short = Vec::new();
+    if !copied.is_empty() {
+        let (was, it) = if copied.len() == 1 { ("was", "it") } else { ("were", "them") };
+        short.push(format!("Ready: {} {was} copied where the game loads {it}.", list(&copied)));
+    }
+    if details.iter().any(|d| d.starts_with("Your own copy")) {
+        short.push("Your own copy was kept aside.".to_string());
+    }
+    if !failed.is_empty() {
+        short.push(format!("{} could not be copied where the game loads {}. Close the game, then press Fix my mods.", list(&failed), if failed.len() == 1 { "it" } else { "them" }));
+    }
+    (!short.is_empty()).then(|| crate::said::with_details(&short.join(" "), &details.join("\n")))
 }
 
-fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String>> {
+/// "A", "A and B", "A, B and C".
+fn list(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    }
+}
+
+/// Some when something was copied: with where the player's own copy of that name went, if there was one.
+fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<Option<PathBuf>>> {
     let want = hashes(src)?;
     if crate::guard::managed(game) && crate::core::which_game(game).is_some_and(|g|matches!(g.build,27345207|27366926|27535554))
         && !crate::guard::native_source_ok(id,&want){
-        return Err("The official source files changed. Use Fix my install before copying them.".into());
+        return Err("The official source files changed. Use Fix my mods before copying them.".into());
     }
     // Validate the untouched carrier against its package first. Only the
     // installed data-home definition and its receipt use the 0.2.0 digest.
@@ -121,7 +154,7 @@ fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String
     }
     let mods = home.join("mods");
     let target = mods.join(id);
-    let mut note = String::new();
+    let mut kept = None;
     if target.exists() {
         let have = hashes(&target)?;
         if have == want {
@@ -138,7 +171,7 @@ fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String
             if have == before {
                 d.convert(&target)?;
                 write_record(game, id, &want)?;
-                return Ok(Some(format!("Updated {id} for Dirt Town 0.2.0.")));
+                return Ok(Some(None));
             }
         }
         if read_record(game, id).as_ref() == Some(&have) {
@@ -148,7 +181,7 @@ fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String
             let keep = home.join("mods_backup").join(format!("{id}-{stamp}"));
             fs::create_dir_all(keep.parent().unwrap()).map_err(e("making mods_backup in your game data folder"))?;
             fs::rename(&target, &keep).map_err(e(&format!("moving your own {id} to mods_backup")))?;
-            note = format!(" Your own copy is kept in {}.", keep.display());
+            kept = Some(keep);
         }
     }
     let tmp = mods.join(".incoming_launcher");
@@ -164,7 +197,7 @@ fn sync_one(game: &Path, home: &Path, id: &str, src: &Path) -> Res<Option<String
     fs::remove_dir_all(&tmp).ok();
     r?;
     write_record(game, id, &want)?;
-    Ok(Some(format!("Put the game mod {id} in your game data folder, where the game loads it on this build.{note}")))
+    Ok(Some(kept))
 }
 
 #[cfg(test)]
@@ -192,7 +225,9 @@ mod tests {
         let (game, home) = tree("once");
         let to = NativeTo::Home(home.clone());
         let said = sync_to(&game, &to).unwrap();
-        assert!(said.contains("cat6090_fs"), "{said}");
+        let (short, details) = crate::said::split(&said);
+        assert_eq!(short, "Ready: Cat 6090 FS was copied where the game loads it.");
+        assert!(details.contains("cat6090_fs"), "{details}");
         assert_eq!(fs::read_to_string(home.join("mods/cat6090_fs/machines/cat.toml")).unwrap(), "a = 1\n");
         assert_eq!(sync_to(&game, &to), None, "a second run changes nothing");
         assert!(home.join("mods/players_own/mod.toml").is_file(), "the player's other game mods stay");

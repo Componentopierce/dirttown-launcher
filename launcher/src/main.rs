@@ -55,6 +55,8 @@ mod locked;
 mod news;
 mod notes;
 mod radio_keep;
+mod said;
+mod shown;
 mod report_compare;
 mod servers;
 #[cfg(feature = "spawner-studio")]
@@ -312,7 +314,7 @@ fn cli(args: &[String]) -> Res<()> {
         #[cfg(feature = "spawner-studio")]
         "setup-spawner" => {
             println!("{}",updater::studio::install(&game,&pr,&std::sync::atomic::AtomicBool::new(false))?);
-            if let Some(msg) = home_mods::sync(&game) { println!("{msg}"); }
+            if let Some(msg) = home_mods::sync(&game) { println!("{}", said::flat(&msg)); }
         }
         #[cfg(feature = "spawner-studio")]
         "setup-verify" => {
@@ -396,7 +398,7 @@ fn cli(args: &[String]) -> Res<()> {
             // the start's tidy-up (core::refresh_sideloader, tidy_dropped, spawns::refresh_versions), for tests
             cli_start(&game, &pr)?;
             println!("{}", tidy_dropped(&game, &game_state(&game)).unwrap_or_else(|| "Nothing to tidy.".into()));
-            println!("{}", crate::home_mods::sync(&game).unwrap_or_else(|| "No game mod to put in the data home.".into()));
+            println!("{}", said::flat(&crate::home_mods::sync(&game).unwrap_or_else(|| "No game mod to put in the data home.".into())));
             println!("{}", spawns::refresh_versions(&game).unwrap_or_else(|| "my_spawns is up to date.".into()));
         }
         "leftovers" => {

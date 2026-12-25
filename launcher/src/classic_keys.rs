@@ -4,8 +4,8 @@
 //! the game's own SETTINGS > Controls as the excavator's DEFAULT keys.
 //!
 //! In the game F2 flips the same switch file and the live keys (the plug-in). How: on by default (the user, 2026-12-11: "Yes, on by default"; no file is on). This switch writes `on = true` / `on = false` into dt_classic_keys_user.toml in each data home
-//! (%APPDATA%\Dirt Town\<account>). The plug-in (dt_breaker classic_keys.rs, build 27290801) reads it when the game
-//! loads its key defaults and, when on, gives the game classic_bindings_27290801.toml (27290801's data/bindings.toml
+//! (%APPDATA%\Dirt Town\<account>). The plug-in (dt_breaker classic_keys.rs) reads it when the game
+//! loads its key defaults and, when on, gives the game classic_bindings_27535554.toml (27535554's data/bindings.toml
 //! with 27184849's excavator keyboard rows) as the defaults. So the Controls page shows the classic keys as defaults,
 //! its reset gives them, and the player can still rebind. It works from the next start of the game.
 //!

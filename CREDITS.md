@@ -62,7 +62,7 @@ Is one of these pictures yours? Tell us in the Dirt Town Discord or open an issu
 | Smooth grading, Cut & Fill, stall test and grade line switch | [C.A.E.G. Smooth Grading Advanced](https://www.nexusmods.com/dirttown/mods/243) 1.4.3 by Ctrl Alt Elite Gamers (C.A.E.G.) / ErrandBoy, rebuilt in the plug-in with permission |
 | Outfit fabrics | ReSkate cosmetics |
 | Real engine sounds | A recording of a Cat 140M cold start |
-| Fonts and logo in the launcher | Read from the player's own copy of Dirt Town at start (Roboto, Apache 2.0; Courier Prime, OFL). Not included here. |
+| Fonts and logo in the launcher | Read from the player's own copy of Dirt Town at start (Roboto, Apache 2.0; Courier Prime, OFL). For a start without the game, Roboto 3.015 Medium and Bold (The Roboto Project Authors, SIL Open Font License 1.1) are in `launcher/assets/fonts`. |
 | Ko-fi, Discord and Steam icons | [Simple Icons](https://simpleicons.org/) |
 
 Everything else except the trainer and smooth grading (the launcher, the sideloader, the plug-in, the bobbleheads, the screening bucket, the water, snow

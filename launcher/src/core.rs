@@ -1666,8 +1666,8 @@ pub fn preflight(game: &Path, st: &GameState, mods: &[ModEntry]) -> Vec<(String,
         }
     }
     match &st.sideloader {
-        Sideloader::Missing => out.push((String::new(), "The sideloader is not installed: the game starts without mods.".to_string())),
-        Sideloader::Other(_) => out.push((String::new(), "The version.dll in the game folder is not this launcher's sideloader. Install the sideloader to replace it.".to_string())),
+        Sideloader::Missing => out.push((String::new(), "The mod loader is not installed: the game starts without mods.".to_string())),
+        Sideloader::Other(_) => out.push((String::new(), crate::said::with_details("The game folder has another mod loader than this launcher's. Press Fix my mods to replace it.", "version.dll"))),
         Sideloader::Current => {}
     }
     if !st.old_route.is_empty() && st.stock() {
@@ -1678,12 +1678,13 @@ pub fn preflight(game: &Path, st: &GameState, mods: &[ModEntry]) -> Vec<(String,
     for m in mods.iter().filter(|m| m.on) {
         for d in &m.card.depends {
             if !on.contains(d.as_str()) {
-                out.push((m.id.clone(), format!("needs the mod {d}, which is {}", if all.contains(d.as_str()) { "switched off" } else { "not installed" })));
+                let need = mods.iter().find(|x| &x.id == d).map(|x| crate::gui::category::title(d, &x.card.name)).unwrap_or_else(|| crate::gui::category::title(d, &pretty(d)));
+                out.push((m.id.clone(), format!("needs the mod {need}, which is {}", if all.contains(d.as_str()) { "switched off" } else { "not installed" })));
             }
         }
         for p in &m.card.plugins {
             if !game.join("mods").join(&m.id).join(p).is_file() {
-                out.push((m.id.clone(), format!("lists the plug-in {p}, which is not in its folder")));
+                out.push((m.id.clone(), crate::said::with_details("A part of this mod is missing. Press Fix my mods.", p)));
             }
         }
     }
@@ -3268,7 +3269,7 @@ fn fix_plan_with(game: &Path, st: &GameState, set: &[(PathBuf, PackManifest)], s
         return Err("No compatible official repair packs are available for this build. Check for a launcher update.".into());
     }
     if base_needed_in(set) {
-        return Err("The matching base pack is unavailable. Check your connection and retry Fix my install.".into());
+        return Err("The matching base pack is unavailable. Check your connection and press Fix my mods again.".into());
     }
     let mods = game.join("mods");
     let release = set_order(set);
@@ -3338,7 +3339,7 @@ pub fn fix_install(game: &Path, st: &GameState, plan: &FixPlan, keep_own_on: boo
     let current = game_state(game);
     if game != plan.game_path || current.stock_game().is_none() || state_build(&current) != plan.build
         || state_build(st) != plan.build || !set.iter().map(|(_,m)| &m.manifest_sha256).eq(plan.manifests.iter()) {
-        return Err("The installation or packs changed. Run Fix my install again.".into());
+        return Err("The installation or packs changed. Press Fix my mods again.".into());
     }
     check_tools_version(game, &current, &set)?;
     crate::updater::repair::recheck(&current, &set, pr)?;
@@ -3475,7 +3476,7 @@ pub fn mod_stamp_with(game: &Path, st: &GameState, home: Option<&Path>, pr: &Pro
         parts.push(format!("{id}={}", files_hash8(&dir, files)));
     }
     // the visual update changes what the mods above load, so both players need the same one
-    let visual: Vec<String> = dtcrypt::visual::files(&mods).iter().filter(|f| f.is_file()).filter_map(|f| f.strip_prefix(&mods).ok())
+    let visual: Vec<String> = dtcrypt::visual::files(&mods).iter().chain([&dtcrypt::look::file(&mods)]).filter(|f| f.is_file()).filter_map(|f| f.strip_prefix(&mods).ok())
         .map(|f| f.to_string_lossy().replace('\\', "/")).collect();
     if !visual.is_empty() {
         parts.push(format!("visual_update={}", files_hash8(&mods, visual)));

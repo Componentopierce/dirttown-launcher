@@ -1,6 +1,7 @@
 //! The mod Library (visual overhaul, 2026-12-21): shelves of equipment, a register you can search, filter and sort,
 //! and the picked mod beside it. A row's number is its place in the load order, the way a yard numbers its fleet.
 use super::category::{self, Cat};
+use super::keys;
 use super::theme::{self, Icon};
 use super::*;
 
@@ -64,7 +65,7 @@ pub(super) struct Shelf {
 
 /// Mods with no picture of their own that are about one machine: the spawner's picture of it.
 const STAND_IN: &[(&str, &str)] = &[
-    ("cat6090_fs", "cat6090_fs"), ("cat_ap655f", "cat_ap655f"), ("ap655f_finish", "cat_ap655f"), ("grader", "dozer_grader"),
+    ("cat6090_fs", "cat6090_fs"), ("rocket_truck", "rocket_truck"), ("cat_ap655f", "cat_ap655f"), ("ap655f_finish", "cat_ap655f"), ("grader", "dozer_grader"),
     ("lowe_boat", "truck_lowe"), ("mule_gx12", "truck_mule_gx12"), ("sk480_speed", "excavator_sk480"), ("t800_lift_axle", "hauler_t800"),
     ("giant_bucket_870", "rock_bucket_870giant"), ("skid_steer", "medium_loader_compact"), ("dirtbike_fix", "dirtbike_crf450r"),
     ("komatsu_d355a_strong", "dozer_d355a"), ("hotrod_tractor", "tractor"), ("dtv_d8t_finish", "dozer_d8t"), ("dozer_d8t_live_screen", "dozer_d8t"),
@@ -88,12 +89,21 @@ pub(super) fn picture_of(game: &std::path::Path, id: &str) -> Option<PathBuf> {
     let (_, pic) = STAND_IN.iter().find(|(m, _)| *m == id)?;
     Some(game.join("mods").join("dt_tools").join("ui").join("spawner").join(format!("{pic}.jpg"))).filter(|p| p.is_file())
 }
-/// A picture file (PNG or JPEG, at most 32 MB and 8192 pixels a side), no larger than `max`.
-pub(super) fn picture(path: &std::path::Path, max: (u32, u32)) -> Option<egui::ColorImage> {
-    if std::fs::metadata(path).ok()?.len() > 32 << 20 {
+/// The new look's picture in the place of one of the spawner's (<game>/mods/<id>/ui/spawner/<name>.jpg).
+pub(super) fn newer(path: &std::path::Path) -> Option<Vec<u8>> {
+    let up: Vec<_> = path.ancestors().collect();
+    if !up.get(1)?.ends_with("ui/spawner") {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    crate::locked::new_picture(up.get(5)?, &format!("ui/spawner/{}", path.file_name()?.to_str()?))
+}
+/// A picture file (PNG or JPEG, at most 32 MB and 8192 pixels a side), no larger than `max`.
+pub(super) fn picture(path: &std::path::Path, max: (u32, u32)) -> Option<egui::ColorImage> {
+    let bytes = match newer(path) {
+        Some(b) => b,
+        None if std::fs::metadata(path).ok()?.len() > 32 << 20 => return None,
+        None => std::fs::read(path).ok()?,
+    };
     let mut r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let mut lim = image::Limits::default();
     lim.max_image_width = Some(8192);
@@ -192,7 +202,7 @@ impl App {
     }
     /// A picture run waits for the thumbnails.
     pub(super) fn thumbs_loading(&self) -> bool {
-        self.page == Page::Library && self.shelf.thumb_rx.is_some()
+        self.page == Page::Library && self.shelf.thumb_rx.is_some() || self.pics.loading()
     }
 
     pub(super) fn library(&mut self, ui: &mut egui::Ui) {
@@ -242,11 +252,15 @@ impl App {
                     if ui.button("Switch all on").clicked() {
                         set_all = Some(true);
                     }
-                    if ui.button("Switch all off").clicked() {
+                    if ui.button("Switch all off...").clicked() {
                         set_all = Some(false);
                     }
-                    if let Some(on) = set_all {
-                        self.save_rows(mods.iter().map(|m| (m.id.clone(), on)).collect());
+                    match set_all {
+                        Some(true) => self.set_all(true),
+                        Some(false) if n_on > 0 => self.confirm = Confirm::AllOff,
+                        _ => {}
+                    }
+                    if set_all.is_some() {
                         ui.close_menu();
                     }
                     ui.separator();
@@ -331,7 +345,8 @@ impl App {
             Sort::Size => list.sort_by_key(|r| std::cmp::Reverse(mods[r.i].bytes)),
         }
         // the picked one, or the first shown
-        let shown = self.picked.as_ref().and_then(|p| mods.iter().position(|m| &m.id == p)).or(list.first().map(|r| r.i)).or(if mods.is_empty() { None } else { Some(0) });
+        // (a search with no match shows none: an unrelated mod beside "Nothing matches" reads as the answer)
+        let shown = if list.is_empty() { None } else { self.picked.as_ref().and_then(|p| mods.iter().position(|m| &m.id == p)).or(list.first().map(|r| r.i)) };
 
         let full = ui.available_rect_before_wrap();
         let gap = 16.0;
@@ -396,7 +411,7 @@ impl App {
             if let Some(a) = self.library_detail(&mut inner, &game, &mods, &rows[i], &probs, &native_here, old_build.get(&mods[i].id).copied()) {
                 act = Some(a);
             }
-        } else {
+        } else if mods.is_empty() {
             let ui = &mut inner;
             ui.label(bold("Workshop vehicles", 19.0));
             ui.add(egui::Label::new("Dirt Town manages these. The load order here only applies to launcher mods.").wrap());
@@ -513,6 +528,7 @@ impl App {
             self.mesh_pick = (m.id.clone(), 0);
             self.photo = false;
         }
+        let mut keys_of = None;
         egui::ScrollArea::vertical().id_source(("detail", &m.id)).auto_shrink([false, false]).show(ui, |ui| {
             let w = ui.available_width() - 4.0;
             // a mesh the viewer cannot read (a newer format) falls back to the photo when there is one
@@ -523,8 +539,9 @@ impl App {
                 let i = self.mesh_pick.1.min(meshes.len() - 1);
                 let (name, path, look) = meshes[i].clone();
                 let key = format!("mod:{}:{name}", m.id);
+                let of = game.to_path_buf();
                 self.want_model(key, move |k| {
-                    let b = crate::locked::read(&path).map_err(|x| format!("{name}: {x}"))?;
+                    let b = crate::shown::mesh(&of, &path).map_err(|x| format!("{name}: {x}"))?;
                     crate::viewer::parse(&b, paint_of(look), k)
                 });
                 self.view_box(ui, Vec2::new(w, h));
@@ -541,9 +558,11 @@ impl App {
                     }
                 }
             }
-            if !meshes.is_empty() && (tex.is_some() || meshes.len() > 1) && !unreadable {
+            let sheet = keys::sheet_of_mod(&m.id, &m.card.name);
+            let pick = !meshes.is_empty() && !unreadable;
+            if pick && tex.is_some() || sheet.is_some() {
                 ui.horizontal_wrapped(|ui| {
-                    if tex.is_some() {
+                    if pick && tex.is_some() {
                         if ui.selectable_label(show_3d, "3D view").clicked() {
                             self.photo = false;
                         }
@@ -551,19 +570,25 @@ impl App {
                             self.photo = true;
                         }
                     }
-                });
-                    // the model picker has a line of its own: beside the two buttons it pushed the text out of a small window
-                    if show_3d && meshes.len() > 1 {
-                        let label = |n: &str| n.trim_end_matches(".mesh").replace('_', " ");
-                        let i = self.mesh_pick.1.min(meshes.len() - 1);
-                        egui::ComboBox::from_id_source("mesh").width((w - 24.0).max(80.0)).truncate().selected_text(label(&meshes[i].0)).show_ui(ui, |ui| {
-                            for (k, (n, _, _)) in meshes.iter().enumerate() {
-                                if ui.selectable_label(k == i, label(n)).clicked() {
-                                    self.mesh_pick.1 = k;
-                                }
-                            }
-                        });
+                    if let Some(id) = sheet {
+                        if ui.button("Keys").on_hover_text("The keys and buttons of this machine").clicked() {
+                            keys_of = Some(id);
+                        }
                     }
+                });
+            }
+            // the model picker has a line of its own: beside the buttons it pushed the text out of a small window
+            if pick && show_3d && meshes.len() > 1 {
+                let all: Vec<&str> = meshes.iter().map(|x| x.0.as_str()).collect();
+                let label = |n: &str| category::model_name(n, &all, &r.title);
+                let i = self.mesh_pick.1.min(meshes.len() - 1);
+                egui::ComboBox::from_id_source("mesh").width((w - 24.0).max(80.0)).truncate().selected_text(label(&meshes[i].0)).show_ui(ui, |ui| {
+                    for (k, (n, _, _)) in meshes.iter().enumerate() {
+                        if ui.selectable_label(k == i, label(n)).clicked() {
+                            self.mesh_pick.1 = k;
+                        }
+                    }
+                });
             }
             ui.add_space(8.0);
             ui.add(egui::Label::new(bold(&r.title, 21.0)).wrap());
@@ -583,13 +608,17 @@ impl App {
                 ui.add_space(8.0);
             }
             for p in probs.iter().filter(|p| p.0 == m.id) {
-                notice(ui, RED, &p.1);
+                let (words, details) = crate::said::split(&p.1);
+                notice(ui, RED, words);
+                if !details.is_empty() {
+                    ui.add(egui::Label::new(RichText::new(details).size(12.5).color(MUTED)).wrap());
+                }
             }
             if let Some(b) = old_build {
                 notice(ui, AMBER, &format!("Made for game build {b}. It changes nothing on the build you have now, on or off."));
             }
             if native_here.contains(&m.id) {
-                notice(ui, AMBER, "A game mod (format 2). This build loads those only from your game data folder. Fix my install moves it there after asking.");
+                notice(ui, AMBER, "This game version loads this mod only from your game data folder. Fix my mods moves it there after asking.");
             }
             if let Some(Some(why)) = &m.locked {
                 notice(ui, RED, &format!("Needs the official launcher. {why}"));
@@ -627,11 +656,12 @@ impl App {
             ui.add_space(2.0);
             fact(ui, "Folder", &format!("mods\\{}", m.id), INK);
             fact(ui, "Size", &format!("{} in {} files", mb(m.bytes), m.files), INK);
+            let names = |ids: &[String]| ids.iter().map(|i| category::title(i, &mods.iter().find(|x| &x.id == i).map_or_else(|| pretty(i), |x| x.card.name.clone()))).collect::<Vec<_>>().join(", ");
             if !m.card.depends.is_empty() {
-                fact(ui, "Needs", &m.card.depends.join(", "), INK);
+                fact(ui, "Needs", &names(&m.card.depends), INK);
             }
             if !m.card.conflicts.is_empty() {
-                fact(ui, "Conflicts with", &m.card.conflicts.join(", "), INK);
+                fact(ui, "Conflicts with", &names(&m.card.conflicts), INK);
             }
             if matches!(m.locked, Some(None)) {
                 fact(ui, "Protection", "Encrypted so it can't be re-uploaded. Works normally.", INK);
@@ -655,6 +685,9 @@ impl App {
                 self.wardrobe_switch(ui);
             }
         });
+        if let Some(id) = keys_of {
+            self.open_keys(id);
+        }
         act
     }
 
@@ -698,7 +731,8 @@ impl App {
     /// switch and no place in the load order.
     fn library_home_mods(&mut self, ui: &mut egui::Ui, home_mods: Option<&(PathBuf, Vec<GameMod>)>, needle: &str, w: f32) {
         let Some((home, gm)) = home_mods.filter(|h| !h.1.is_empty()) else { return };
-        if self.shelf.cat.is_some() || self.shelf.show != Show::All {
+        let shown = |g: &&GameMod| needle.is_empty() || g.name.to_lowercase().contains(needle) || g.id.contains(needle);
+        if self.shelf.cat.is_some() || self.shelf.show != Show::All || !gm.iter().any(|g| shown(&g)) {
             return;
         }
         egui::Frame::none().inner_margin(egui::Margin::symmetric(12.0, 12.0)).show(ui, |ui| {
@@ -711,7 +745,7 @@ impl App {
                 }
             });
             ui.add(egui::Label::new(RichText::new("The game loads these itself. On supported Workshop builds, joining downloads the host's game mods for that session. All players still need matching launcher tools.").size(13.0).color(MUTED)).wrap());
-            for g in gm.iter().filter(|g| needle.is_empty() || g.name.to_lowercase().contains(needle) || g.id.contains(needle)) {
+            for g in gm.iter().filter(shown) {
                 let (rect, r) = ui.allocate_exact_size(Vec2::new(w - 24.0, 28.0), egui::Sense::hover());
                 let p = ui.painter();
                 p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0_f32, LINE));
@@ -760,7 +794,7 @@ impl App {
         let added = crate::deps::turn_on_needs(&mut rows, &deps, mods, &id);
         self.save_rows(rows);
         if !added.is_empty() {
-            let names: Vec<String> = added.iter().map(|a| mods.iter().find(|m| &m.id == a).map(|m| m.card.name.clone()).unwrap_or_else(|| a.clone())).collect();
+            let names: Vec<String> = added.iter().map(|a| self.mod_title(a)).collect();
             self.toast = (format!("Also switched on: {} (the machines of a mod you switched on draw their models from it).", names.join(", ")), false);
         }
     }

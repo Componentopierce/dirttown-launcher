@@ -1,6 +1,7 @@
 //! The visual update (1.5.82): locked files with newer versions of the mods' own files (dtcrypt visual.rs says how the
 //! loader uses them). No file of any mod is changed. Two parts since 1.5.83: the big one, which stays as it was released,
-//! and a small patch on top with what has changed since, so a change to a few machines is a small download.
+//! and a small patch on top with what has changed since, so a change to a few machines is a small download. A third since
+//! 1.5.86: the new look, which holds only the differences.
 use super::*;
 use std::io::Read;
 
@@ -13,7 +14,7 @@ pub(crate) struct Part {
     /// SHA-256 of the first 60 bytes (they hold a random salt): tells two versions apart without reading 600 MB.
     head: &'static str,
 }
-pub(crate) const PARTS: [Part; 2] = [
+pub(crate) const PARTS: [Part; 3] = [
     Part {
         file: "mods/.visual/mod.dtenc",
         archive: "Visual-1.5.82.dtenc",
@@ -29,6 +30,15 @@ pub(crate) const PARTS: [Part; 2] = [
         size: 4878537,
         sha: "beb8eb4298a3403bf8ad5d07bcf25f7a69b6dc1c122f8fb5c1d257f8da37da25",
         head: "4f02ffbde936e4dec0e43d87574d2af644d56b8a353b7cd12b263e095b91b723",
+    },
+    // the new look (1.5.86): only what differs from the models above, put together by the loader (dtcrypt look.rs)
+    Part {
+        file: "mods/.visual/look/mod.dtenc",
+        archive: "Look-1.5.86.dtenc",
+        tag: "v1.5.86",
+        size: 135766447,
+        sha: "bd4e8edfcc7e55af5a2ff11b9d1020c445349a4fad720f16d1973ec5e85f1242",
+        head: "fe1be61927bd32e95655ea72abce4f4d2335ada60f19ff0ca98c6d003ca91561",
     },
 ];
 
@@ -90,8 +100,9 @@ mod tests {
             assert!(p.archive.contains(p.tag.trim_start_matches('v')));
         }
         // where the loader looks for them
-        let want = dtcrypt::visual::files(&t.path().join("mods"));
-        assert_eq!(PARTS.each_ref().map(|p| t.path().join(p.file)), want);
+        let mods = t.path().join("mods");
+        let [big, patch] = dtcrypt::visual::files(&mods);
+        assert_eq!(PARTS.each_ref().map(|p| t.path().join(p.file)), [big, patch, dtcrypt::look::file(&mods)]);
         assert!(pending(t.path()));
     }
 }

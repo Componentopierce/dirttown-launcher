@@ -129,7 +129,7 @@ pub fn make(
 
 fn parse(s: &str) -> Res<Extra> {
     let e: Extra = serde_json::from_str(s).map_err(|_| {
-        "Incomplete Workshop details. Copy the full stamp or share a saved stamp file."
+        "Incomplete Workshop details. Copy the full code or share a saved code file."
     })?;
     let valid = |v: &str| v.len() <= 192 && !v.chars().any(char::is_control);
     if e.native.len() > 2048
@@ -144,7 +144,7 @@ fn parse(s: &str) -> Res<Extra> {
                     && (m.hash.len() != 16 || !m.hash.bytes().all(|b| b.is_ascii_hexdigit())))
         })
     {
-        return Err("Invalid mod details. Ask for a new stamp.".into());
+        return Err("Invalid mod details. Ask for a new code.".into());
     }
     Ok(e)
 }
@@ -157,7 +157,7 @@ fn active<'a>(
     let mut on = BTreeMap::new();
     let mut ids = BTreeSet::new();
     if extra.missing_tools {
-        lines.push(format!("{who} • Missing Tools for build 27345207. Close Dirt Town and use Fix my install in More, Fix a problem."));
+        lines.push(format!("{who} • Missing Tools for build 27345207. Close Dirt Town and press Fix my mods in More, Fix a problem."));
     }
     if extra.incomplete {
         lines.push(format!(
@@ -334,12 +334,12 @@ mod tests {
         off.on = Some(false);
         assert!(cmp(vec![off]).contains("enable bucket"));
         assert!(cmp(vec![entry("bucket", "1")]).contains("version 2 or newer"));
-        assert!(compare_stamps(&h, &h).unwrap().starts_with("Same stamp"));
+        assert!(compare_stamps(&h, &h).unwrap().starts_with("Same code"));
     }
     #[test]
     fn identical_legacy_prefix_does_not_mask_changes() {
         let h = line(vec![entry("bucket", "2")]);
-        let check = |s: &str| assert!(!compare_stamps(&h, s).unwrap().starts_with("Same stamp"));
+        let check = |s: &str| assert!(!compare_stamps(&h, s).unwrap().starts_with("Same code"));
         check(&h.replace("0102030405060708", "ffeeddcc88888888"));
         check(&h.replace("1234ffff", "1234aaaa"));
         check(&h.replace("27345207", "?"));

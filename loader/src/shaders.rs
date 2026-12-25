@@ -247,7 +247,7 @@ unsafe extern "system" fn h_slurp(out: *mut crate::GStr, path: *const crate::GSt
         let p = String::from_utf8_lossy((*path).bytes()).into_owned();
         crate::log_once("slurp:first", &format!("shaders: the game's shader reader asked for {p} (first call)"));
         if let Some(rel) = shader_rel(&p) {
-            if let Some(crate::Src::Enc { .. }) = st.files.get(&rel) {
+            if let Some(crate::Src::Enc { .. } | crate::Src::Look { .. }) = st.files.get(&rel) {
                 if let Some(b) = st.bytes(&rel) {
                     crate::GStr::init(out, &b);
                     crate::SERVED.fetch_add(1, Ordering::Relaxed);
@@ -268,7 +268,7 @@ pub unsafe fn init(base: usize) -> String {
         return "shaders: no loaded mod carries a shaders/ file; the game's own shaders are used".into();
     }
     let _ = DIR.set(format!("{}\\shaders\\", st.game.display()));
-    let n_locked = st.files.iter().filter(|(k, v)| k.starts_with("shaders/") && matches!(v, crate::Src::Enc { .. })).count();
+    let n_locked = st.files.iter().filter(|(k, v)| k.starts_with("shaders/") && matches!(v, crate::Src::Enc { .. } | crate::Src::Look { .. })).count();
     let mut locked_line = String::new();
     if n_locked > 0 {
         locked_line = if !crate::is_full(crate::build()) {

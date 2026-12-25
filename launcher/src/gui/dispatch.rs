@@ -45,6 +45,8 @@ const SHOTS: [(&str, &[u8]); 7] = [
         include_bytes!("../../../docs/gameplay/d8t-weathering.jpg"),
     ),
 ];
+/// The featured map without a shot in the gallery.
+const TAMARACK: &[u8] = include_bytes!("../../../docs/gameplay/tamarack-start.jpg");
 #[derive(Default)]
 pub(super) struct Desk {
     book: Book,
@@ -61,6 +63,7 @@ pub(super) struct Desk {
     bug: feedback::Draft,
     shot: usize,
     custom: Vec<PathBuf>,
+    covers: Vec<Option<egui::TextureHandle>>,
     texture: Option<(usize, egui::TextureHandle)>,
     report: String,
     buttons: u16,
@@ -252,7 +255,6 @@ impl App {
                         ui.set_width(ui.available_width());
                         match self.desk.tab {
                             4 => self.featured(ui),
-                            1 => self.profiles(ui),
                             2 => self.garage(ui),
                             3 => self.desk.request.show(ui, None),
                             REPORT => self.desk.bug.show(
@@ -262,13 +264,22 @@ impl App {
                                     .and_then(|d| d.state.game.map(|g| g.build)),
                             ),
                             5 => self.gallery(ui),
-                            _ => self.support(ui),
+                            _ => {}
                         }
                     });
             });
     }
     fn featured(&mut self, ui: &mut egui::Ui) {
         let d = &mut self.desk;
+        if d.covers.is_empty() {
+            for (name, bytes) in [("featured_tamarack", TAMARACK), ("featured_kingfisher", SHOTS[0].1)] {
+                d.covers.push(image::load_from_memory(bytes).ok().map(|i| {
+                    let rgb = i.thumbnail(440, 248).to_rgb8();
+                    ui.ctx().load_texture(name, egui::ColorImage::from_rgb([rgb.width() as usize, rgb.height() as usize], rgb.as_raw()), egui::TextureOptions::LINEAR)
+                }));
+            }
+        }
+        let covers = d.covers.clone();
         for (i, (name, id, tip)) in [
             ("Tamarack Ridges", "3855880753", "Roads, mining and recovery, 12 contracts"),
             ("Kingfisher Reach", "3855818792", "A paving crew with a paver and a roller"),
@@ -276,16 +287,31 @@ impl App {
             if i > 0 {
                 ui.add_space(10.);
             }
-            ui.label(bold(name, 17.).color(INK));
-            ui.label(type_(tip, 14.).color(MUTED));
             ui.horizontal(|ui| {
-                if ui.button("Open on Steam").clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}")));
+                let (r, _) = ui.allocate_exact_size(Vec2::new(176., 99.), egui::Sense::hover());
+                match covers.get(i).and_then(|c| c.as_ref()) {
+                    Some(t) => {
+                        ui.painter().image(t.id(), r, super::library::cover(t.size_vec2(), r.size()), Color32::WHITE);
+                    }
+                    None => {
+                        ui.painter().rect_filled(r, Rounding::same(4.0), FIELD);
+                        theme::icon(ui.painter(), r.center(), 40., theme::Icon::Map, MUTED);
+                    }
                 }
-                if ui.button("Suggest a change").clicked() {
-                    d.request.suggest_map(name);
-                    d.tab = 3
-                }
+                ui.add_space(6.);
+                ui.vertical(|ui| {
+                    ui.label(bold(name, 17.).color(INK));
+                    ui.add(egui::Label::new(type_(tip, 14.).color(MUTED)).wrap());
+                    ui.horizontal(|ui| {
+                        if ui.button("Open on Steam").clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}")));
+                        }
+                        if ui.button("Suggest a change").clicked() {
+                            d.request.suggest_map(name);
+                            d.tab = 3
+                        }
+                    });
+                });
             });
         }
     }
@@ -350,7 +376,7 @@ impl App {
         d.picture(ui, 1200.);
     }
 
-    fn profiles(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn profiles(&mut self, ui: &mut egui::Ui) {
         let (Some(game), Some(data)) = (&self.game, &self.data) else {
             ui.label("Pick your game on Play first.");
             return;
@@ -548,6 +574,9 @@ impl App {
         if self.maps.is_none() && self.maps_rx.is_none() {
             self.load_maps()
         }
+        if let (Some(maps), Some(game)) = (&self.maps, &self.game) {
+            self.pics.poll(ui.ctx(), game, &maps.machines);
+        }
         let Some(maps) = &self.maps else {
             ui.label("Reading machines...");
             ui.ctx()
@@ -600,8 +629,9 @@ impl App {
                 p.rect_filled(row, Rounding::same(theme::R_CTL), CARD_HI);
             }
             let star = egui::Rect::from_center_size(row.left_center() + Vec2::new(22., 0.), Vec2::splat(28.));
-            theme::text_cut(p, row.left_center() + Vec2::new(48., -9.), egui::Align2::LEFT_CENTER, &m.name, theme::font_b(15.), INK, row.width() - 180.);
-            theme::text_cut(p, row.left_center() + Vec2::new(48., 11.), egui::Align2::LEFT_CENTER, &sentence(&m.class.replace('_', " ")), theme::font(13.5), MUTED, row.width() - 180.);
+            self.pics.draw(p, egui::Rect::from_min_size(row.left_top() + Vec2::new(44., 5.), Vec2::new(68., 42.)), &key, &m.class);
+            theme::text_cut(p, row.left_center() + Vec2::new(124., -9.), egui::Align2::LEFT_CENTER, &m.name, theme::font_b(15.), INK, row.width() - 256.);
+            theme::text_cut(p, row.left_center() + Vec2::new(124., 11.), egui::Align2::LEFT_CENTER, &sentence(&m.class.replace('_', " ")), theme::font(13.5), MUTED, row.width() - 256.);
             p.text(row.right_center() - Vec2::new(36., 0.), egui::Align2::RIGHT_CENTER, "See it in 3D", theme::font(14.), if resp.hovered() { INK } else { MUTED });
             theme::icon(p, row.right_center() - Vec2::new(18., 0.), 16., theme::Icon::Next, if resp.hovered() { INK } else { MUTED });
             if let Some(set) = d.book.fleets.get_mut(&d.book.fleet).filter(|_| plan) {
@@ -641,14 +671,12 @@ impl App {
             }
         }
     }
-    fn support(&mut self, ui: &mut egui::Ui) {
-        ui.label(type_("Something broken? Try Fix a problem first, then tell us.", 14.5).color(INK));
+    pub(super) fn support(&mut self, ui: &mut egui::Ui) {
+        ui.label(type_("Still broken? Tell us.", 14.5).color(INK));
         ui.add_space(4.);
         ui.horizontal(|ui| {
-            if ui.button("Fix a problem").clicked() {
-                self.page = Page::Problems
-            }
             if ui.button("Report a bug").clicked() {
+                self.page = Page::Crew;
                 self.desk.tab = REPORT;
             }
             if ui.button("All downloads").clicked() {
@@ -785,13 +813,17 @@ impl App {
                 self.new_here(ui);
             });
         });
+        let waits = self.update_waits();
         let Some(data) = &self.data else { return };
         let on = data.mods.iter().filter(|m| m.on).count();
         let last = data.last.clone();
         theme::pane(ui, bar);
         let mut inner = ui.child_ui(bar.shrink2(Vec2::new(24., 24.)), egui::Layout::left_to_right(egui::Align::Center), None);
         let ui = &mut inner;
-        if big_button(ui, "Play", AMBER, INK, self.job.is_none() && self.loading.is_none()) {
+        let can = self.job.is_none() && self.loading.is_none();
+        // one yellow button: while an update waits it is the Update on its card
+        let play_now = if waits { ui.add_enabled(can, egui::Button::new(bold("Play", 18.)).min_size(Vec2::new(150., 48.))).clicked() } else { big_button(ui, "Play", AMBER, INK, can) };
+        if play_now {
             self.run_job("Starting Dirt Town", move |pr| {
                 pr.say("checking your mods");
                 play(&game)

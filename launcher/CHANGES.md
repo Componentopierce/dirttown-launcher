@@ -5,6 +5,77 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.86
+### New look, inside and outside
+- More than 100 machines and tools have a new look. The off-road wagon was the bar for all of them.
+- **In the cab**: cloth seats, floor mats, switches with signs, and gauges you can read.
+- **Outside**: clean paint, lamps, handrails, fleet numbers, dark tyres and real shade in the corners.
+- It lies on top of what you have. Paint and wraps you made still fit.
+- Do not like it? Switch **Machine buffs: looks** off in Mods and the machines look as before.
+
+### New
+- **Adjustable seat**: in the cab view, `=` raises your seat and `-` lowers it.
+  - `Shift` with them slides it forward and back, `End` puts it back. Every machine remembers its own.
+- **Bigger screener** at 1.6 times the size and **bigger wheeled crusher** at 1.5 times.
+  - Both start switched off. Switch them on in Mods. They take the normal machine's place.
+  - Tow them with the hauler or the large wheel loader.
+
+### Back in the game
+- **Old excavator keys**: `W` and `S` move the stick, `Up` and `Down` the boom.
+  - `Left Shift` with `W` `A` `S` `D` drives the tracks.
+  - `F2` in an excavator switches to the game's own keys, and back.
+- **Kubota** diggers come with their own bucket or tool fitted when you play alone.
+- **Logging head** on the Kubota: `F6` grips a tree or log, hold `F10` to saw, `F11` lets go.
+- **Screening bucket** on the Bobcat S590: lift it and the fine soil falls through. `F10` holds everything.
+- **Cat 637K**: bowl down and drive on to cut, bowl up to tip.
+- **Kubota rotor buckets** turn and tilt like the game's own tiltrotator.
+  - Hold `Left Shift` with the arrow keys, or `B` with the left stick. `\` puts them straight.
+- **V-ditch bucket** cuts a real V again.
+- **Simple excavator controls**: switch them on with `Shift+F2`.
+- Rivers have foam again, and houses and poles on the maps stand on their feet.
+
+### Stronger and faster
+- **Kobelco SK480**: almost twice the power, so it climbs and pulls like the big machine it is.
+- **Graders**: a road gear up to 40 km/h. The working gears are as slow as before.
+- Peterbilts, the T800, K10, E-Series, BRM buggy and Mule each drive their own way now.
+- **Stuck?** `Home` lifts your machine and sets it upright if it lies over. On a controller, hold `Y` and pull `LT`.
+  - It works in every seat except helicopters and the mech.
+
+### Spawner
+- Type to search. Arrow keys or the controller move over every card and button.
+- **On site** lists every machine on the map. Put one away from anywhere, or bring it to you when you play alone.
+- **Paint** has your own colours, finishes and wear.
+- Tools have a tab of their own, and each card says what the thing is for.
+- What the game cannot build is grey and says why.
+
+### On your screen
+- Messages, the radio and the compass share one place at the top. Key hints leave after a few seconds.
+- The paver and the monster truck have a small card. The mech's lamps have names.
+- **Chainsaw** on a controller: hold `Y` and pull `LT`. The radio's sound panel is on `O` now.
+- Radio stations show their names in any language.
+
+### Maps
+- **Las Medulas** has signs that lead the way. Signs in **Emberfall Valley** and **Granite Bend** show their words.
+- **Amber Creek** says that it is a free build map.
+
+### Launcher
+- **Controls** has a search over all keys. The **Keys** button in Mods and Maps opens the right sheet.
+- Switching all mods off asks first, and you can undo it.
+- The Maps page shows a picture of every machine.
+- One button repairs everything: **Fix my mods**.
+
+### Fixed
+- **Cab view**: the dash no longer hides the blade. 1.5.84 had moved the view forward in every cab.
+- **Boat**: it floats and drives again. The driver sits on the seat and sees the water.
+  - Loading a save with a boat on it no longer closes the game.
+- Wraps fit the T800, Volvo L90 and Komatsu 830E again.
+- Switching one machine off in Mods no longer takes the stronger settings of all the others away.
+- Loading a save made before a small map fix works again.
+
+### Updating
+- About 250 MB to download.
+- Everyone in an online game needs this version.
+
 ## 1.5.84
 ### New machines
 - **Walking Mech**: a cockpit, a cannon that follows your aim, and a beam that cuts through ground, rock and trees.

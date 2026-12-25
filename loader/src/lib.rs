@@ -484,6 +484,11 @@ pub struct ModToml {
     /// files keyed to bobblehead's meshes; with bobblehead off they would point at the wrong mesh)
     #[serde(default)]
     pub only_with: Vec<String>,
+    /// files of this mod that load only while every mod named beside them is in the load order (2.2.16). The machine
+    /// settings use it: each is tied to the mod its machine comes from, so one machine switched off does not take the
+    /// settings of all the others with it, as `only_with` does
+    #[serde(default)]
+    pub files_with: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub conflicts: Vec<String>,
     /// built-in code features this mod switches on (shown only; the switch itself is the mod's settings file)
@@ -636,6 +641,11 @@ fn game_rel(root: &str, rel: &str) -> Option<String> {
     rel.strip_prefix(root).and_then(|r| r.strip_prefix('/')).filter(|r| !r.is_empty()).map(str::to_string)
 }
 
+/// Whether a file may load: every mod its card ties it to is in the load order.
+fn tied_mods_on(with: &BTreeMap<String, Vec<String>>, rel: &str, ids: &[String]) -> bool {
+    with.get(rel).map_or(true, |need| need.iter().all(|w| ids.contains(w)))
+}
+
 /// What went wrong at this start, for the log, the in-game manager and mods\last_start.toml.
 #[derive(Clone)]
 pub struct Issue {
@@ -696,6 +706,8 @@ struct Patch {
 pub enum Src {
     Disk(PathBuf),
     Enc { c: usize, i: usize },
+    /// the new look (dtcrypt look.rs): what was there, turned into its newer version by entry i of container c
+    Look { was: Option<Box<Src>>, c: usize, i: usize },
 }
 
 /// Apply the selected build's replacements and removals within one mod before applying load order.
@@ -741,8 +753,21 @@ pub struct State {
 impl State {
     /// The bytes of a mod's file, read from disk or decrypted in memory.
     pub fn bytes(&self, rel: &str) -> Option<Vec<u8>> {
-        match self.files.get(rel)? {
+        self.load(self.files.get(rel)?, rel)
+    }
+    fn load(&self, src: &Src, rel: &str) -> Option<Vec<u8>> {
+        match src {
             Src::Disk(p) => std::fs::read(p).ok(),
+            Src::Look { was, c, i } => {
+                let before = was.as_ref().and_then(|w| self.load(w, rel));
+                match self.containers[*c].1.read(*i).and_then(|e| dtcrypt::look::apply(before.as_deref().unwrap_or(&[]), &e)) {
+                    Ok(b) => Some(b),
+                    Err(e) => {
+                        log_once(&format!("look:{rel}"), &format!("override: {rel} keeps its older look ({e})"));
+                        before
+                    }
+                }
+            }
             Src::Enc { c, i } => match self.containers[*c].1.read(*i) {
                 Ok(b) => Some(b),
                 Err(e) => {
@@ -756,14 +781,14 @@ impl State {
     pub fn disk(&self, rel: &str) -> Option<&PathBuf> {
         match self.files.get(rel)? {
             Src::Disk(p) => Some(p),
-            Src::Enc { .. } => None,
+            Src::Enc { .. } | Src::Look { .. } => None,
         }
     }
     /// For the log: where a mod file comes from.
     pub fn whence(&self, rel: &str) -> String {
         match self.files.get(rel) {
             Some(Src::Disk(p)) => p.strip_prefix(&self.game).unwrap_or(p).display().to_string(),
-            Some(Src::Enc { c, .. }) => format!("{} (locked, in memory)", self.containers[*c].0),
+            Some(Src::Enc { c, .. } | Src::Look { c, .. }) => format!("{} (locked, in memory)", self.containers[*c].0),
             None => String::new(),
         }
     }
@@ -923,7 +948,7 @@ unsafe fn init() {
                 containers.push(("the visual update".into(), c));
             }
             Some(Ok((_, m))) => log(&format!("mods: the visual update is for build {}; the mods' own files are used", m.build)),
-            Some(Err(e)) => issue("", format!("the visual update was not loaded: {e}. Use Fix My Install in the launcher")),
+            Some(Err(e)) => issue("", format!("the visual update was not loaded: {e}. Press Fix my mods in the launcher")),
             None => {}
         }
     }
@@ -1028,10 +1053,15 @@ unsafe fn init() {
         let stale_snow = id=="groomed_snow" && matches!(kb.id, BUILD_PUBLIC3 | BUILD_PUBLIC4 | BUILD_PUBLIC5)
             && locked.is_some() && data::sha256_file(&enc).as_deref()==Some(LEGACY_GROOM);
         if stale_snow {log("groomed_snow: using the game's terrain shaders on this build to display ground spray paint");}
+        let mut without = 0;
         for (rel, source) in select_mod_files(&mt.files_root, kb.id, loose.chain(encrypted)) {
             if stale_snow && matches!(source,Src::Enc{..}) && legacy_ground_shader(&rel){continue;}
+            if !tied_mods_on(&mt.files_with, &rel, &ids) { without += 1; continue; }
             owners.entry(rel.clone()).or_default().push(id.clone());
             files.insert(rel, source);
+        }
+        if without > 0 {
+            log(&format!("mods: {id}: {without} files are for machines of mods that are off; left out"));
         }
         for (from, v) in &visual {
             let (rows, differs) = v.for_mod(&mods_dir, id);
@@ -1050,6 +1080,34 @@ unsafe fn init() {
         }
         loaded += 1;
         loaded_ids.push(id.clone());
+    }
+    // the new look (dtcrypt look.rs) goes over what the mods made of the models, while its mod is switched on. A model that
+    // is not the one it was made for (a mod is off, or the player's own) stays as it is.
+    if ids.iter().any(|id| id == dtcrypt::look::OWNER) {
+        match dtcrypt::look::open(&mods_dir) {
+            Some(Ok((c, m))) if m.build == kb.id => {
+                let (rows, left) = m.rows(|rel| match files.get(rel)? {
+                    Src::Disk(p) => std::fs::metadata(p).ok().map(|m| m.len()),
+                    Src::Enc { c, i } => Some(containers[*c].1.entries[*i].size),
+                    Src::Look { .. } => None,
+                });
+                let (own, off): (Vec<&(&str, &str)>, Vec<&(&str, &str)>) = left.iter().partition(|x| files.contains_key(x.0));
+                log(&format!("mods: new look {}: {} files; {} models are another version and keep theirs{}; {} are not in the game (their mod is off)", m.version, rows.len(), own.len(),
+                    own.iter().map(|x| format!(" ({})", x.0)).collect::<String>(), off.len()));
+                for (g, f) in left {
+                    log(&format!("  {g}: {f} is not the expected one"));
+                }
+                for r in rows {
+                    let was = files.remove(&r.rel).map(Box::new);
+                    owners.entry(r.rel.clone()).or_default().push(dtcrypt::look::OWNER.into());
+                    files.insert(r.rel.clone(), Src::Look { was, c: containers.len(), i: r.entry });
+                }
+                containers.push(("the new look".into(), c));
+            }
+            Some(Ok((_, m))) => log(&format!("mods: the new look is for build {}; the models stay as they are", m.build)),
+            Some(Err(e)) => issue("", format!("the new look was not loaded: {e}. Press Fix my mods in the launcher")),
+            None => {}
+        }
     }
     let mut children: HashMap<String, BTreeSet<String>> = HashMap::new();
     for rel in files.keys() {
@@ -1578,7 +1636,7 @@ unsafe extern "system" fn h_read(path: *const GStr, out: *mut GStr) -> usize {
     }
     let orig: FnPathOut = std::mem::transmute(T_READ);
     if let (Some(st), Some(rel)) = (STATE.get(), rel_of(path)) {
-        if let Some(Src::Enc { .. }) = st.files.get(&rel) {
+        if let Some(Src::Enc { .. } | Src::Look { .. }) = st.files.get(&rel) {
             // a locked mod's file: decrypted into memory and put straight into the game's string, no file involved
             if let Some(b) = st.bytes(&rel) {
                 let mut b=b;
@@ -1900,6 +1958,16 @@ mod code_mod_tests {
 const LEGACY_GROOM:&str="abd9764bdb6e5ab54042dba7bef5ac93386f53ebbb62de7aa7ec4fde3aa3c43c";
 fn legacy_ground_shader(rel:&str)->bool {
     matches!(rel,"shaders/terrain_fs.dxil"|"shaders/terrain_fs_sheet.dxil"|"shaders/terrain_culvert_fs.dxil")
+}
+#[test]
+fn a_machine_switched_off_takes_only_its_own_settings_along() {
+    let (card, dropped) = parse_card("id = 'machine_buffs'\nonly_with = ['dt_tools']\n[files_with]\n'machines/truck_k10.toml' = ['k10']\n'machines/dozer_grader.toml' = ['grader', 'dt_tools']\n").unwrap();
+    assert!(dropped.is_empty() && card.only_with == ["dt_tools"]);
+    let on = |ids: &[&str], rel: &str| tied_mods_on(&card.files_with, rel, &ids.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(on(&["dt_tools", "k10", "machine_buffs"], "machines/truck_k10.toml"));
+    assert!(!on(&["dt_tools", "grader", "machine_buffs"], "machines/truck_k10.toml"));
+    assert!(on(&["dt_tools", "grader"], "machines/dozer_grader.toml") && !on(&["grader"], "machines/dozer_grader.toml"));
+    assert!(on(&[], "machines/dozer_xl.toml"), "a file the card does not name always loads");
 }
 #[test]
 fn spray_compatibility_is_limited_to_the_three_legacy_terrain_shaders(){

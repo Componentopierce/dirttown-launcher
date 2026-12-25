@@ -50,7 +50,7 @@ const KNOWN: &[(Cat, &[&str])] = &[
     (Cat::Loaders, &["bobcat", "bobcat863", "volvo_l90", "liebherr_l580", "skid_steer"]),
     (Cat::Grading, &["deere_grader", "grader", "grader120m", "roller", "cat_ap655f", "ap655f_finish", "cat_637k"]),
     (Cat::Trucks, &["rocket_truck", "monster_truck", "land_cruiser", "kenworth_t800", "peterbilt379", "ford_f350", "ford_eseries", "k10", "mule_gx12", "liebherr_ta230", "komatsu_830e_prototype", "t800_lift_axle"]),
-    (Cat::Attachments, &["crusher_bucket", "kx080_rotor", "kx080_tools", "likufix_drill", "likufix_hammer", "rotor_bucket_model", "rotor_buckets_fs", "fs_attachments", "vditch_bucket", "chipper", "screening_bucket", "wheeled_crusher_xl", "giant_bucket_870"]),
+    (Cat::Attachments, &["crusher_bucket", "kx080_rotor", "kx080_tools", "likufix_drill", "likufix_hammer", "rotor_bucket_model", "rotor_buckets_fs", "fs_attachments", "vditch_bucket", "chipper", "screening_bucket", "wheeled_crusher_xl", "screener_xl", "giant_bucket_870"]),
     (Cat::Light, &["scrap_mech", "crf450r", "dirtbike_fix", "mxb_250xf", "mx_riderview", "rally_cars", "canam_atv", "lowe_boat", "hotrod_tractor", "brm_gloth4"]),
     (Cat::Maps, &["amber_creek", "austria_full", "between_pines_mx", "dirtbike_track", "emberfall_valley", "feature_yard", "flower_works", "flower_quarries", "granite_bend", "ironwood_valley", "las_medulas", "pinecrest_rally", "ski_town", "three_pines", "three_pines_high_pass", "my_spawns"]),
     (Cat::Look, &["machine_pbr", "scenery", "water_ripples", "sounds_real", "dtv_d8t_finish", "demo_props", "prop_warehouse", "sign_fixes", "dt_xefg"]),
@@ -89,6 +89,47 @@ pub fn of(id: &str, name: &str) -> Cat {
     }
 }
 
+/// The name of one of a mod's 3D models, without the words every one of them shares: "lowe_trailer_boat.mesh" beside
+/// "lowe_boat.mesh" is "Trailer and boat", not "lowe trailer boat". `whole` stands for a model that is the mod itself.
+pub fn model_name(mesh: &str, all: &[&str], whole: &str) -> String {
+    let stem = |n: &str| n.trim_end_matches(".mesh").split('_').map(str::to_string).collect::<Vec<_>>();
+    let words = stem(mesh);
+    let shared = if all.len() < 2 { 0 } else {
+        (0..words.len()).take_while(|&i| all.iter().all(|n| stem(n).get(i) == Some(&words[i]))).count()
+    };
+    let rest = &words[shared..];
+    if rest.is_empty() {
+        return whole.to_string();
+    }
+    if rest == ["trailer", "boat"] {
+        return "Trailer and boat".to_string();
+    }
+    let text = rest.join(" ");
+    let mut c = text.chars();
+    let first = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default();
+    first.split(' ').map(|w| if w.chars().any(|c| c.is_ascii_digit()) && w.chars().any(|c| c.is_ascii_alphabetic()) { w.to_uppercase() } else { w.to_string() }).collect::<Vec<_>>().join(" ")
+}
+
+/// Where a mod's models came from, in a few words, from its card's `source` note (the whole note is on hover).
+pub fn origin(source: &str) -> String {
+    let s = source.to_lowercase();
+    for (word, from) in [("farming simulator 25", "From Farming Simulator 25"), ("farming simulator 22", "From Farming Simulator 22"),
+                         ("farming simulator 19", "From Farming Simulator 19"), ("farming simulator", "From Farming Simulator"), ("fs25", "From Farming Simulator 25"),
+                         ("fs22", "From Farming Simulator 22"), ("fs miner", "From Farming Simulator"), ("beamng", "From BeamNG.drive"), ("roadcraft", "From RoadCraft"),
+                         ("mudrunner", "From MudRunner"), ("demo", "From the game's demo"), ("shared with permission", "Shared by its author")] {
+        if s.contains(word) {
+            return from.to_string();
+        }
+    }
+    if s.contains("original") || s.contains("built in code") || s.contains("this mod") {
+        "Made for these mods".to_string()
+    } else if s.contains("private") || s.contains("local") {
+        "Private import".to_string()
+    } else {
+        "Someone else's work".to_string()
+    }
+}
+
 /// A name to read: a card whose name is only its id with capitals ("Kx080 Tools") gets model numbers and makers written
 /// as their makers write them. A name the author gave stays as it is.
 pub fn title(id: &str, name: &str) -> String {
@@ -99,9 +140,14 @@ pub fn title(id: &str, name: &str) -> String {
         "ford_f350" => "Ford F-350",
         "peterbilt379" => "Peterbilt 379",
         "bobcat863" => "Bobcat 863",
-        "mrnice_cab_art" => name,
+        "brm_gloth4" => "BRM Gloth 4",
+        "demo_machine_meshes" => "Demo machines",
         _ => "",
     };
+    // the D11's card names it without its maker
+    if id == "dozer_rmc_d11" && name == "D11" {
+        return "Cat D11".to_string();
+    }
     if name != crate::core::pretty(id) {
         return name.to_string();
     }
@@ -140,6 +186,15 @@ mod tests {
                            ("hitachi_zx870lc", Cat::Excavators), ("screening_bucket", Cat::Attachments), ("someones_thing", Cat::Tools)] {
             assert_eq!(of(id, ""), want, "{id}");
         }
+    }
+    #[test]
+    fn models_and_origins_are_said_in_words() {
+        let all = ["lowe_trailer_boat.mesh", "lowe_boat.mesh", "lowe_trailer.mesh"];
+        assert_eq!(all.map(|m| model_name(m, &all, "Lowe")), ["Trailer and boat", "Boat", "Trailer"]);
+        assert_eq!(origin("Farming Simulator 22 mod: Cat 637K (model converted)"), "From Farming Simulator 22");
+        assert_eq!(origin("demo data.pack 26690600, machines/*.mesh"), "From the game's demo");
+        assert_eq!(title("brm_gloth4", "Brm Gloth4"), "BRM Gloth 4");
+        assert_eq!(title("dozer_rmc_d11", "D11"), "Cat D11");
     }
     #[test]
     fn a_given_name_is_kept_and_a_made_one_is_tidied() {

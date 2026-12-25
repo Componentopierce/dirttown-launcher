@@ -19,6 +19,7 @@
 //! What this protects: the files cannot be copied out of the mods folder and re-uploaded as they are. What it does
 //! not: the master key is inside the official launcher and sideloader, so a determined reverser can get it.
 
+pub mod look;
 pub mod visual;
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};

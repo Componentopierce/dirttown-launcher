@@ -1,5 +1,5 @@
 {
-  "version": "1.5.86",
+  "version": "1.5.87",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -61,8 +61,8 @@
     "chainsaw.rs": "71347bf769c5e87a642693664f8924902f562dfd8473a50a73e3786e3d87949f",
     "workshop_disk.rs": "aaee08ab00390bbf8e0e1c2eca513aea7db48839c8d5fd868929700445631eb6",
     "workshop_site.rs": "9dc85550538e556266c7b1f7026cf6210319fd7e7f091559c5fd860bbd61eb2c",
-    "cards.rs": "27fe28de0f6f621937d50acd6aab89412dac694afd2c014da972aa7fff4bdae4",
-    "depot.rs": "dc955f5a287ee373be6529bb34ba1213de1ecf5fb4adba61f5a12ad9b08a7f79",
+    "cards.rs": "4996c342fe66fa4724ac30b58c52825f07f58aa8a52888abbc1a75b41d5fe12b",
+    "depot.rs": "29b1360b1a552d71f26bee03ca2c50c7368e864d9fc1e1e76b72c4cb749ec000",
     "factory.rs": "2d0170a0e982281b6b18f81a5e3898b4f00b08ac1dd4c223edb2d04b210b1965",
     "finish.rs": "8cc18ee6b772adc89842322e33bb9ad7d031edda5e659d207fc6b6fc1a1f6c86",
     "garage.rs": "6f2a2fbcdd20b055882540aea51055714928d36992e21e3e3283e08e2fac0874",
@@ -70,7 +70,7 @@
     "item_skin.rs": "08ebf921db3f75268ced8b09cd5f992b4c14d9dffbcee5e06f9e2403d5a47ea3",
     "lighting.rs": "5a3948a16753d7ef3413a36d3360fba790ff85e520dfdef8aec4aa631813822f",
     "machine_view.rs": "38c4a7020045c128bd01fec7f14e973ef46c20fc872f4516ba3792d361141783",
-    "spawner.rs": "929bde225ae77e80109fb1e445105b16e6d59a4c63a4b55cf6098f4eb3b05e88",
+    "spawner.rs": "4c904e8536f4e58a5cf41c052dabedc35e1ff8a6522402e62c3f39e3269cdc28",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4c874b36ff1404ddc7a389f369679d3aad10c80834440d8893aad77612f3bb6a",
     "heli.rs": "bde3f5338ee9c8ae7e45c8914e24003abe79a8c396601000548867cabef9c0e2",
@@ -94,7 +94,7 @@
     "smooth_grading.rs": "14f3905b068aa2dd99e5ce6ea4a44754e626f0a05b00f74ef50eae0721eb59c7",
     "toolmesh.rs": "7defaefa10915867e2ba6f5fb7ff3b9c6975f78c1122760e93e56aa77578206b",
     "paver_grid.rs": "72815ac9f5748889060214d01b7796479f2d0821d4bc5ba53ada0b4d0007e7c3",
-    "lib.rs": "60d067dd308028a684067a4b69b0933fb3618becfd67adaac5c5daf5d225b827",
+    "lib.rs": "a0f20cfb0932ab0ad3a8351ebce7a3093dacde6a44d433c7ea3f01775a72ad4f",
     "pad.rs": "ca1de21b239cf464437bc5bb4b5baf6d7463d1b1af90d72f4688e956ff7288fc",
     "coupler.rs": "5d6510018397b307a3d8d685ace54e82713d5b0994868268ca2bbe8485400532",
     "placement.rs": "09a181cb6ad9811f429d06814b9c1a85b38c85d18e91617e982e2643bff9ee2e",
@@ -182,9 +182,9 @@
   },
   "base_version": "1.5.74",
   "steam_020": {
-    "name": "Steam-27535554-Tools-1.5.86.zip",
-    "size": 64560119,
-    "sha256": "e88c5c4e4c6d278d4e1677c6b6a65546005084c09c047a1161a6633748dd69e6"
+    "name": "Steam-27535554-Tools-1.5.87.zip",
+    "size": 64562687,
+    "sha256": "dc84283ef7b1765567be8ddf1801c784dfce0c525499dc5a96d3282159f9d53c"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -192,7 +192,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "a6ca3e7ab3d426da79a1af2fe119b4018611fee8caa667946e43f3745505df88",
+    "dt_breaker_27535554.dll": "edd898b824394fd3ae4e23a81a3b7df0d78023feb86ba2c925e2cdfc4c336e08",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",
@@ -239,9 +239,9 @@
       "sha256": "385b7b1ef790f122a2c58e43ca2408d6c83e5af94563a03a5c0f9dd59b79edeb"
     },
     {
-      "name": "Crusher-1.5.86.zip",
-      "size": 2420573,
-      "sha256": "68ebe130ed62859f94a51022e82710ba84f26b2818c9ad1b6e23ddff9dcdd900"
+      "name": "Crusher-1.5.87.zip",
+      "size": 2445123,
+      "sha256": "fc03e453690ed6cf3039add4ebae470487512efa8b7817c4e47bb38e55a148ae"
     }
   ],
   "renewed": {

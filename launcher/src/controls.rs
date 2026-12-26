@@ -89,7 +89,7 @@ pub const SHEETS: &[Sheet] = &[
             ("Thumb (and the game's tiltrotator, when fitted)", "Left Shift + Up / Down", "B + left stick"),
             ("Tiltrotator tongs close / open", "Left Alt + Up / Down", "B + RT / LT"),
             ("Swap the tool (quick coupler)", "T, or F7", "Hold Y, press B"),
-            ("Grade hold on / off", "J", "A"),
+            ("Grade hold (auto blade) on / off", "/", "A"),
             ("Simple controls on / off", "Shift + F2", "Hold Y, left stick click"),
             ("Range / warning light / horn / attachment lock", "1-9 / B / M / U", "In the Y wheel"),
             ("Fit the bucket that came with a delivered excavator again", "Raise the boom, hold Shift + R", "-"),
@@ -114,7 +114,7 @@ pub const SHEETS: &[Sheet] = &[
             ("Cat 259D3 bucket curl / dump", "Z / X (blade pitch)", "D-pad down / up"),
             ("Blade angle: left end back / right end back", "Q / E", "D-pad left / right"),
             ("Blade pitch back / forward", "Z / X", "D-pad down / up"),
-            ("Grade hold on / off", "J", "A"),
+            ("Grade hold (auto blade) on / off", "/", "A"),
             ("Blade float", "N", "B"),
             ("Range / horn / attachment", "1-6 / M / T", "In the Y wheel"),
             ("Ripper up / down, hold (D6N, D7, D8T, D355A)", "I / O", "Hold Y, d-pad up / down"),
@@ -163,7 +163,7 @@ pub const SHEETS: &[Sheet] = &[
             ("Bucket curl / dump", "Left / Right, or left / right mouse button", "RB / LB"),
             ("Attachment lever (forks, tines)", "E / Q", "D-pad up / down"),
             ("Brake", "Space", "D-pad left"),
-            ("Grade hold on / off (the arm keeps its height)", "J", "A"),
+            ("Grade hold on / off (the arm keeps its height)", "/", "A"),
             ("Couple or set down the bucket or forks", "T", "B"),
             ("Quick coupler tool step", "F7", "Hold Y, press B"),
             ("Screening bucket (Bobcat S590): hold everything / let the fine soil fall", "F10", "Hold Y, press X"),
@@ -444,6 +444,14 @@ mod tests {
         let s = SHEETS.iter().find(|s| s.id == "alpine").unwrap();
         assert!(s.rows.iter().all(|r| !r.0.contains("tilt") || r.0.contains("no blade tilt")));
         assert!(s.rows.iter().any(|r| r.1 == "E / Q" && r.0.starts_with("Left wing")));
+    }
+
+    /// `machines.hold_grade` in the game's own table and in the old-keys table (27535554); J did nothing (hidden run 2026-12-25)
+    #[test]
+    fn grade_hold_is_the_slash_key_on_every_sheet() {
+        let rows: Vec<_> = SHEETS.iter().flat_map(|s| s.rows).filter(|r| r.0.starts_with("Grade hold")).collect();
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().all(|r| r.1 == "/" && r.2 == "A"));
     }
 
     #[test]

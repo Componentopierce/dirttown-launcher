@@ -7,6 +7,8 @@
   <strong><a href="https://discord.gg/5VGJ7zu8WS">Join the Dirt Town Discord</a></strong>
 </p>
 
+> **New in 1.5.87** · The normal and the bigger wheeled crusher in one game, each with its own card in the spawner. Rain, snow and temperature buttons work again.
+
 > **New in 1.5.86** · A new look for more than 100 machines, inside and outside, an adjustable seat, tools that work again, and a tidier spawner and launcher. [Keys](docs/CONTROLS.md)
 
 > **New in 1.5.84** · A walking mech, a rocket truck, a monster truck, an off-road wagon and a laser blaster, stronger machines, and a simpler launcher. [Keys](docs/CONTROLS.md#mech-and-special-trucks)

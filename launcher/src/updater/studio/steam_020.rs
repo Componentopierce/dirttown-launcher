@@ -2,8 +2,8 @@ pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
 pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
     (
         "dt_tools/dt_breaker_27535554.dll",
-        71071232,
-        "a6ca3e7ab3d426da79a1af2fe119b4018611fee8caa667946e43f3745505df88",
+        71082496,
+        "edd898b824394fd3ae4e23a81a3b7df0d78023feb86ba2c925e2cdfc4c336e08",
     ),
     (
         "dt_tools/mod.toml",
@@ -121,11 +121,12 @@ pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
         "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a",
     ),
 ];
-const SIZE: u64 = 64560119;
-const SHA: &str = "e88c5c4e4c6d278d4e1677c6b6a65546005084c09c047a1161a6633748dd69e6";
+const SIZE: u64 = 64562687;
+const SHA: &str = "dc84283ef7b1765567be8ddf1801c784dfce0c525499dc5a96d3282159f9d53c";
 use super::*;
 pub(crate) const BASE_CARD: &str =
     "7556ab1c0ea76b78a8748f8b2fe3dc7500013abff5a9a60b501bfa938f310bb3";
+const V86: &str = "a6ca3e7ab3d426da79a1af2fe119b4018611fee8caa667946e43f3745505df88";
 const V84: &str = "2ca79d7ed2e2322e9c9f4c22fb74cb1c20312861fa3a90a0135f63bca08387a9";
 const V83: &str = "afcb0b8e813edd9384f72a957100782eaadb3a4ddd015a4dec884fddd1d1dc45";
 const V82: &str = "03ad682240ed37f11bba30e15c0253f508955de08f8644cb52c56812283d7973";
@@ -136,7 +137,7 @@ const V78: &str = "5845450e41dee3c404d59a83a9e3756131099a2bea16c0111ec603b317703
 const V76: &str = "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13";
 const V75: &str = "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1";
 
-const PREVIOUS: [&str; 9] = [V75, V76, V78, V79, V81, V82, V83, V84, QUEUE_PREVIEW];
+const PREVIOUS: [&str; 10] = [V75, V76, V78, V79, V81, V82, V83, V84, V86, QUEUE_PREVIEW];
 
 fn official_previous(name: &str, digest: &str) -> bool {
     (name == "mod.toml" && digest == BASE_CARD)
@@ -216,8 +217,8 @@ pub(super) fn stage(
             game,
             pr,
             cancel,
-            "Steam-27535554-Tools-1.5.86.zip",
-            "v1.5.86",
+            "Steam-27535554-Tools-1.5.87.zip",
+            "v1.5.87",
             SIZE,
             SHA,
         )?;

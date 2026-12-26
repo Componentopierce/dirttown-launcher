@@ -456,7 +456,9 @@ pub fn install(game: &Path, pr: &Progress, cancel: &AtomicBool) -> Res<String> {
                 fs::rename(&dst, &saved).map_err(err)?;
             }
             applied.push((dst.clone(), saved));
-            fs::rename(stage.path().join(rel), dst).map_err(err)?;
+            if !bigger::goes(rel) {
+                fs::rename(stage.path().join(rel), dst).map_err(err)?;
+            }
         }
         if which_game(game).is_some_and(|g|g.build==27535554) {
             for (name,_,hash) in steam_020::PAYLOAD {

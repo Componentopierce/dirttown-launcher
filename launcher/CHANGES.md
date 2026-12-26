@@ -5,6 +5,22 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.87
+### New
+- **Normal and bigger wheeled crusher together**: the bigger one has its own card in the spawner. The normal one stays.
+  - It is 1.5 times the size and its hopper holds more than three times as much.
+  - Switch **Bigger wheeled crusher** on in Mods. If you had it on, it stays on.
+  - Tow either one with the hauler or the large wheel loader.
+- Big crushers you placed before this update come back at the normal size. Put them away and spawn the big one again.
+
+### Fixed
+- **Weather and time**: the rain, snow and temperature buttons work again.
+- **Controls page**: grade hold is `/` on the keyboard. The page said `J`.
+
+### Updating
+- About 100 MB to download from 1.5.86.
+- Everyone in an online game needs this version, and the same mods switched on.
+
 ## 1.5.86
 ### New look, inside and outside
 - More than 100 machines and tools have a new look. The off-road wagon was the bar for all of them.

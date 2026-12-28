@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.88
+### Fixed
+- **Skycrane and MD 500E** show their helicopter models again on Steam build 27535554. The yellow blocks are gone.
+- Close the game, update the launcher and let Equipment Spawner finish updating before you play.
+  - The fix uses the original helicopter files already in Tools.
+
 ## 1.5.87
 ### New
 - **Normal and bigger wheeled crusher together**: the bigger one has its own card in the spawner. The normal one stays.

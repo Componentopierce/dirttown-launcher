@@ -1,5 +1,5 @@
 pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
-pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
+pub(crate) const PAYLOAD: [(&str, u64, &str); 27] = [
     (
         "dt_tools/dt_breaker_27535554.dll",
         71082496,
@@ -120,6 +120,22 @@ pub(crate) const PAYLOAD: [(&str, u64, &str); 24] = [
         28279,
         "93e7282960c0aab41df3ecab52f8b49a2be8bc363bb2828ab68998c0bedc7e8a",
     ),
+    // Local copies from the verified Tools install, outside the Steam ZIP.
+    (
+        "dt_tools/builds/27535554/sites/flower_quarries/machines/hauler_md500e.toml",
+        5755,
+        "f9a06e6d7848f35a6c674c5da73d5d99686dea31c78e1f1f7f3c374bbbe3a184",
+    ),
+    (
+        "dt_tools/builds/27535554/sites/flower_quarries/machines/hauler_rig.toml",
+        999,
+        "0691670546fdf686318b3329f4b61e86a1ac6b3b05a153bc82b9402d363b18d3",
+    ),
+    (
+        "dt_tools/builds/27535554/sites/flower_quarries/machines/hauler_skycrane.toml",
+        5874,
+        "b6c98c22dc4e293c43919237e8104cb43210fab5aa62b996889a131246ae8079",
+    ),
 ];
 const SIZE: u64 = 64562687;
 const SHA: &str = "dc84283ef7b1765567be8ddf1801c784dfce0c525499dc5a96d3282159f9d53c";
@@ -142,6 +158,16 @@ const PREVIOUS: [&str; 10] = [V75, V76, V78, V79, V81, V82, V83, V84, V86, QUEUE
 fn official_previous(name: &str, digest: &str) -> bool {
     (name == "mod.toml" && digest == BASE_CARD)
         || (name == "dt_breaker_27535554.dll" && PREVIOUS.contains(&digest))
+}
+
+fn helicopter_source(rel: &str) -> Option<String> {
+    let file = rel.strip_prefix("dt_tools/builds/27535554/sites/flower_quarries/machines/")?;
+    match file {
+        "hauler_md500e.toml" | "hauler_skycrane.toml" | "hauler_rig.toml" => {
+            Some(rel.replacen("27535554", "27366926", 1))
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn pending(game: &Path) -> bool {
@@ -183,6 +209,20 @@ pub(super) fn stage(
                 }
                 pending.push((rel, name, len, hash));
             }
+        } else if let Some(old) = helicopter_source(rel) {
+            // The Steam port needs both machine definitions and their sibling rig.
+            // Stage with the other Tools changes so a failed check commits nothing.
+            let src = checked(game, &format!("mods/{old}"))?;
+            if !src.is_file() || sha_file(&src)? != hash {
+                return Err(format!("Restore the original Tools file {old} before updating."));
+            }
+            let target = format!("mods/{rel}");
+            let dst = stage.join(&target);
+            fs::create_dir_all(dst.parent().unwrap()).map_err(err)?;
+            if fs::copy(src, &dst).map_err(err)? != len || sha_file(&dst)? != hash {
+                return Err(format!("Invalid helicopter file {name}"));
+            }
+            paths.push(target);
         } else {
             pending.push((rel, name, len, hash));
         }
@@ -336,6 +376,21 @@ fn carry_excavators(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_helicopters_and_their_shared_rig_match_the_original_inventory() {
+        let inventory = include_str!("../../official_1548.tsv");
+        let mut files = Vec::new();
+        for (path, len, hash) in PAYLOAD {
+            if let Some(old) = helicopter_source(path) {
+                let expected = format!("{hash}\t{len}\t{old}");
+                assert!(inventory.lines().any(|line| line == expected));
+                files.push(path.rsplit('/').next().unwrap());
+            }
+        }
+        files.sort_unstable();
+        assert_eq!(files, ["hauler_md500e.toml", "hauler_rig.toml", "hauler_skycrane.toml"]);
+    }
 
     #[test]
     fn seat_crash_plugin_is_replaced_and_the_fix_is_kept() {

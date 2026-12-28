@@ -7,7 +7,7 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 
 ## 1.5.89
 ### Fixed
-- **Mech audio** stops when you change maps or reload a save. The motor, horn and footsteps from the previous map no longer follow you.
+- **Mech audio** stops when you change maps or reload a save.
 - If the game stops updating during loading or shutdown, the mech and its laser fall silent automatically.
 - Close Dirt Town, update the launcher and let Equipment Spawner finish updating before you play.
 

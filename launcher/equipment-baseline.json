@@ -1,5 +1,5 @@
 {
-  "version": "1.5.88",
+  "version": "1.5.89",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -182,9 +182,9 @@
   },
   "base_version": "1.5.74",
   "steam_020": {
-    "name": "Steam-27535554-Tools-1.5.87.zip",
-    "size": 64562687,
-    "sha256": "dc84283ef7b1765567be8ddf1801c784dfce0c525499dc5a96d3282159f9d53c"
+    "name": "Steam-27535554-Tools-1.5.89.zip",
+    "size": 64565070,
+    "sha256": "b99a05f0438845fb0fae3cdeee0ceca828e1a13de25d49f9a148398a64049e36"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -192,7 +192,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "edd898b824394fd3ae4e23a81a3b7df0d78023feb86ba2c925e2cdfc4c336e08",
+    "dt_breaker_27535554.dll": "0871e6a4243b83532d29daa02d0440724ce2c2cb732a9119e96d5059e35cb235",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",

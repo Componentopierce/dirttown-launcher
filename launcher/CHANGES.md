@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.89
+### Fixed
+- **Mech audio** stops when you change maps or reload a save. The motor, horn and footsteps from the previous map no longer follow you.
+- If the game stops updating during loading or shutdown, the mech and its laser fall silent automatically.
+- Close Dirt Town, update the launcher and let Equipment Spawner finish updating before you play.
+
 ## 1.5.88
 ### Fixed
 - **Skycrane and MD 500E** show their helicopter models again on Steam build 27535554. The yellow blocks are gone.

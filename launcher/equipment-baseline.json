@@ -1,5 +1,5 @@
 {
-  "version": "1.5.89",
+  "version": "1.5.90",
   "tools": {
     "name": "Equipment-Spawner-Tools-1.5.74.zip",
     "sha256": "a034fd04a7e98cd9452a543ea016e6e67571f983120da9f0cb14084f8f9a1d03",
@@ -73,7 +73,7 @@
     "spawner.rs": "4c904e8536f4e58a5cf41c052dabedc35e1ff8a6522402e62c3f39e3269cdc28",
     "emote_pose.rs": "9473c977406ea25701de806dc9a7dfd1e48194cd5706ceb6842fa6de3dc2ef12",
     "wardrobe_swap.rs": "4c874b36ff1404ddc7a389f369679d3aad10c80834440d8893aad77612f3bb6a",
-    "heli.rs": "bde3f5338ee9c8ae7e45c8914e24003abe79a8c396601000548867cabef9c0e2",
+    "heli.rs": "1dc674e6126cb9cb9395ae9d70563ea1d0fe37dac6b701d9771000081efafdd7",
     "pavement.rs": "9592da503f21e56fd1ddc62a03f37a1968d37d9c06dc70b5fdb3739d1f3e40d9",
     "xl_contact.rs": "c2dd38e486767d13c9013f4031109b89d4174e3b2da0caa67fedc2f142e4e201",
     "xl_rocks.rs": "089cf3d49b69e1383611f3ce7777015f5cd9b462d08f7532f8ad1785349b6161",
@@ -103,6 +103,8 @@
   },
   "tests": {
     "tools-test.log": [
+      "heli::skycrane_uses_each_live_body_once_and_preserves_frame_order ... ok",
+      "heli::skycrane_ignores_distant_and_non_finite_bodies ... ok",
       "rigid::tests::wheels_back_on_their_hubs ... ok",
       "rigid::tests::t800_frame_and_driver_stay_on_chassis ... ok",
       "liftables::handheld_site_and_delivery_paths_27535554 ... ok",
@@ -182,9 +184,9 @@
   },
   "base_version": "1.5.74",
   "steam_020": {
-    "name": "Steam-27535554-Tools-1.5.89.zip",
-    "size": 64565070,
-    "sha256": "b99a05f0438845fb0fae3cdeee0ceca828e1a13de25d49f9a148398a64049e36"
+    "name": "Steam-27535554-Tools-1.5.90.zip",
+    "size": 64566467,
+    "sha256": "584e034aaad335a5f82c9099edce7710e3bf1112f5c767c02b8cf6c969510b3c"
   },
   "high_pass": {
     "name": "Snowcats-High-Pass-27535554.zip",
@@ -192,7 +194,7 @@
     "sha256": "a5b6f00683373d1a165a5e20dd7d3292333a29d8d979d0185d238084b07b2ab7"
   },
   "steam_files": {
-    "dt_breaker_27535554.dll": "0871e6a4243b83532d29daa02d0440724ce2c2cb732a9119e96d5059e35cb235",
+    "dt_breaker_27535554.dll": "f21f07cbf60218e2494f1082138000118d3a47495c0c25cfa0b7065108292a0d",
     "mod.toml": "f2f20ee95a359b7661a13b4b6fc83ce6e1f70723639a085114af706bff3dd290",
     "builds/27535554/machines/excavator_cat_m314.toml": "cc68e1606bf20d8a445cdc8fc9eef48a55da0fa1b6a641c66d635cddf21378f7",
     "builds/27535554/machines/excavator_jcb220x.toml": "d638143cabab438c9f62b248b30c84720bac7f07002b3243751cc4be08ea0e1b",

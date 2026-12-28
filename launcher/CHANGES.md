@@ -5,6 +5,12 @@ a "## version (date)" heading, "### group" headings, one short idea per "- " bul
 "  - " sub-bullets, a **bold** lead where it helps, and keys in `backticks` (drawn as key caps).
 "DirtTownLauncher.exe release-notes 1.5.22" prints a version's GitHub release text from it.
 
+## 1.5.90
+### Fixed
+- **Helicopters** can take off again on Steam build 27535554. Once the rotors reach speed, hold `Space` or `Page Up` to climb.
+- The Skycrane can lift equipment and felled trees again.
+- Close Dirt Town and open the launcher. Let Equipment Spawner finish updating before you play.
+
 ## 1.5.89
 ### Fixed
 - **Mech audio** stops when you change maps or reload a save.

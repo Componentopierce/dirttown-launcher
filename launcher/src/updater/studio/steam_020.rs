@@ -2,8 +2,8 @@ pub(crate) const BINARY: &str = "dt_tools/dt_breaker_27535554.dll";
 pub(crate) const PAYLOAD: [(&str, u64, &str); 27] = [
     (
         "dt_tools/dt_breaker_27535554.dll",
-        71081984,
-        "0871e6a4243b83532d29daa02d0440724ce2c2cb732a9119e96d5059e35cb235",
+        71088128,
+        "f21f07cbf60218e2494f1082138000118d3a47495c0c25cfa0b7065108292a0d",
     ),
     (
         "dt_tools/mod.toml",
@@ -137,11 +137,12 @@ pub(crate) const PAYLOAD: [(&str, u64, &str); 27] = [
         "b6c98c22dc4e293c43919237e8104cb43210fab5aa62b996889a131246ae8079",
     ),
 ];
-const SIZE: u64 = 64565070;
-const SHA: &str = "b99a05f0438845fb0fae3cdeee0ceca828e1a13de25d49f9a148398a64049e36";
+const SIZE: u64 = 64566467;
+const SHA: &str = "584e034aaad335a5f82c9099edce7710e3bf1112f5c767c02b8cf6c969510b3c";
 use super::*;
 pub(crate) const BASE_CARD: &str =
     "7556ab1c0ea76b78a8748f8b2fe3dc7500013abff5a9a60b501bfa938f310bb3";
+const V89: &str = "0871e6a4243b83532d29daa02d0440724ce2c2cb732a9119e96d5059e35cb235";
 // The same Tools DLL shipped with 1.5.87 and 1.5.88.
 const V87: &str = "edd898b824394fd3ae4e23a81a3b7df0d78023feb86ba2c925e2cdfc4c336e08";
 const V86: &str = "a6ca3e7ab3d426da79a1af2fe119b4018611fee8caa667946e43f3745505df88";
@@ -155,7 +156,7 @@ const V78: &str = "5845450e41dee3c404d59a83a9e3756131099a2bea16c0111ec603b317703
 const V76: &str = "41b96abb2757b089621fe5d410937bff92b2a4dd235a1566febe99bda4fb9c13";
 const V75: &str = "55a2a01084553648018c0e49284991103ca9279d0b75440cfac11c370a1efcb1";
 
-const PREVIOUS: [&str; 11] = [V75, V76, V78, V79, V81, V82, V83, V84, V86, V87, QUEUE_PREVIEW];
+const PREVIOUS: [&str; 12] = [V75, V76, V78, V79, V81, V82, V83, V84, V86, V87, V89, QUEUE_PREVIEW];
 
 fn official_previous(name: &str, digest: &str) -> bool {
     (name == "mod.toml" && digest == BASE_CARD)
@@ -259,8 +260,8 @@ pub(super) fn stage(
             game,
             pr,
             cancel,
-            "Steam-27535554-Tools-1.5.89.zip",
-            "v1.5.89",
+            "Steam-27535554-Tools-1.5.90.zip",
+            "v1.5.90",
             SIZE,
             SHA,
         )?;
@@ -414,7 +415,7 @@ mod tests {
         fs::create_dir_all(receipt.parent().unwrap()).unwrap();
         fs::write(&receipt, format!("sha256 = \"{V83}\"")).unwrap();
         assert!(pending(&game));
-        for old in [V86, V87] {
+        for old in [V86, V87, V89] {
             assert!(official_previous("dt_breaker_27535554.dll", old));
             fs::write(&receipt, format!("sha256 = \"{old}\"")).unwrap();
             assert!(pending(&game));
